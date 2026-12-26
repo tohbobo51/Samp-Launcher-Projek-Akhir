@@ -324,11 +324,12 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
 
         // Oculta/exibe a WebView do CEF
-        if (mJavaManager != null && mJavaManager.isShow()) {
-            if (pause)
-                mJavaManager.hideBrowserView();
-            else
-                mJavaManager.showBrowserView();
+        if (mWebViewOverlay != null) {
+            if (pause) {
+                mWebViewOverlay.onPause();
+            } else {
+                mWebViewOverlay.onResume();
+            }
         }
     });
 }
