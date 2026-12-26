@@ -20,7 +20,6 @@ import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.xyron.game.R;
-import com.xyron.game.launcher.adapters.NewsAdapter;
 import com.xyron.game.launcher.data.Config;
 
 import java.io.File;
@@ -209,13 +208,7 @@ public class Util {
         protected void onPostExecute(Bitmap bitmap) {
             Config.mBitmap[mPosition] = bitmap;
 
-            RecyclerView news = ((Activity)Config.mainContext).findViewById(R.id.recycler_news);
-            if (news != null) {
-                NewsAdapter adapter = (NewsAdapter) news.getAdapter();
-
-                if (adapter != null)
-                    adapter.notifyItemChanged(mPosition);
-            }
+            // News fragment dihapus pada Tahap 2
         }
     }
 
