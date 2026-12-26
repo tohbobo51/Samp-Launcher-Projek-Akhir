@@ -34,12 +34,10 @@ import androidx.constraintlayout.widget.ConstraintLayout;
 
 import com.akazuki.sampmobilecef.CefClientManager;
 import com.akazuki.sampmobilecef.CefJavaManager;
-import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.xyron.game.R;
 import com.xyron.game.launcher.MainActivity;
 import com.xyron.game.main.ui.AttachEdit;
 import com.xyron.game.main.ui.CustomKeyboard;
-import com.xyron.game.main.ui.PickupCreatorOverlay;
 import com.xyron.game.main.ui.dialog.DialogManager;
 import com.xyron.game.main.ui.RadialMenu;
 import com.xyron.game.main.ui.RadialVehicles;
@@ -85,8 +83,10 @@ import android.webkit.WebViewClient;
 import android.webkit.JavascriptInterface;
 
 import com.xyron.game.launcher.util.ConfigValidator;
-import com.xyron.game.launcher.util.HostShellEngine;
 import com.xyron.game.launcher.util.ServerConfigManager;
+import com.xyron.game.config.ServerConfig;
+import com.xyron.game.webui.SampJsBridge;
+import com.xyron.game.webui.WebViewOverlayManager;
 import org.ini4j.Wini;
 
 public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyboard.InputListener, HeightProvider.HeightListener {
@@ -128,6 +128,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private static SAMP instance;
 
     native void sendCommandV(byte[] str);
+    native void sendCustomPacket(int eventId, byte[] jsonPayload);
+    private WebViewOverlayManager mWebViewOverlay;
     native void setNativeOverlayState(int overlayType);
     native int getNativeOverlayState();
     native void setAllowNextNativePauseMenu(boolean allow);
@@ -140,8 +142,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private CustomKeyboard mKeyboard;
     private DialogManager mDialog;
     private HeightProvider mHeightProvider;
-    private PickupCreatorOverlay mPickupCreatorOverlay;
-
     //webviewcell
     private WebView webcell;
     private FrameLayout framewebcell;
@@ -353,15 +353,14 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
 
 
     public void exitGame(){
-        FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false);
-
         finishAndRemoveTask();
         System.exit(0);
     }
 
     public void handleConnectionFailure(String host, int port, int attempts) {
         runOnUiThread(() -> {
-            destroyRuntimeOverlays();
+            if (mWebViewOverlay != null) { mWebViewOverlay.destroy(); mWebViewOverlay = null; }
+        destroyRuntimeOverlays();
 
             String address = (host == null || host.trim().isEmpty())
                     ? "servidor desconhecido"
@@ -512,36 +511,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         loadingscreen.setVisibility(View.GONE);
 
         mKeyboard = new CustomKeyboard(this);
-        mPickupCreatorOverlay = new PickupCreatorOverlay(this, new PickupCreatorOverlay.Listener() {
-            @Override
-            public float[] captureCurrentPlacement() {
-                try {
-                    return getPlayerPlacementSnapshot();
-                } catch (UnsatisfiedLinkError error) {
-                    Log.e(TAG, "Nao foi possivel capturar a posicao atual do player.", error);
-                    return null;
-                }
-            }
-
-            @Override
-            public boolean previewPickup(com.xyron.game.launcher.util.PickupStudioManager.PickupDefinition pickup) {
-                if (pickup == null) {
-                    return false;
-                }
-                try {
-                    return showLocalPickupPreview(
-                            pickup.modelId,
-                            pickup.pickupType,
-                            pickup.x,
-                            pickup.y,
-                            pickup.z
-                    );
-                } catch (UnsatisfiedLinkError error) {
-                    Log.e(TAG, "Nao foi possivel criar o preview local do pickup.", error);
-                    return false;
-                }
-            }
-        });
+        // Overlay creator lama dihapus
 
         /*AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
@@ -588,8 +558,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         webcell.setVisibility(View.GONE);*/
 
         applyDirectConnectExtras(getIntent());
-        ensureLocalHostRuntimeBeforeNativeConnect();
-
         try {
             initializeSAMP();
             // Recovered native builds arm g_bPlaySAMP on the first call; replay once so StartGame sees it.
@@ -600,6 +568,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
         hideSystemUI();
         installSystemUiWatcher();
+        attachSingleWebViewOverlay();
 
     }
 
@@ -703,58 +672,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
     }
 
-    private void ensureLocalHostRuntimeBeforeNativeConnect() {
-        ServerConfigManager.ServerOption option = ServerConfigManager.getSelectedServer(this);
-        if (option == null || !option.isValid()) {
-            return;
-        }
-        boolean localLoopback = "127.0.0.1".equals(option.host) || "localhost".equalsIgnoreCase(option.host);
-        if (!localLoopback || option.port != 7777) {
-            return;
-        }
-        if (HostShellEngine.isHostReady(this)
-                || HostShellEngine.isHostRunning(this)
-                || HostShellEngine.isHostStarting(this)) {
-            return;
-        }
-        if (localHostBootstrapRequested) {
-            return;
-        }
-        localHostBootstrapRequested = true;
-
-        Context appContext = getApplicationContext();
-        new Thread(() -> {
-            HostShellEngine.CommandResult result = HostShellEngine.bootHost(appContext);
-            if (result == null || !result.success) {
-                runOnUiThread(() -> Toast.makeText(
-                        SAMP.this,
-                        extractLocalHostRuntimeMessage(result),
-                        Toast.LENGTH_LONG
-                ).show());
-            }
-        }, "xyron-local-host-bootstrap").start();
-    }
-
-    private String extractLocalHostRuntimeMessage(HostShellEngine.CommandResult result) {
-        if (result == null || result.output == null || result.output.trim().isEmpty()) {
-            return "Nao foi possivel ligar o host local antes do jogo.";
-        }
-        String[] lines = result.output.trim().split("\\r?\\n");
-        for (String rawLine : lines) {
-            String line = rawLine == null ? "" : rawLine.trim();
-            if (line.isEmpty() || "Fluxo rapido do host".equalsIgnoreCase(line)) {
-                continue;
-            }
-            String normalized = line.toLowerCase(Locale.US);
-            if (normalized.contains("falha")
-                    || normalized.contains("erro")
-                    || normalized.contains("processo saiu")
-                    || normalized.contains("nao foi possivel")) {
-                return line;
-            }
-        }
-        return "Host local preparado para o jogo.";
-    }
+    // Local host bootstrap dihapus pada Tahap 4 (Dedicated Server Client)
      public void hideSystemUI() {
         View decorView = getWindow().getDecorView();
         decorView.setSystemUiVisibility(
@@ -852,6 +770,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             skipNextAutomaticLifecycleResumeEvent = false;
         }
         mHeightProvider.init(view);
+        if (mWebViewOverlay != null) mWebViewOverlay.onResume();
         if (suppressAutomaticNativePauseResume) {
             scheduleAutomaticPauseResumeSuppressionRelease();
         }
@@ -935,7 +854,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             ResumeEventDone = false;
         }
         try {
-            super.onPause();
+            if (mWebViewOverlay != null) mWebViewOverlay.onPause();
+        super.onPause();
         } finally {
             ResumeEventDone = originalResumeEventDone;
         }
@@ -1636,6 +1556,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     gunImg.setImageResource(resId);
                 }
                 ammoText.setText(Integer.toString(ammo));
+                if (mWebViewOverlay != null) {
+                    mWebViewOverlay.sendServerEvent("hud", "{\"hp\":" + hp + ",\"armour\":" + armour + ",\"eat\":" + eat + ",\"money\":" + money + ",\"gunId\":" + gunId + ",\"ammo\":" + ammo + "}");
+                }
                 if (!receivedNativeWeaponWheelSnapshot) {
                     updateWeaponWheelFallback(gunId, ammo);
                 }
@@ -2021,17 +1944,11 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 && framewebWeaponWheel.getVisibility() == View.VISIBLE;
     }
 
-    private boolean isPickupCreatorVisible() {
-        return mPickupCreatorOverlay != null && mPickupCreatorOverlay.isVisible();
-    }
+    private boolean isLegacyCreatorVisible() { return false; }
 
     private boolean handleRuntimeBack() {
         if (isHudSettingsVisible()) {
             hideHudSettingsPanel();
-            return true;
-        }
-        if (isPickupCreatorVisible()) {
-            mPickupCreatorOverlay.hide();
             return true;
         }
         if (isPhoneOverlayVisible()) {
@@ -2105,22 +2022,19 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         if ("/criarpickup".equals(normalized)
                 || normalized.startsWith("/criarpickup ")
                 || "/pickupstudio".equals(normalized)) {
-            runOnUiThread(this::openPickupCreatorOverlay);
+            runOnUiThread(this::openLegacyCreatorDisabled);
             return true;
         }
         return false;
     }
 
-    private void openPickupCreatorOverlay() {
+    private void openLegacyCreatorDisabled() {
         hideKeyboard();
         hidePhoneOverlay();
         hideInventoryOverlay();
         hideWeaponWheelOverlay();
         hideMapOverlayInternal();
         hideSystemUI();
-        if (mPickupCreatorOverlay != null) {
-            mPickupCreatorOverlay.show();
-        }
     }
 
     private String getSelectedServerName() {
@@ -2151,7 +2065,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         boolean modalVisible = isPhoneOverlayVisible()
                 || isInventoryOverlayVisible()
                 || isWeaponWheelOverlayVisible()
-                || isPickupCreatorVisible()
+                || isLegacyCreatorVisible()
                 || isHudSettingsVisible();
         setOverlayBlurEnabledInternal(modalVisible);
         if (modalVisible) {
@@ -2321,7 +2235,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private boolean shouldIgnoreTransientFocusLoss() {
         return !isFinishing()
                 && !isChangingConfigurations()
-                && !isPickupCreatorVisible()
+                && !isLegacyCreatorVisible()
                 && !isPhoneOverlayVisible()
                 && !isInventoryOverlayVisible()
                 && !RadialMenu.menuVisible
@@ -2331,7 +2245,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private boolean shouldHandleSystemUiMapMenu() {
         return !isFinishing()
                 && !isChangingConfigurations()
-                && !isPickupCreatorVisible()
+                && !isLegacyCreatorVisible()
                 && !isPhoneOverlayVisible()
                 && !isInventoryOverlayVisible()
                 && !RadialMenu.menuVisible
@@ -2900,4 +2814,50 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             webacess.setVisibility(View.GONE);
         });
     }*/
+
+    private void attachSingleWebViewOverlay() {
+        if (mWebViewOverlay != null) {
+            return;
+        }
+        mWebViewOverlay = new WebViewOverlayManager(this, new SampJsBridge.HostListener() {
+            @Override
+            public void onSendCommand(String command) {
+                dispatchRuntimeCommand(command);
+            }
+
+            @Override
+            public void onSendPacket(int eventId, String jsonPayload) {
+                try {
+                    sendCustomPacket(eventId, jsonPayload.getBytes(StandardCharsets.UTF_8));
+                } catch (UnsatisfiedLinkError err) {
+                    Log.w(TAG, "Native sendCustomPacket belum tersedia di libSAMP prebuilt.", err);
+                }
+            }
+
+            @Override
+            public void onSetTouchPassthrough(boolean passthrough) {
+                // Dikelola langsung oleh PassthroughFrameLayout di WebViewOverlayManager
+            }
+
+            @Override
+            public void onSetInteractiveRects(String rectsJson) {
+                // Dikelola langsung oleh WebViewOverlayManager
+            }
+
+            @Override
+            public String getNickname() {
+                return ServerConfig.getSavedNickname(SAMP.this);
+            }
+        });
+        mWebViewOverlay.attach();
+    }
+
+    /**
+     * Dipanggil dari JNI (CJavaWrapper::OnServerEvent) untuk meneruskan event server ke SPA JS.
+     */
+    public void onServerEvent(String eventName, String jsonPayload) {
+        if (mWebViewOverlay != null) {
+            mWebViewOverlay.sendServerEvent(eventName, jsonPayload);
+        }
+    }
 }

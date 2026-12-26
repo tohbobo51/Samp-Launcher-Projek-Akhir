@@ -257,6 +257,17 @@ void CStream_InitImageList_hook()
 	((uintptr_t(*)(const char*, int))(g_libGTASA + 0x2CF760 + 1))("TEXDB\\GTA3.IMG", 1);
 	((uintptr_t(*)(const char*, int))(g_libGTASA + 0x2CF760 + 1))("TEXDB\\GTA_INT.IMG", 1);
 	((uintptr_t(*)(const char*, int))(g_libGTASA + 0x2CF760 + 1))("TEXDB\\SAMP.IMG", 1);
+	{
+		const char* pszStorage = (const char*)(g_libGTASA + 0x6D687C);
+		char szCustomImg[256] = { 0 };
+		snprintf(szCustomImg, sizeof(szCustomImg), "%stexdb/custom.img", pszStorage);
+		FILE* fpCustom = fopen(szCustomImg, "rb");
+		if (fpCustom) {
+			fclose(fpCustom);
+			FLog("Loading custom skin archive: TEXDB\\CUSTOM.IMG");
+			((uintptr_t(*)(const char*, int))(g_libGTASA + 0x2CF760 + 1))("TEXDB\\CUSTOM.IMG", 1);
+		}
+	}
 	return;
 }
 

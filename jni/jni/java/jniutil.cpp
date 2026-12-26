@@ -113,6 +113,7 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 	s_PassaGer = env->GetMethodID(clas, "togglePassengerButton", "(Z)V");
 
 	s_LockVehicle  = env->GetMethodID(clas, "toggleLockButton", "(Z)V");
+    s_OnServerEvent = env->GetMethodID(clas, "onServerEvent", "(Ljava/lang/String;Ljava/lang/String;)V");
 
     env->DeleteLocalRef(clas);
 }
@@ -439,4 +440,20 @@ void CJavaWrapper::toggleLockButton(bool toggle)
     env->CallVoidMethod(activity, s_LockVehicle, toggle);
 	
 	ClearJavaException(env, "toggleLockButton");
+}
+
+void CJavaWrapper::OnServerEvent(const char* eventName, const char* jsonPayload)
+{
+    ScopedJniEnv scopedEnv;
+    JNIEnv* env = scopedEnv.get();
+    if (!ValidateJavaCall(env, activity, s_OnServerEvent, "onServerEvent"))
+    {
+        return;
+    }
+    jstring jEvent = env->NewStringUTF(eventName ? eventName : "");
+    jstring jPayload = env->NewStringUTF(jsonPayload ? jsonPayload : "{}");
+    env->CallVoidMethod(activity, s_OnServerEvent, jEvent, jPayload);
+    env->DeleteLocalRef(jEvent);
+    env->DeleteLocalRef(jPayload);
+    ClearJavaException(env, "onServerEvent");
 }

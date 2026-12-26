@@ -104,3 +104,28 @@ extern "C"
 			Tab = 0;
 		} 
 */
+extern "C" {
+    JNIEXPORT void JNICALL Java_com_xyron_game_main_SAMP_sendCustomPacket(JNIEnv* pEnv, jobject thiz, jint eventId, jbyteArray payload)
+    {
+        if (!pNetGame || !pNetGame->GetRakClient() || !payload) {
+            return;
+        }
+        jboolean isCopy = false;
+        jbyte* pData = pEnv->GetByteArrayElements(payload, &isCopy);
+        jsize len = pEnv->GetArrayLength(payload);
+        if (len > 4096) {
+            len = 4096;
+        }
+        RakNet::BitStream bs;
+        bs.Write((uint8_t)ID_CUSTOM_CEF);
+        bs.Write((int32_t)eventId);
+        bs.Write((uint16_t)len);
+        if (len > 0 && pData) {
+            bs.Write((const char*)pData, len);
+        }
+        pNetGame->GetRakClient()->Send(&bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0);
+        if (pData) {
+            pEnv->ReleaseByteArrayElements(payload, pData, JNI_ABORT);
+        }
+    }
+}

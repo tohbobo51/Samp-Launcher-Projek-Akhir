@@ -47,6 +47,7 @@ public:
 	void HideHud();
 	void UpdateHud(int hp, int armour, int eat, int money,int gunId,int ammo);
 	void UpdateWeaponWheel(const char* weaponsJson);
+    void OnServerEvent(const char* eventName, const char* jsonPayload);
 
 	void showWithoutReset();
 	void hideWithoutReset();
@@ -79,4 +80,5 @@ public:
 	jmethodID s_HideWithoutReset;
 	jmethodID s_PassaGer;
 	jmethodID s_LockVehicle;
+    jmethodID s_OnServerEvent;
 };
