@@ -31,9 +31,6 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.constraintlayout.widget.ConstraintLayout;
-
-import com.akazuki.sampmobilecef.CefClientManager;
-import com.akazuki.sampmobilecef.CefJavaManager;
 import com.xyron.game.R;
 import com.xyron.game.launcher.MainActivity;
 import com.xyron.game.main.ui.AttachEdit;
@@ -243,8 +240,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private int iShowHud;
     private boolean iShowLogo;
     private boolean TeclasAbertas;
-    private CefJavaManager mJavaManager = null;
-    private CefClientManager mClientManager = null;
     //API
     private View connectScreenView;
     private View LoginScreenView;
@@ -260,28 +255,16 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     static String vmVersion;
 
     static {
-        vmVersion = null;
-        Log.i(TAG, "**** Loading SO's");
-
+        vmVersion = System.getProperty("java.vm.version");
+        Log.i(TAG, "**** Loading SAMP native library (" + GTASA.getSampLibraryName() + ")");
         try {
-            vmVersion = System.getProperty("java.vm.version");
-            Log.i(TAG, "vmVersion " + vmVersion);
-
             System.loadLibrary("bass");
-            int shadowHookInit = com.bytedance.shadowhook.ShadowHook.init(
-                    new com.bytedance.shadowhook.ShadowHook.ConfigBuilder()
-                            .setMode(com.bytedance.shadowhook.ShadowHook.Mode.SHARED)
-                            .setDebuggable(true)
-                            .setRecordable(true)
-                            .build()
-            );
-            Log.i(TAG, "ShadowHook init result " + shadowHookInit);
-            System.loadLibrary("SAMP");
-        }
-        catch (ExceptionInInitializerError | UnsatisfiedLinkError e) {
-            Log.e(TAG, e.getMessage());
+            System.loadLibrary(GTASA.getSampLibraryName());
+        } catch (ExceptionInInitializerError | UnsatisfiedLinkError e) {
+            Log.e(TAG, "Gagal memuat library native: " + e.getMessage());
         }
     }
+
 
     public native void sendDialogResponse(int i, int i2, int i3, byte[] str);
 
@@ -341,7 +324,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
 
         // Oculta/exibe a WebView do CEF
-        CefJavaManager mJavaManager = null;
         if (mJavaManager != null && mJavaManager.isShow()) {
             if (pause)
                 mJavaManager.hideBrowserView();
@@ -2855,6 +2837,12 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     /**
      * Dipanggil dari JNI (CJavaWrapper::OnServerEvent) untuk meneruskan event server ke SPA JS.
      */
+    public void ApplyUiBatch(String batchJson) {
+        if (mWebViewOverlay != null && batchJson != null && !batchJson.isEmpty()) {
+            mWebViewOverlay.sendServerEvent("batch", batchJson);
+        }
+    }
+
     public void onServerEvent(String eventName, String jsonPayload) {
         if (mWebViewOverlay != null) {
             mWebViewOverlay.sendServerEvent(eventName, jsonPayload);
