@@ -8,6 +8,9 @@ uint32_t *pdwParamVars[18];
 
 uint8_t ExecuteScriptBuf()
 {
+    if (!gst) {
+        return 0;
+    }
     gst->dwScriptIP = (uintptr_t)ScriptBuf;
     GTASAEngineApi::ProcessScriptThreadNative(gst);
 
@@ -16,7 +19,7 @@ uint8_t ExecuteScriptBuf()
 
 int ScriptCommand(const SCRIPT_COMMAND *pScriptCommand, ...)
 {
-    if (!pScriptCommand || !pScriptCommand->Params) {
+    if (!gst || !pScriptCommand || !pScriptCommand->Params) {
         //FLog("Error: Invalid ScriptCommand structure!");
         return 0;
     }

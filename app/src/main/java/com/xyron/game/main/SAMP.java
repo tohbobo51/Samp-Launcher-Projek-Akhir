@@ -386,7 +386,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if(iShowHud == 1)
+                if(iShowHud == 1 && hud_main != null)
                     hud_main.setVisibility(View.VISIBLE);
                 if(mAttachEdit.isShow)
                     mAttachEdit.showWithoutReset();
@@ -1317,9 +1317,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 if(hud_main == null) return;
                 hud_main.setVisibility(View.VISIBLE);
                 hud1 = hud_main.findViewById(R.id.hud);
-
-                hud1.setVisibility(View.VISIBLE);
-                hud1.setAlpha(1.0f);
+                if (hud1 != null) {
+                    hud1.setVisibility(View.VISIBLE);
+                    hud1.setAlpha(1.0f);
+                }
                 applyHudLeftPanelLayout();
                 initializeHudSettingsPanel();
 
@@ -1507,8 +1508,12 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 setCircularStatusProgress(armourBar, armour);
                 setCircularStatusProgress(eatBar, eat);
                 // Server tidak mengirim data haus/tidur, jadi jangan tampilkan angka palsu
-                ((View) sedeBar.getParent()).setVisibility(View.GONE);
-                ((View) sonoBar.getParent()).setVisibility(View.GONE);
+                if (sedeBar != null && sedeBar.getParent() instanceof View) {
+                    ((View) sedeBar.getParent()).setVisibility(View.GONE);
+                }
+                if (sonoBar != null && sonoBar.getParent() instanceof View) {
+                    ((View) sonoBar.getParent()).setVisibility(View.GONE);
+                }
 
                 String moneyStr = String.format(Locale.ITALY, "%,d", money);
 

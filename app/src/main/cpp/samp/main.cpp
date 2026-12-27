@@ -664,7 +664,7 @@ void handler(int signum, siginfo_t *info, void* contextPtr)
 
 	if(info->si_signo == SIGSEGV)
 	{
-		FLog("SIGSEGV | Fault address: 0x%x", info->si_addr);
+		FLog("SIGSEGV | Fault address: %p", info->si_addr);
 
 		PRINT_CRASH_STATES(context);
 
@@ -685,7 +685,7 @@ void handler1(int signum, siginfo_t *info, void* contextPtr)
 
 	if(info->si_signo == SIGABRT)
 	{
-		FLog("SIGABRT | Fault address: 0x%x", info->si_addr);
+		FLog("SIGABRT | Fault address: %p", info->si_addr);
 
 		PRINT_CRASH_STATES(context);
 
@@ -706,7 +706,7 @@ void handler2(int signum, siginfo_t *info, void* contextPtr)
 
 	if(info->si_signo == SIGFPE)
 	{
-		FLog("SIGFPE | Fault address: 0x%x", info->si_addr);
+		FLog("SIGFPE | Fault address: %p", info->si_addr);
 
 		PRINT_CRASH_STATES(context);
 
@@ -727,7 +727,7 @@ void handler3(int signum, siginfo_t *info, void* contextPtr)
 
 	if(info->si_signo == SIGBUS)
 	{
-		FLog("SIGBUS | Fault address: 0x%x", info->si_addr);
+		FLog("SIGBUS | Fault address: %p", info->si_addr);
 
 		PRINT_CRASH_STATES(context);
 
