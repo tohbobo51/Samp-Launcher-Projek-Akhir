@@ -1135,14 +1135,23 @@ void MainLoop()
 
 void InitGui()
 {
+	FLog("[BOOT] InitGui begin");
 	// new voice
 	Plugin::OnPluginLoad();
+	FLog("[BOOT] Plugin::OnPluginLoad done");
 	Plugin::OnSampLoad();
+	FLog("[BOOT] Plugin::OnSampLoad done");
 
 	std::string font_path = string_format("%sfonts/%s", g_pszStorage, FONT_NAME);
+	FLog("[BOOT] UI init font=%s", font_path.c_str());
 	pUI = new UI(ImVec2(RsGlobal->maximumWidth, RsGlobal->maximumHeight), font_path.c_str());
-	pUI->initialize();
-	pUI->performLayout();
+	if (pUI->initialize()) {
+		FLog("[BOOT] UI initialize OK");
+		pUI->performLayout();
+		FLog("[BOOT] UI performLayout OK");
+	} else {
+		FLog("[BOOT] UI initialize FAILED");
+	}
 }
 
 #include "game/multitouch.h"

@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "../main.h"
 #include "imguiwrapper.h"
 #include "uisettings.h"
@@ -62,8 +63,25 @@ bool ImGuiWrapper::initialize()
 		0
     };
 	
-	ImFont* font = io.Fonts->AddFontFromFileTTF(m_fontPath.c_str(),
-		UISettings::fontSize(), &fontCfg, ranges);
+	ImFont* font = nullptr;
+	FILE* fontFile = fopen(m_fontPath.c_str(), "rb");
+	if (fontFile != nullptr)
+	{
+		fclose(fontFile);
+		font = io.Fonts->AddFontFromFileTTF(m_fontPath.c_str(),
+			UISettings::fontSize(), &fontCfg, ranges);
+	}
+	else
+	{
+		Log::addParameter("font_missing", m_fontPath.c_str());
+	}
+
+	if (font == nullptr)
+	{
+		ImFontConfig defaultCfg;
+		defaultCfg.SizePixels = UISettings::fontSize() > 0.0f ? UISettings::fontSize() : 20.0f;
+		font = io.Fonts->AddFontDefault(&defaultCfg);
+	}
 
 	if (font == nullptr)
 	{
