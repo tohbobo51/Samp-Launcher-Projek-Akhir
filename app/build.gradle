@@ -82,6 +82,10 @@ android {
         prefab true
     }
 
+    androidResources {
+        noCompress += ["opus", "ogg", "mp3", "m4a", "wav", "mp4"]
+    }
+
     externalNativeBuild {
         cmake {
             path "src/main/cpp/CMakeLists.txt"

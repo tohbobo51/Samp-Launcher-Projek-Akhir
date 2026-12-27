@@ -322,6 +322,10 @@ public class LauncherMediaHelper {
         if (dot > 0) {
             name = name.substring(0, dot);
         }
+        if ("loading_bg".equalsIgnoreCase(name)) {
+            musicTitle.setText("Theme Launcher");
+            return;
+        }
         name = name.replace('_', ' ').replace('-', ' ').trim();
         musicTitle.setText(name.isEmpty() ? "Musik Server" : name);
     }
@@ -342,12 +346,20 @@ public class LauncherMediaHelper {
         updateTitle();
         String assetPath = playlist.get(currentTrackIndex);
         try {
-            AssetFileDescriptor afd = activity.getAssets().openFd(assetPath);
             mediaPlayer = new MediaPlayer();
             mediaPlayer.setAudioStreamType(AudioManager.STREAM_MUSIC);
             mediaPlayer.setLooping(playlist.size() == 1);
-            mediaPlayer.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-            afd.close();
+            try {
+                AssetFileDescriptor afd = activity.getAssets().openFd(assetPath);
+                mediaPlayer.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+                afd.close();
+            } catch (IOException compressedEx) {
+                File cachedAudio = copyAssetFileToCache("audio", assetPath);
+                if (cachedAudio == null || !cachedAudio.exists()) {
+                    throw compressedEx;
+                }
+                mediaPlayer.setDataSource(cachedAudio.getAbsolutePath());
+            }
 
             mediaPlayer.setOnPreparedListener(mp -> {
                 if (released || userPaused) {
@@ -553,12 +565,18 @@ public class LauncherMediaHelper {
     }
 
     private File copyAssetVideoToCache(String scopeKey, String assetPath) {
+        return copyAssetFileToCache(scopeKey + "_" + VIDEO_CANDIDATE, assetPath);
+    }
+
+    private File copyAssetFileToCache(String cachePrefix, String assetPath) {
         try {
             File outDir = new File(activity.getCacheDir(), "launcher_media");
             if (!outDir.exists() && !outDir.mkdirs()) {
                 return null;
             }
-            File outFile = new File(outDir, scopeKey + "_" + VIDEO_CANDIDATE);
+            int slash = assetPath.lastIndexOf('/');
+            String baseName = slash >= 0 ? assetPath.substring(slash + 1) : assetPath;
+            File outFile = new File(outDir, cachePrefix + "_" + baseName);
             long expectedSize = -1L;
             try (AssetFileDescriptor afd = activity.getAssets().openFd(assetPath)) {
                 expectedSize = afd.getLength();
