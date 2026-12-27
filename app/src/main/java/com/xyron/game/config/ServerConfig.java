@@ -19,9 +19,9 @@ public final class ServerConfig {
 
     // === UBAH KONFIGURASI SERVER & CDN DI SINI ===
     public static final String SERVER_NAME = "My Dedicated SA-MP Server";
-    public static final String SERVER_HOST = "127.0.0.1";
-    public static final int SERVER_PORT = 7777;
-    public static final String MANIFEST_URL = "https://example.com/samp-assets/manifest.json";
+    public static final String SERVER_HOST = "51.68.107.75";
+    public static final int SERVER_PORT = 10117;
+    public static final String MANIFEST_URL = "https://raw.githubusercontent.com/tohbobo51/data-gta-base/main/manifest.json";
     // =============================================
 
     public static final String UI_ENTRY_RELATIVE_PATH = "ui/index.html";
