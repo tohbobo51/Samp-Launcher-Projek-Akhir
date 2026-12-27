@@ -3079,12 +3079,24 @@ void BindRendererGlobals(void* renderOutsideTunnels,
     CHook::Write(GtaAddress(kRendererVisibleEntityPtrs32, kRendererVisibleEntityPtrs64), visibleEntityPtrs);
     CHook::Write(GtaAddress(kRendererVisibleEntityCount32, kRendererVisibleEntityCount64), visibleEntityCount);
 #if !VER_x32
-    CHook::Write(g_libGTASA + kRendererVisibleLodPtrs64, visibleLodPtrs);
-    CHook::Write(g_libGTASA + kRendererVisibleLodCount64, visibleLodCount);
-    CHook::Write(g_libGTASA + kRendererVisibleSuperLodPtrs64, visibleSuperLodPtrs);
-    CHook::Write(g_libGTASA + kRendererVisibleSuperLodCount64, visibleSuperLodCount);
-    CHook::Write(g_libGTASA + kRendererInvisibleEntityPtrs64, invisibleEntityPtrs);
-    CHook::Write(g_libGTASA + kRendererInvisibleEntityCount64, invisibleEntityCount);
+    if (visibleLodPtrs) {
+        CHook::Write(g_libGTASA + kRendererVisibleLodPtrs64, visibleLodPtrs);
+    }
+    if (visibleLodCount) {
+        CHook::Write(g_libGTASA + kRendererVisibleLodCount64, visibleLodCount);
+    }
+    if (visibleSuperLodPtrs) {
+        CHook::Write(g_libGTASA + kRendererVisibleSuperLodPtrs64, visibleSuperLodPtrs);
+    }
+    if (visibleSuperLodCount) {
+        CHook::Write(g_libGTASA + kRendererVisibleSuperLodCount64, visibleSuperLodCount);
+    }
+    if (invisibleEntityPtrs) {
+        CHook::Write(g_libGTASA + kRendererInvisibleEntityPtrs64, invisibleEntityPtrs);
+    }
+    if (invisibleEntityCount) {
+        CHook::Write(g_libGTASA + kRendererInvisibleEntityCount64, invisibleEntityCount);
+    }
 #else
     (void)visibleLodPtrs;
     (void)visibleLodCount;

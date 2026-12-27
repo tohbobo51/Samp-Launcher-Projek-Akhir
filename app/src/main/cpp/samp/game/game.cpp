@@ -1073,10 +1073,7 @@ void CGame::Process() {
     v2 = CTimer::GetCurrentTimeInCycles();
     v3 = v2 / CTimer::GetCyclesPerMillisecond();
 
-    {
-        Xyron::Perf::ScopedZone perfCollision(Xyron::Perf::Zone::Collision);
-        ForceSpawnCollisionDebug();
-    }
+    Xyron::Streaming::EnableStreamingIfDisabled();
 
     //	CCutsceneMgr::Update();
 
@@ -1167,10 +1164,9 @@ void CGame::Process() {
         // CInterestingEvents::ScanForNearbyEntities
 
         {
+            // CCamera_Process_hook handles ApplySourceCameraLook() when active,
+            // otherwise falls through to native CCamera::Process().
             GTASAEngineApi::ProcessCamera(&TheCamera); // CCamera::Process()
-            // ApplySourceCameraLook() is called once per frame right before
-            // CGame_Process() in CGame_Process_hook (hooks.cpp). Calling it
-            // here again would cause double-smoothing and camera tremor.
         }
 
         // CCullZones::Update() менты не могут найти?
@@ -1218,11 +1214,8 @@ void CGame::Process() {
 
 void CGame::InjectHooks()
 {
-    extern void CGame_Process_hook();
-    extern void (*CGame_Process)();
-
     CHook::Redirect("_ZN5CGame22InitialiseOnceBeforeRWEv", &CGame::InitialiseOnceBeforeRW);
-    CHook::InlineHook("_ZN5CGame7ProcessEv", &CGame_Process_hook, &CGame_Process);
+    CHook::Redirect("_ZN5CGame7ProcessEv", &CGame::Process);
 
     GTASAEngineApi::BindGameGlobals(&CGame::currArea, &CGame::m_pWorkingMatrix1, &CGame::m_pWorkingMatrix2);
 }

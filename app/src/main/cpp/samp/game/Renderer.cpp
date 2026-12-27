@@ -8,16 +8,13 @@
 
 void CRenderer::InjectHooks() {
     GTASAEngineApi::BindRendererGlobals(&ms_bRenderOutsideTunnels,
-                                         &m_loadingPriority,
-                                         &ms_aVisibleEntityPtrs,
-                                         &ms_nNoOfVisibleEntities,
-                                         &ms_aVisibleLodPtrs,
-                                         &ms_nNoOfVisibleLods,
-                                         &ms_aVisibleSuperLodPtrs,
-                                         &ms_nNoOfVisibleSuperLods,
-                                         &ms_aInVisibleEntityPtrs,
-                                         &ms_nNoOfInVisibleEntities);
-#if !VER_x32
-    FLog("[RENDER64] redirected visible/lod/superlod/invisible render lists");
-#endif
+                                        &m_loadingPriority,
+                                        &ms_aVisibleEntityPtrs,
+                                        &ms_nNoOfVisibleEntities,
+                                        nullptr,
+                                        nullptr,
+                                        nullptr,
+                                        nullptr,
+                                        nullptr,
+                                        nullptr);
 }

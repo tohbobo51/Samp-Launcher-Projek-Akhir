@@ -1053,10 +1053,6 @@ extern "C" void XyronRequestVehicleRenderRefresh64()
 
 void RenderEffects() {
 //	RenderEffects();
-#if !VER_x32
-    SuppressNativeLoadingDuringGameplay64("render-effects-begin");
-    RestoreWorld3DRenderState64("render-effects-begin");
-#endif
     using NativeEffectStage = GTASAEngineApi::NativeRenderEffectStage;
     GTASAEngineApi::RenderNativeEffectStage(NativeEffectStage::Stage0);
     GTASAEngineApi::RenderNativeEffectStage(NativeEffectStage::Stage1);
@@ -1112,7 +1108,6 @@ void Render2dStuff_hook()
 }*/
 void Render2dStuff()
 {
-    SuppressNativeLoadingDuringGameplay64("render2d-begin");
 #if !VER_x32
     ProcessTextureWarmupQueue64();
 #endif
@@ -1151,11 +1146,6 @@ void Render2dStuff()
     }
 
     if (pUI) pUI->render();
-
-    SuppressNativeLoadingDuringGameplay64("render2d-end");
-#if !VER_x32
-    RestoreWorld3DRenderState64("render2d-end-next-frame");
-#endif
 }
 
 /* =============================================================================== */
@@ -1632,25 +1622,6 @@ void CEntity_Render_hook(CEntityGTA* pEntity)
             }
         }
     }
-
-#if !VER_x32
-    LogSuspiciousRenderEntity64(pEntity);
-
-    if (ShouldSuppressBrokenAirportRender64(pEntity)) {
-        return;
-    }
-
-    int loadingMaterialIndex = -1;
-    const RpMaterial* loadingMaterial = FindLoadingTextureMaterial64(pEntity, &loadingMaterialIndex);
-    if (loadingMaterial) {
-        LogLoadingTextureEntity64(pEntity, loadingMaterial, loadingMaterialIndex);
-        return;
-    }
-
-    if (ShouldSuppressNearbyLodRender64(pEntity)) {
-        return;
-    }
-#endif
 
     g_iLastRenderedObject = pEntity->GetModelId();
     CEntity_Render(pEntity);
@@ -2564,11 +2535,7 @@ int (*CCustomRoadsignMgr_RenderRoadsignAtomic)(int a1, int a2);
 int CCustomRoadsignMgr_RenderRoadsignAtomic_hook(int a1, int a2)
 {
     if (a1 && CCustomRoadsignMgr_RenderRoadsignAtomic) {
-        const int result = CCustomRoadsignMgr_RenderRoadsignAtomic(a1, a2);
-#if !VER_x32
-        RestoreWorld3DRenderState64("roadsign-after-native");
-#endif
-        return result;
+        return CCustomRoadsignMgr_RenderRoadsignAtomic(a1, a2);
     }
 
     return 0;
@@ -14120,14 +14087,6 @@ void InstallHooks()
     FLog("[SHADOW_GUARD64] unsafe pole shadow guard installed");
     GTASAEngineApi::DisableNativeStoredShadowRenderer();
     FLog("[SHADOW_GUARD64] stored shadow renderer disabled on arm64 multiplayer");
-    const GTASAEngineApi::NativeInlineHook rendererPreRenderHooks[] = {
-        {"_ZN9CRenderer9PreRenderEv", reinterpret_cast<uintptr_t>(&CRenderer_PreRender_hook), reinterpret_cast<void**>(&CRenderer_PreRender)},
-    };
-    GTASAEngineApi::InstallRenderPipelineInlineHooksNative(
-        rendererPreRenderHooks,
-        sizeof(rendererPreRenderHooks) / sizeof(rendererPreRenderHooks[0]));
-    FLog("[RENDER_GUARD64] prerender list sanitizer installed");
-
     GTASAEngineApi::PatchObjectDestructorBridgeGuard();
     FLog("[DUMMY_GUARD64] CObject::~CObject bridge null-dummy branch patched");
     FLog("[GARAGE_GUARD64] CObject::ProcessGarageDoorBehaviour hook installed");
@@ -14167,8 +14126,6 @@ void InstallHooks()
     const GTASAEngineApi::NativeInlineHook renderPipelineHooks[] = {
         {"_ZN13FxEmitterBP_c6RenderEP8RwCamerajfh", reinterpret_cast<uintptr_t>(&FxEmitterBP_c__Render_hook), reinterpret_cast<void**>(&FxEmitterBP_c__Render)},
         {"_Z23RwResourcesFreeResEntryP10RwResEntry", reinterpret_cast<uintptr_t>(&RwResourcesFreeResEntry_hook), reinterpret_cast<void**>(&RwResourcesFreeResEntry)},
-        {"_ZN9CRenderer24RenderEverythingBarRoadsEv", reinterpret_cast<uintptr_t>(&CRenderer_RenderEverythingBarRoads_hook), reinterpret_cast<void**>(&CRenderer_RenderEverythingBarRoads)},
-        {"_ZN9CRenderer11RenderRoadsEv", reinterpret_cast<uintptr_t>(&CRenderer_RenderRoads_hook), reinterpret_cast<void**>(&CRenderer_RenderRoads)},
     };
     GTASAEngineApi::InstallRenderPipelineInlineHooksNative(
         renderPipelineHooks,
