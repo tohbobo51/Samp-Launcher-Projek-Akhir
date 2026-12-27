@@ -32,6 +32,7 @@ import android.widget.TextView;
 
 import androidx.constraintlayout.widget.ConstraintLayout;
 import com.xyron.game.R;
+import com.xyron.game.launcher.LauncherMediaHelper;
 import com.xyron.game.launcher.MainActivity;
 import com.xyron.game.main.ui.AttachEdit;
 import com.xyron.game.main.ui.CustomKeyboard;
@@ -236,6 +237,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
 
     ConstraintLayout hud_main;
     ConstraintLayout loadingscreen;
+    private LauncherMediaHelper loadingMediaHelper;
+    private TextView loadingStatusText;
 
     private int iShowHud;
     private boolean iShowLogo;
@@ -297,7 +300,15 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                loadingscreen.setVisibility(View.VISIBLE);
+                if (loadingscreen != null) {
+                    loadingscreen.setVisibility(View.VISIBLE);
+                }
+                if (loadingStatusText != null) {
+                    loadingStatusText.setText("Menghubungkan ke Server...");
+                }
+                if (loadingMediaHelper != null) {
+                    loadingMediaHelper.onResume();
+                }
             }
         });
     }
@@ -307,7 +318,13 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                loadingscreen.setVisibility(View.GONE);
+                if (loadingscreen != null) {
+                    loadingscreen.setVisibility(View.GONE);
+                }
+                if (loadingMediaHelper != null) {
+                    loadingMediaHelper.release();
+                    loadingMediaHelper = null;
+                }
                 //exibirTelaDeConexaoEVerificarAPI();
                 MostrarChat();
             }
@@ -491,7 +508,33 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
 
         loadingscreen = (ConstraintLayout) getLayoutInflater().inflate(R.layout.loading_screen, null);
         addContentView(loadingscreen, new ConstraintLayout.LayoutParams(-1, -1));
-        loadingscreen.setVisibility(View.GONE);
+        loadingscreen.setVisibility(View.VISIBLE);
+        loadingStatusText = loadingscreen.findViewById(R.id.loadingStatusText);
+        loadingMediaHelper = new LauncherMediaHelper(this);
+        loadingMediaHelper.attachBackground(
+                loadingscreen.findViewById(R.id.loadingBackground),
+                loadingscreen.findViewById(R.id.loadingVideo),
+                R.drawable.xyron_loading_bg
+        );
+        loadingMediaHelper.attachMusicPlayer(
+                loadingscreen.findViewById(R.id.musicPlayerLayout),
+                loadingscreen.findViewById(R.id.musicTitle),
+                loadingscreen.findViewById(R.id.btnPrev),
+                loadingscreen.findViewById(R.id.btnPlayPause),
+                loadingscreen.findViewById(R.id.btnNext),
+                loadingscreen.findViewById(R.id.musicSeekbar),
+                true
+        );
+        uiHandler.postDelayed(() -> {
+            if (loadingscreen != null && loadingscreen.getVisibility() == View.VISIBLE && loadingStatusText != null) {
+                loadingStatusText.setText("Menyiapkan Dunia Game...");
+            }
+        }, 2500);
+        uiHandler.postDelayed(() -> {
+            if (loadingscreen != null && loadingscreen.getVisibility() == View.VISIBLE && loadingStatusText != null) {
+                loadingStatusText.setText("Menghubungkan ke Server...");
+            }
+        }, 5500);
 
         mKeyboard = new CustomKeyboard(this);
         // Overlay creator lama dihapus
@@ -754,6 +797,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
         mHeightProvider.init(view);
         if (mWebViewOverlay != null) mWebViewOverlay.onResume();
+        if (loadingMediaHelper != null && loadingscreen != null && loadingscreen.getVisibility() == View.VISIBLE) loadingMediaHelper.onResume();
         if (suppressAutomaticNativePauseResume) {
             scheduleAutomaticPauseResumeSuppressionRelease();
         }
@@ -838,6 +882,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
         try {
             if (mWebViewOverlay != null) mWebViewOverlay.onPause();
+            if (loadingMediaHelper != null) loadingMediaHelper.onPause();
         super.onPause();
         } finally {
             ResumeEventDone = originalResumeEventDone;
@@ -857,6 +902,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         uiHandler.removeCallbacks(clearAutomaticPauseResumeSuppressionRunnable);
         uiHandler.removeCallbacks(dismissMenuAfterBackgroundRunnable);
         uiHandler.removeCallbacks(dismissMenuAfterSystemUiRunnable);
+        if (loadingMediaHelper != null) {
+            loadingMediaHelper.release();
+            loadingMediaHelper = null;
+        }
         destroyRuntimeOverlays();
         super.onDestroy();
     }
@@ -1507,12 +1556,18 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 setCircularStatusProgress(hpBar, hp);
                 setCircularStatusProgress(armourBar, armour);
                 setCircularStatusProgress(eatBar, eat);
-                // Server tidak mengirim data haus/tidur, jadi jangan tampilkan angka palsu
-                if (sedeBar != null && sedeBar.getParent() instanceof View) {
-                    ((View) sedeBar.getParent()).setVisibility(View.GONE);
+                // Tampilkan semua 5 indikator HUD (darah, armour, makan, minum, tidur)
+                if (sedeBar != null) {
+                    if (sedeBar.getParent() instanceof View) {
+                        ((View) sedeBar.getParent()).setVisibility(View.VISIBLE);
+                    }
+                    setCircularStatusProgress(sedeBar, 100);
                 }
-                if (sonoBar != null && sonoBar.getParent() instanceof View) {
-                    ((View) sonoBar.getParent()).setVisibility(View.GONE);
+                if (sonoBar != null) {
+                    if (sonoBar.getParent() instanceof View) {
+                        ((View) sonoBar.getParent()).setVisibility(View.VISIBLE);
+                    }
+                    setCircularStatusProgress(sonoBar, 100);
                 }
 
                 String moneyStr = String.format(Locale.ITALY, "%,d", money);

@@ -856,7 +856,7 @@ SourceHudState SnapshotHudState()
 
 bool IsSourceInputOverrideEnabled()
 {
-    return true;
+    return false;
 }
 
 bool IsSourceFirePressed()
@@ -1284,46 +1284,57 @@ uint8_t ConsumeAdditionalKey()
 
 uint16_t PackSampKeys(bool inVehicle, uint16_t* lrAnalog, uint16_t* udAnalog, bool clearMainButtons)
 {
-    ApplySourceHudInputKeys();
+    const bool useSourceOverride = IsSourceInputOverrideEnabled();
+    if (useSourceOverride) {
+        ApplySourceHudInputKeys();
+    }
 
     if (lrAnalog) {
-        *lrAnalog = SourceHudAxisToPad(g_sourceHudState.analogLeftRight);
+        *lrAnalog = useSourceOverride
+            ? SourceHudAxisToPad(g_sourceHudState.analogLeftRight)
+            : MappedAnalogLeftRight();
     }
     if (udAnalog) {
-        *udAnalog = SourceHudAxisToPad(g_sourceHudState.analogUpDown);
+        *udAnalog = useSourceOverride
+            ? SourceHudAxisToPad(g_sourceHudState.analogUpDown)
+            : MappedAnalogUpDown();
     }
+
+    auto isBtnDown = [useSourceOverride](SourceButton btn) -> bool {
+        return useSourceOverride ? IsSourceButtonDown(btn) : IsCompatibilityButtonDown(btn);
+    };
 
     uint16_t packed = 0;
 
-    if (IsSourceButtonDown(SourceButton::AnalogRight)) packed |= 1;
+    if (isBtnDown(SourceButton::AnalogRight)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::AnalogLeft)) packed |= 1;
+    if (isBtnDown(SourceButton::AnalogLeft)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::AnalogDown)) packed |= 1;
+    if (isBtnDown(SourceButton::AnalogDown)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::AnalogUp)) packed |= 1;
+    if (isBtnDown(SourceButton::AnalogUp)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::Walk)) packed |= 1;
+    if (isBtnDown(SourceButton::Walk)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::Submission)) packed |= 1;
+    if (isBtnDown(SourceButton::Submission)) packed |= 1;
     packed <<= 1;
-    if (inVehicle && IsSourceButtonDown(SourceButton::LookLeft)) packed |= 1;
+    if (inVehicle && isBtnDown(SourceButton::LookLeft)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::Handbrake)) packed |= 1;
+    if (isBtnDown(SourceButton::Handbrake)) packed |= 1;
     packed <<= 1;
-    if (inVehicle && IsSourceButtonDown(SourceButton::LookRight)) packed |= 1;
+    if (inVehicle && isBtnDown(SourceButton::LookRight)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::Jump)) packed |= 1;
+    if (isBtnDown(SourceButton::Jump)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::SecondaryAttack)) packed |= 1;
+    if (isBtnDown(SourceButton::SecondaryAttack)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::Sprint)) packed |= 1;
+    if (isBtnDown(SourceButton::Sprint)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::Fire)) packed |= 1;
+    if (isBtnDown(SourceButton::Fire)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::Crouch)) packed |= 1;
+    if (isBtnDown(SourceButton::Crouch)) packed |= 1;
     packed <<= 1;
-    if (IsSourceButtonDown(SourceButton::Action)) packed |= 1;
+    if (isBtnDown(SourceButton::Action)) packed |= 1;
 
     if (clearMainButtons) {
         ClearAllCompatibilityButtons();

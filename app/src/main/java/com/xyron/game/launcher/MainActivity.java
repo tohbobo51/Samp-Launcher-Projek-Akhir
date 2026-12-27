@@ -3,8 +3,6 @@ package com.xyron.game.launcher;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
@@ -31,21 +29,9 @@ import com.xyron.game.main.SAMP;
 import com.xyron.game.updater.AssetQueueDownloader;
 import com.xyron.game.updater.UpdateCallback;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class MainActivity extends SampActivity implements UpdateCallback {
-    private static final int REQ_PICK_IMAGE = 1001;
-    private static final int REQ_PICK_VIDEO = 1002;
-    private static final int REQ_PICK_ANY_BG = 1003;
-
-    private ImageView bgImage;
-    private VideoView bgVideo;
-
     private TextView tvServerName;
     private TextView tvServerAddress;
     private TextView tvManifestVersion;
@@ -64,14 +50,12 @@ public class MainActivity extends SampActivity implements UpdateCallback {
     private ProgressBar progressBar;
     private Button btnRetry;
 
-    private TextView tvQuickSummary;
-    private TextView tvBgInfo;
     private EditText etNickname;
     private Button btnPlay;
 
+    private LauncherMediaHelper mediaHelper;
     private AssetQueueDownloader updater;
     private boolean assetsReady = false;
-    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Override
@@ -80,16 +64,26 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         setContentView(R.layout.activity_main);
         bindViews();
         populateServerInfo();
-        applySavedBackground();
-        refreshQuickSummary();
+
+        mediaHelper = new LauncherMediaHelper(this);
+        ImageView bgImage = findViewById(R.id.bg_image);
+        VideoView bgVideo = findViewById(R.id.bg_video);
+        mediaHelper.attachBackground(bgImage, bgVideo, R.drawable.xyron_bg_main);
+        mediaHelper.attachMusicPlayer(
+                findViewById(R.id.music_player_layout),
+                findViewById(R.id.music_title),
+                findViewById(R.id.btn_music_prev),
+                findViewById(R.id.btn_music_play_pause),
+                findViewById(R.id.btn_music_next),
+                findViewById(R.id.music_seekbar),
+                true
+        );
+
         showLoadingPhase();
         startAssetCheck();
     }
 
     private void bindViews() {
-        bgImage = findViewById(R.id.bg_image);
-        bgVideo = findViewById(R.id.bg_video);
-
         tvServerName = findViewById(R.id.tv_server_name);
         tvServerAddress = findViewById(R.id.tv_server_address);
         tvManifestVersion = findViewById(R.id.tv_manifest_version);
@@ -108,8 +102,6 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         progressBar = findViewById(R.id.progress_assets);
         btnRetry = findViewById(R.id.btn_retry);
 
-        tvQuickSummary = findViewById(R.id.tv_quick_summary);
-        tvBgInfo = findViewById(R.id.tv_bg_info);
         etNickname = findViewById(R.id.et_nickname);
         btnPlay = findViewById(R.id.btn_play);
 
@@ -117,11 +109,8 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         btnRetry.setOnClickListener(v -> startAssetCheck());
 
         findViewById(R.id.btn_discord).setOnClickListener(v -> openDiscord());
-        findViewById(R.id.btn_change_bg).setOnClickListener(v -> openBackgroundPickerDialog());
         findViewById(R.id.btn_recheck).setOnClickListener(v -> startAssetCheck());
         findViewById(R.id.btn_settings).setOnClickListener(v -> openSettingsDialog());
-        findViewById(R.id.btn_open_settings_card).setOnClickListener(v -> openSettingsDialog());
-        findViewById(R.id.btn_pick_bg_card).setOnClickListener(v -> openBackgroundPickerDialog());
     }
 
     private void populateServerInfo() {
@@ -138,7 +127,6 @@ public class MainActivity extends SampActivity implements UpdateCallback {
     }
 
     private void showMenuPhase() {
-        refreshQuickSummary();
         panelLoading.setVisibility(View.GONE);
         panelMenu.setAlpha(0f);
         panelMenu.setVisibility(View.VISIBLE);
@@ -186,7 +174,7 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         }
         String nickname = ServerConfig.sanitizeNickname(etNickname.getText().toString());
         if (!ServerConfig.isValidNickname(nickname)) {
-            etNickname.setError("Nickname minimal 3 karakter (A-Z, 0-9, _).");
+            etNickname.setError("Nama minimal 3 karakter (A-Z, 0-9, _).");
             etNickname.requestFocus();
             return;
         }
@@ -194,6 +182,9 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         if (!ServerConfig.applyLockedServerToIni(this, nickname)) {
             Toast.makeText(this, "Gagal menyimpan konfigurasi server.", Toast.LENGTH_LONG).show();
             return;
+        }
+        if (mediaHelper != null) {
+            mediaHelper.release();
         }
         Intent intent = new Intent(this, SAMP.class);
         intent.putExtra("server_ip", ServerConfig.SERVER_HOST);
@@ -217,156 +208,12 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         }
     }
 
-    private void openBackgroundPickerDialog() {
-        String[] options = new String[] {
-                "Pilih Gambar (PNG / JPG / WEBP)",
-                "Pilih Video Looping (MP4)",
-                "Reset ke Background Default"
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("Ubah Background Menu & Loading")
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        launchMediaPicker("image/*", REQ_PICK_IMAGE);
-                    } else if (which == 1) {
-                        launchMediaPicker("video/mp4", REQ_PICK_VIDEO);
-                    } else {
-                        ServerConfig.clearCustomBackground(this);
-                        applySavedBackground();
-                        refreshQuickSummary();
-                        Toast.makeText(this, "Background dikembalikan ke default.", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("Tutup", null)
-                .show();
-    }
-
-    private void launchMediaPicker(String mimeType, int requestCode) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType(mimeType);
-            startActivityForResult(intent, requestCode);
-        } catch (Exception e) {
-            Toast.makeText(this, "Pemilih file tidak tersedia di perangkat ini.", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-            return;
-        }
-        Uri uri = data.getData();
-        if (requestCode == REQ_PICK_IMAGE || requestCode == REQ_PICK_VIDEO || requestCode == REQ_PICK_ANY_BG) {
-            String mime = getContentResolver().getType(uri);
-            boolean isVideo = (requestCode == REQ_PICK_VIDEO)
-                    || (mime != null && mime.toLowerCase(Locale.US).startsWith("video/"));
-            copyCustomBackgroundAsync(uri, isVideo);
-        }
-    }
-
-    private void copyCustomBackgroundAsync(Uri uri, boolean isVideo) {
-        Toast.makeText(this, isVideo ? "Memasang video background..." : "Memasang gambar background...", Toast.LENGTH_SHORT).show();
-        ioExecutor.execute(() -> {
-            try {
-                File dir = new File(getFilesDir(), "launcher_bg");
-                if (!dir.exists() && !dir.mkdirs()) {
-                    throw new IllegalStateException("Tidak bisa membuat folder background.");
-                }
-                File outFile = new File(dir, isVideo ? "custom_bg.mp4" : "custom_bg.img");
-                try (InputStream in = getContentResolver().openInputStream(uri);
-                     FileOutputStream out = new FileOutputStream(outFile)) {
-                    if (in == null) {
-                        throw new IllegalStateException("File tidak bisa dibaca.");
-                    }
-                    byte[] buf = new byte[32768];
-                    int read;
-                    while ((read = in.read(buf)) != -1) {
-                        out.write(buf, 0, read);
-                    }
-                    out.flush();
-                }
-                ServerConfig.saveCustomBackground(
-                        getApplicationContext(),
-                        isVideo ? ServerConfig.BG_TYPE_VIDEO : ServerConfig.BG_TYPE_IMAGE,
-                        outFile.getAbsolutePath()
-                );
-                mainHandler.post(() -> {
-                    applySavedBackground();
-                    refreshQuickSummary();
-                    Toast.makeText(this, "Background berhasil diperbarui.", Toast.LENGTH_SHORT).show();
-                });
-            } catch (Exception e) {
-                mainHandler.post(() -> Toast.makeText(this, "Gagal memasang background: " + e.getMessage(), Toast.LENGTH_SHORT).show());
-            }
-        });
-    }
-
-    private void applySavedBackground() {
-        String type = ServerConfig.getCustomBackgroundType(this);
-        String path = ServerConfig.getCustomBackgroundPath(this);
-        File file = TextUtils.isEmpty(path) ? null : new File(path);
-
-        stopVideoSafe();
-        bgVideo.setVisibility(View.GONE);
-        bgImage.setVisibility(View.VISIBLE);
-
-        if (file == null || !file.exists()) {
-            bgImage.setImageResource(R.drawable.sampmobile_load);
-            return;
-        }
-
-        if (ServerConfig.BG_TYPE_VIDEO.equals(type)) {
-            bgVideo.setVisibility(View.VISIBLE);
-            bgVideo.setOnPreparedListener(mp -> {
-                try {
-                    mp.setLooping(true);
-                    mp.setVolume(0f, 0f);
-                } catch (Exception ignored) {
-                }
-                bgImage.setVisibility(View.GONE);
-                bgVideo.start();
-            });
-            bgVideo.setOnErrorListener((mp, what, extra) -> {
-                stopVideoSafe();
-                bgVideo.setVisibility(View.GONE);
-                bgImage.setVisibility(View.VISIBLE);
-                bgImage.setImageResource(R.drawable.sampmobile_load);
-                Toast.makeText(this, "Video MP4 tidak didukung, kembali ke default.", Toast.LENGTH_SHORT).show();
-                return true;
-            });
-            bgVideo.setVideoURI(Uri.fromFile(file));
-        } else if (ServerConfig.BG_TYPE_IMAGE.equals(type)) {
-            Bitmap bmp = decodeSampledBitmap(file.getAbsolutePath(), 1920, 1080);
-            if (bmp != null) {
-                bgImage.setImageBitmap(bmp);
-            } else {
-                bgImage.setImageResource(R.drawable.sampmobile_load);
-            }
-        } else {
-            bgImage.setImageResource(R.drawable.sampmobile_load);
-        }
-    }
-
-    private static Bitmap decodeSampledBitmap(String path, int reqW, int reqH) {
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(path, bounds);
-        int inSample = 1;
-        while ((bounds.outWidth / inSample) > reqW * 2 || (bounds.outHeight / inSample) > reqH * 2) {
-            inSample *= 2;
-        }
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = inSample;
-        return BitmapFactory.decodeFile(path, opts);
-    }
-
     private void openSettingsDialog() {
         ServerConfig.GameSettings current = ServerConfig.loadGameSettings(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_launcher_settings, null);
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(view).create();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(view)
+                .create();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }
@@ -390,6 +237,7 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         swAutoAim.setChecked(current.autoAim);
         swVoiceChat.setChecked(current.voiceChat);
         swCutout.setChecked(current.cutout);
+
         sbChatLines.setProgress(Math.max(0, Math.min(10, current.chatMaxMessages - 5)));
         tvChatVal.setText(current.chatMaxMessages + " baris");
         sbChatLines.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -400,20 +248,6 @@ public class MainActivity extends SampActivity implements UpdateCallback {
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
         });
 
-        view.findViewById(R.id.btn_dlg_pick_image).setOnClickListener(v -> {
-            dialog.dismiss();
-            launchMediaPicker("image/*", REQ_PICK_IMAGE);
-        });
-        view.findViewById(R.id.btn_dlg_pick_video).setOnClickListener(v -> {
-            dialog.dismiss();
-            launchMediaPicker("video/mp4", REQ_PICK_VIDEO);
-        });
-        view.findViewById(R.id.btn_dlg_reset_bg).setOnClickListener(v -> {
-            ServerConfig.clearCustomBackground(this);
-            applySavedBackground();
-            refreshQuickSummary();
-            Toast.makeText(this, "Background dikembalikan ke default.", Toast.LENGTH_SHORT).show();
-        });
         view.findViewById(R.id.btn_dlg_cancel).setOnClickListener(v -> dialog.dismiss());
         view.findViewById(R.id.btn_dlg_save).setOnClickListener(v -> {
             ServerConfig.GameSettings next = new ServerConfig.GameSettings();
@@ -422,48 +256,18 @@ public class MainActivity extends SampActivity implements UpdateCallback {
             else if (checked == R.id.rb_fps_60) next.fpsLimit = 60;
             else if (checked == R.id.rb_fps_90) next.fpsLimit = 90;
             else next.fpsLimit = 120;
-
             next.showFps = swShowFps.isChecked();
             next.androidKeyboard = swAndroidKb.isChecked();
             next.autoAim = swAutoAim.isChecked();
             next.voiceChat = swVoiceChat.isChecked();
             next.cutout = swCutout.isChecked();
             next.chatMaxMessages = sbChatLines.getProgress() + 5;
-
             boolean ok = ServerConfig.saveGameSettings(this, next);
-            refreshQuickSummary();
             Toast.makeText(this, ok ? "Pengaturan disimpan." : "Gagal menyimpan settings.ini.", Toast.LENGTH_SHORT).show();
             dialog.dismiss();
         });
 
         dialog.show();
-    }
-
-    private void refreshQuickSummary() {
-        ServerConfig.GameSettings s = ServerConfig.loadGameSettings(this);
-        String summary = String.format(
-                Locale.US,
-                "FPS: %d (%s)  •  Keyboard: %s  •  Voice: %s\nAuto-Aim: %s  •  Cutout: %s  •  Chat: %d baris",
-                s.fpsLimit,
-                s.showFps ? "Tampil" : "Sembunyi",
-                s.androidKeyboard ? "Android" : "Custom",
-                s.voiceChat ? "Aktif" : "Mati",
-                s.autoAim ? "Aktif" : "Mati",
-                s.cutout ? "Penuh" : "Normal",
-                s.chatMaxMessages
-        );
-        if (tvQuickSummary != null) {
-            tvQuickSummary.setText(summary);
-        }
-        if (tvBgInfo != null) {
-            String bgType = ServerConfig.getCustomBackgroundType(this);
-            String label = ServerConfig.BG_TYPE_VIDEO.equals(bgType)
-                    ? "Background: Video MP4 Kustom"
-                    : ServerConfig.BG_TYPE_IMAGE.equals(bgType)
-                    ? "Background: Gambar PNG/JPG Kustom"
-                    : "Background: Default (mendukung PNG / JPG / MP4)";
-            tvBgInfo.setText(label);
-        }
     }
 
     @Override
@@ -507,7 +311,7 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         tvManifestVersion.setText("v" + manifestVersion);
         progressBar.setProgress(100);
         tvPercent.setText("100%");
-        tvStatus.setText("Semua file game lengkap dan siap dimainkan.");
+        tvStatus.setText("Semua file game lengkap.");
         setStepState(stepVerify, 2);
         setStepState(stepDownload, 2);
         setStepState(stepReady, 2);
@@ -546,43 +350,29 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         return formatBytes(bytesPerSec) + "/s";
     }
 
-    private void stopVideoSafe() {
-        try {
-            if (bgVideo != null && bgVideo.isPlaying()) {
-                bgVideo.stopPlayback();
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
-        if (bgVideo != null && ServerConfig.BG_TYPE_VIDEO.equals(ServerConfig.getCustomBackgroundType(this))) {
-            try {
-                if (bgVideo.getVisibility() == View.VISIBLE && !bgVideo.isPlaying()) {
-                    bgVideo.start();
-                }
-            } catch (Exception ignored) {
-            }
+        if (mediaHelper != null) {
+            mediaHelper.onResume();
         }
     }
 
     @Override
     protected void onPause() {
-        try {
-            if (bgVideo != null && bgVideo.isPlaying()) {
-                bgVideo.pause();
-            }
-        } catch (Exception ignored) {
+        if (mediaHelper != null) {
+            mediaHelper.onPause();
         }
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        stopVideoSafe();
-        ioExecutor.shutdownNow();
+        mainHandler.removeCallbacksAndMessages(null);
+        if (mediaHelper != null) {
+            mediaHelper.release();
+            mediaHelper = null;
+        }
         if (updater != null) {
             updater.shutdown();
             updater = null;

@@ -747,15 +747,24 @@ void DoInitStuff()
 		pAudioStream = new CAudioStream();
 		pAudioStream->Initialize();
 
-		if (pJavaWrapper) {
-			pJavaWrapper->HideLoadingScreen();
-		}
 		pUI->chat()->setVisible(true);
 		Mchat = true;
 
 		pGame->Initialize();
 		pGame->SetMaxStats();
 		pGame->ToggleThePassingOfTime(false);
+		if (CHook::lib) {
+			using ClearMessagesFn = void (*)(uint8_t);
+			if (auto fn = reinterpret_cast<ClearMessagesFn>(dlsym(CHook::lib, "_ZN9CMessages13ClearMessagesEh"))) {
+				fn(1);
+			}
+			if (auto fnAll = reinterpret_cast<ClearMessagesFn>(dlsym(CHook::lib, "_ZN9CMessages31ClearAllMessagesDisplayedByGameEh"))) {
+				fnAll(1);
+			}
+		}
+		if (pJavaWrapper) {
+			pJavaWrapper->HideLoadingScreen();
+		}
 
 		if (!g_sampChatCfgTried) {
 			g_sampChatCfgReady = FindSampChatConfig();

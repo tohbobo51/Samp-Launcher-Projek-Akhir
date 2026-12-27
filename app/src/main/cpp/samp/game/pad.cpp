@@ -803,7 +803,7 @@ uint32_t CPad__GetAbortClimb_hook(uintptr_t thiz)
 		if (Xyron::Input::IsSourceInputOverrideEnabled()) {
 			return Xyron::Input::IsSourceSecondaryPressed() ? 1 : 0;
 		}
-		const bool abortClimb = CPad__GetAutoClimb(thiz) != 0;
+		const bool abortClimb = (CPad__GetAbortClimb ? CPad__GetAbortClimb(thiz) : 0) != 0;
 		InputApi::SetCompatibilityButton(SourceButton::SecondaryAttack, abortClimb);
 		return abortClimb ? 1 : 0;
 	}

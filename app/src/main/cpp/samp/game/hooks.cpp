@@ -14017,6 +14017,26 @@ void InstallSpecialHooks()
 
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>   // If using OpenGL ES 2.0 or 3.0
+#include <dlfcn.h>
+
+extern bool bGameInited;
+using CTheScripts__ProcessFn = void (*)();
+static CTheScripts__ProcessFn CTheScripts__Process = nullptr;
+static void CTheScripts__Process_hook()
+{
+    if (bGameInited || pNetGame) {
+        static bool s_logged = false;
+        if (!s_logged) {
+            s_logged = true;
+            FLog("[SCRIPT_GUARD] skipped CTheScripts::Process after multiplayer init");
+        }
+        return;
+    }
+    if (CTheScripts__Process) {
+        CTheScripts__Process();
+    }
+}
+
 void SetUpGLHooks();
 void InstallHooks()
 {
@@ -14163,6 +14183,18 @@ void InstallHooks()
     CHook::InlineHook("_ZN5CDraw6SetFOVEfb", &CDraw__SetFOV_hook, &CDraw__SetFOV);
 
     CHook::InlineHook("_ZN10CStreaming5Init2Ev", &CStreaming__Init2_hook, &CStreaming__Init2);
+
+    if (CHook::lib) {
+        void* scriptsProcSym = dlsym(CHook::lib, "_ZN11CTheScripts7ProcessEv");
+        if (scriptsProcSym) {
+            CHook::InlineHook(reinterpret_cast<uintptr_t>(scriptsProcSym),
+                              &CTheScripts__Process_hook,
+                              &CTheScripts__Process);
+            FLog("[SCRIPT_GUARD] installed CTheScripts::Process conditional inline hook");
+        } else {
+            FLog("[SCRIPT_GUARD] _ZN11CTheScripts7ProcessEv not found, skipping hook");
+        }
+    }
 
     HookCPad();
 

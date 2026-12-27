@@ -1691,9 +1691,15 @@ void CPlayerPed::ProcessDancing()
 	uint16_t wKeysUpDown, wKeysLeftRight, iExtra;
 	if(!m_bytePlayerNumber)
 	{
-		wKeysUpDown = static_cast<uint16_t>(Xyron::Input::SourceAnalogUpDown());
-		wKeysLeftRight = static_cast<uint16_t>(Xyron::Input::SourceAnalogLeftRight());
-		iExtra = Xyron::Input::IsSourceSprintActionPressed() ? 1 : 0;
+		if (Xyron::Input::IsSourceInputOverrideEnabled()) {
+			wKeysUpDown = static_cast<uint16_t>(Xyron::Input::SourceAnalogUpDown());
+			wKeysLeftRight = static_cast<uint16_t>(Xyron::Input::SourceAnalogLeftRight());
+			iExtra = Xyron::Input::IsSourceSprintActionPressed() ? 1 : 0;
+		} else {
+			wKeysUpDown = Xyron::Input::CompatibilityAnalogUpDown();
+			wKeysLeftRight = Xyron::Input::CompatibilityAnalogLeftRight();
+			iExtra = Xyron::Input::IsCompatibilityButtonDown(Xyron::Input::SourceButton::Sprint) ? 1 : 0;
+		}
 	}
 	else
 	{

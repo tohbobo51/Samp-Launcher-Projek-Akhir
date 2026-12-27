@@ -1,4 +1,5 @@
 #include "../main.h"
+#include <dlfcn.h>
 #include "../game/game.h"
 #include "../vendor/armhook/patch.h"
 #include "vehicleColoursTable.h"
@@ -355,6 +356,11 @@ void ApplyGlobalPatches()
     CHook::RET("_ZN4CHud23DrawBustedWastedMessageEv"); // CHud::DrawBustedWastedMessage // ПОТРАЧЕНО
     CHook::RET("_ZN4CHud14SetHelpMessageEPKcPtbbbj"); // CHud::SetHelpMessage
     CHook::RET("_ZN4CHud24SetHelpMessageStatUpdateEhtff"); // CHud::SetHelpMessageStatUpdate
+    if (CHook::lib) {
+        if (auto oddJobAddr = reinterpret_cast<uintptr_t>(dlsym(CHook::lib, "_ZN4CHud17DrawOddJobMessageEh"))) {
+            CHook::RET(oddJobAddr); // CHud::DrawOddJobMessage (hide SP intro/odd-job title)
+        }
+    }
     CHook::RET("_ZN6CCheat16ProcessCheatMenuEv"); // CCheat::ProcessCheatMenu
     CHook::RET("_ZN6CCheat13ProcessCheatsEv"); // CCheat::ProcessCheats
     CHook::RET("_ZN6CCheat16AddToCheatStringEc"); // CCheat::AddToCheatString

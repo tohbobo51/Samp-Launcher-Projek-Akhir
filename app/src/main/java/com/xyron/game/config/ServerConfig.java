@@ -18,9 +18,9 @@ public final class ServerConfig {
     private static final String TAG = "ServerConfig";
 
     // === UBAH KONFIGURASI SERVER, DISCORD & CDN DI SINI ===
-    public static final String SERVER_NAME = "My Dedicated SA-MP Server";
-    public static final String SERVER_HOST = "51.68.107.75";
-    public static final int SERVER_PORT = 10117;
+    public static final String SERVER_NAME = "SA-MP Roleplay";
+    public static final String SERVER_HOST = "51.83.49.125";
+    public static final int SERVER_PORT = 32601;
     public static final String MANIFEST_URL = "https://raw.githubusercontent.com/tohbobo51/data-gta-base/main/manifest.json";
     public static final String DISCORD_URL = "https://discord.com/";
     // =======================================================
@@ -34,15 +34,9 @@ public final class ServerConfig {
     public static final int MAX_RETRY_ATTEMPTS = 3;
     public static final int DOWNLOAD_BUFFER_SIZE = 65536;
 
-    public static final String BG_TYPE_DEFAULT = "default";
-    public static final String BG_TYPE_IMAGE = "image";
-    public static final String BG_TYPE_VIDEO = "video";
-
     private static final String PREFS_NAME = "samp_dedicated_prefs";
     private static final String KEY_NICKNAME = "nickname";
     private static final String KEY_MANIFEST_VERSION = "manifest_version";
-    private static final String KEY_BG_PATH = "custom_bg_path";
-    private static final String KEY_BG_TYPE = "custom_bg_type";
     private static final String KEY_FPS_LIMIT = "fps_limit";
     private static final String KEY_SHOW_FPS = "show_fps";
     private static final String KEY_ANDROID_KB = "android_keyboard";
@@ -110,36 +104,6 @@ public final class ServerConfig {
                 .edit()
                 .putString(KEY_MANIFEST_VERSION, version == null ? "" : version)
                 .apply();
-    }
-
-    public static void saveCustomBackground(Context context, String type, String absolutePath) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_BG_TYPE, TextUtils.isEmpty(type) ? BG_TYPE_DEFAULT : type)
-                .putString(KEY_BG_PATH, absolutePath == null ? "" : absolutePath)
-                .apply();
-    }
-
-    public static String getCustomBackgroundType(Context context) {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_BG_TYPE, BG_TYPE_DEFAULT);
-    }
-
-    public static String getCustomBackgroundPath(Context context) {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_BG_PATH, "");
-    }
-
-    public static void clearCustomBackground(Context context) {
-        String oldPath = getCustomBackgroundPath(context);
-        if (!TextUtils.isEmpty(oldPath)) {
-            File oldFile = new File(oldPath);
-            if (oldFile.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                oldFile.delete();
-            }
-        }
-        saveCustomBackground(context, BG_TYPE_DEFAULT, "");
     }
 
     public static GameSettings loadGameSettings(Context context) {
