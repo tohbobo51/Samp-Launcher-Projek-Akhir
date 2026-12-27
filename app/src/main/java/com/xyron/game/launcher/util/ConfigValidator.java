@@ -34,6 +34,8 @@ public class ConfigValidator {
         }
 
         ensureCoreTextDatabase(appContext.getAssets(), externalFilesDir);
+        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "data/ShopUVs.dat", 1024L);
+        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "fonts/arial_bold.ttf", 1024L);
 
         File file = new File(externalFilesDir, "SAMP/settings.ini");
         if (!file.exists()) {
@@ -53,6 +55,15 @@ public class ConfigValidator {
             file2.getParentFile().mkdirs();
             copyAsset(context.getAssets(), "gta_sa.set", file2.toString());
         }*/
+    }
+
+    private static void ensureAssetIfMissing(AssetManager assetManager, File externalFilesDir, String relativePath, long minBytes) {
+        File outFile = new File(externalFilesDir, relativePath);
+        if (outFile.exists() && outFile.length() >= minBytes) {
+            return;
+        }
+        ensureParentDirectory(outFile);
+        copyAsset(assetManager, relativePath, outFile.toString());
     }
 
     private static void ensureCoreTextDatabase(AssetManager assetManager, File externalFilesDir) {
