@@ -346,11 +346,11 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         destroyRuntimeOverlays();
 
             String address = (host == null || host.trim().isEmpty())
-                    ? "servidor desconhecido"
+                    ? "server tidak dikenal"
                     : host + ":" + port;
             Toast.makeText(
                     this,
-                    "Nao foi possivel conectar em " + address + ". Voltando ao launcher.",
+                    "Gagal terhubung ke " + address + ". Kembali ke launcher.",
                     Toast.LENGTH_LONG
             ).show();
 
@@ -386,8 +386,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if(iShowHud == 1)
-                    hud_main.setVisibility(View.VISIBLE);
+                // Gunakan satu HUD WebView SPA agar tidak bertumpuk dengan HUD lama
+                hud_main.setVisibility(View.GONE);
                 if(mAttachEdit.isShow)
                     mAttachEdit.showWithoutReset();
                 if(mDialog.isShow)
@@ -1216,8 +1216,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         setHudQualityButtonState(hudQualityLowButton, hudQuality == HUD_QUALITY_FPS);
         setHudQualityButtonState(hudQualityBalancedButton, hudQuality == HUD_QUALITY_BALANCED);
         setHudQualityButtonState(hudQualityHighButton, hudQuality == HUD_QUALITY_HIGH);
-        setHudToggleState(hudShadowsToggle, "Sombras", hudShadowsEnabled);
-        setHudToggleState(hudEffectsToggle, "Efeitos", hudEffectsEnabled);
+        setHudToggleState(hudShadowsToggle, "Bayangan", hudShadowsEnabled);
+        setHudToggleState(hudEffectsToggle, "Efek", hudEffectsEnabled);
     }
 
     private void syncHudRenderSettingsText() {
@@ -1229,8 +1229,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
         if (hudSettingsSummary != null) {
             String profile = hudQuality == HUD_QUALITY_FPS
-                    ? "Perfil FPS"
-                    : hudQuality == HUD_QUALITY_HIGH ? "Perfil alto" : "Perfil medio";
+                    ? "Profil FPS"
+                    : hudQuality == HUD_QUALITY_HIGH ? "Profil Tinggi" : "Profil Sedang";
             hudSettingsSummary.setText(
                     profile + " | " + hudRenderDistance + "m | " + hudFpsLimit + " FPS"
             );
@@ -1265,7 +1265,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private void showHudSettingsPanel() {
         initializeHudSettingsPanel();
         if (hudSettingsPanel == null) {
-            Toast.makeText(this, "Painel de configuracao indisponivel.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Panel pengaturan tidak tersedia.", Toast.LENGTH_SHORT).show();
             return;
         }
         hidePhoneOverlayInternal();
@@ -1315,10 +1315,11 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             @Override
             public void run() {
                 if(hud_main == null) return;
-                hud_main.setVisibility(View.VISIBLE);
+                // Gunakan satu HUD WebView SPA agar tidak bertumpuk dengan HUD lama
+                hud_main.setVisibility(View.GONE);
                 hud1 = hud_main.findViewById(R.id.hud);
 
-                hud1.setVisibility(View.VISIBLE);
+                hud1.setVisibility(View.GONE);
                 hud1.setAlpha(1.0f);
                 applyHudLeftPanelLayout();
                 initializeHudSettingsPanel();
@@ -2063,7 +2064,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             setAllowNextNativePauseMenu(true);
             pauseEvent();
         } catch (UnsatisfiedLinkError error) {
-            Log.e(TAG, "Nao foi possivel abrir o menu nativo.", error);
+            Log.e(TAG, "Gagal membuka menu bawaan.", error);
         }
     }
 
@@ -2073,7 +2074,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             forceEndNativeUserPause();
             resumeEvent();
         } catch (UnsatisfiedLinkError error) {
-            Log.e(TAG, "Nao foi possivel retomar o gameplay nativo.", error);
+            Log.e(TAG, "Gagal melanjutkan permainan.", error);
         }
         hideSystemUI();
     }
@@ -2127,7 +2128,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             sendSyntheticNativeTouch(Math.round(x), Math.round(y));
             return;
         } catch (UnsatisfiedLinkError error) {
-            Log.e(TAG, "Falha ao enviar toque nativo sintetico.", error);
+            Log.e(TAG, "Gagal mengirim sentuhan ke game.", error);
         }
         Log.i(TAG, "performNativeMenuTap x=" + x + " y=" + y + " size=" + width + "x" + height);
         Thread injectorThread = new Thread(() -> {
@@ -2156,7 +2157,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 instrumentation.sendPointerSync(downEvent);
                 instrumentation.sendPointerSync(upEvent);
             } catch (RuntimeException error) {
-                Log.e(TAG, "Falha ao injetar toque nativo.", error);
+                Log.e(TAG, "Gagal memproses sentuhan ke game.", error);
             } finally {
                 downEvent.recycle();
                 upEvent.recycle();

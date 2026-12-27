@@ -312,7 +312,7 @@ public final class ServerConfigManager {
             if (TextUtils.isEmpty(host) || !isValidPort(port)) {
                 return null;
             }
-            return new ServerOption("Servidor atual", host, port, false);
+            return new ServerOption("Server aktif", host, port, false);
         } catch (IOException e) {
             Log.e(TAG, "Failed to read selected server", e);
             return null;
@@ -390,7 +390,7 @@ public final class ServerConfigManager {
         if (!sanitize(host).isEmpty() && isValidPort(port)) {
             return host + ":" + port;
         }
-        return "Servidor";
+        return "Server";
     }
 
     private static ParsedServerAddress parseServerAddress(String rawAddress) {

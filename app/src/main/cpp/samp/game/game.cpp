@@ -1108,14 +1108,10 @@ void CGame::Process() {
         // CClock::Update()
 
         GTASAEngineApi::UpdateWeather();
-        if (!pNetGame) {
-            GTASAEngineApi::ProcessScripts();
-        } else {
-            static bool s_scriptsProcessSkipLogged = false;
-            if (!s_scriptsProcessSkipLogged) {
-                s_scriptsProcessSkipLogged = true;
-                FLog("[SCRIPT_GUARD] skipped CTheScripts::Process in multiplayer runtime");
-            }
+        static bool s_scriptsProcessSkipLogged = false;
+        if (!s_scriptsProcessSkipLogged) {
+            s_scriptsProcessSkipLogged = true;
+            FLog("[SCRIPT_GUARD] skipped CTheScripts::Process in multiplayer launcher");
         }
         // CCollision::Update()
         //CCollision::Update();
