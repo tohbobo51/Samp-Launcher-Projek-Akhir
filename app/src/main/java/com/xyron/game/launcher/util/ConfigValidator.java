@@ -34,8 +34,12 @@ public class ConfigValidator {
         }
 
         ensureCoreTextDatabase(appContext.getAssets(), externalFilesDir);
-        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "data/ShopUVs.dat", 1024L);
-        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "fonts/arial_bold.ttf", 1024L);
+        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "data/ShopUVs.dat", "data/ShopUVs.dat", 1024L);
+        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "fonts/arial_bold.ttf", "fonts/arial_bold.ttf", 1024L);
+        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "scache.txt", "scache.txt", 128L);
+        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "scache_small.txt", "scache_small.txt", 128L);
+        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "scache_small_low.txt", "scache_small_low.txt", 128L);
+        ensureAssetIfMissing(appContext.getAssets(), externalFilesDir, "data/script/mainV1.scm", "SAMP/main.scm", 1024L);
 
         File file = new File(externalFilesDir, "SAMP/settings.ini");
         if (!file.exists()) {
@@ -57,13 +61,13 @@ public class ConfigValidator {
         }*/
     }
 
-    private static void ensureAssetIfMissing(AssetManager assetManager, File externalFilesDir, String relativePath, long minBytes) {
-        File outFile = new File(externalFilesDir, relativePath);
+    private static void ensureAssetIfMissing(AssetManager assetManager, File externalFilesDir, String assetPath, String outputPath, long minBytes) {
+        File outFile = new File(externalFilesDir, outputPath);
         if (outFile.exists() && outFile.length() >= minBytes) {
             return;
         }
         ensureParentDirectory(outFile);
-        copyAsset(assetManager, relativePath, outFile.toString());
+        copyAsset(assetManager, assetPath, outFile.toString());
     }
 
     private static void ensureCoreTextDatabase(AssetManager assetManager, File externalFilesDir) {
