@@ -9,6 +9,7 @@
 #include "game/SampStreamingApi.h"
 #include "net/netgame.h"
 #include "gui/gui.h"
+#include "src/ui/SampUiController.h"
 #include "jniutil.h"
 
 #include <algorithm>
@@ -950,12 +951,22 @@ extern "C"
 	JNIEXPORT void JNICALL
 	Java_com_xyron_game_main_SAMP_AbrirChatBotao(JNIEnv *env, jobject thiz)
 	{
-		if (pUI) {
+		if (pUI && pUI->chat()) {
 			pUI->chat()->setVisible(true);
 			if (pUI->keyboard()) {
+				SampUiController::SetChatInputActive(true);
 				pUI->keyboard()->show(pUI->chat());
 			}
 			Mchat = true;
+		}
+	}
+
+	JNIEXPORT void JNICALL
+	Java_com_xyron_game_main_SAMP_CancelChatInput(JNIEnv *env, jobject thiz)
+	{
+		SampUiController::SetChatInputActive(false);
+		if (pUI && pUI->keyboard()) {
+			pUI->keyboard()->hide();
 		}
 	}
 

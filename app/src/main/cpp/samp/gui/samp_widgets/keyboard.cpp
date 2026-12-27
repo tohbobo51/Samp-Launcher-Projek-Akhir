@@ -1,5 +1,6 @@
 #include "../../main.h"
 #include "../gui.h"
+#include "src/ui/SampUiController.h"
 #include "../../game/game.h"
 #include "../../log.h"
 #include "../settings.h"
@@ -160,6 +161,7 @@ void Keyboard::show(Widget* caller)
 
 void Keyboard::hide()
 {
+	SampUiController::SetChatInputActive(false);
 	if(pSettings->Get().iAndroidKeyboard)
 	{
 		pJavaWrapper->HideKeyboard();

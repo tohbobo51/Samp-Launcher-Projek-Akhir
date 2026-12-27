@@ -188,6 +188,26 @@ void ApplyPatches_level0()
     CHook::RET("_ZN8CGarages17Init_AfterRestartEv"); // CGarages::Init_AfterRestart
     CHook::RET("_ZN6CGangs10InitialiseEv"); // CGangs::Initialise
     CHook::RET("_ZN5CHeli9InitHelisEv"); // CHeli::InitHelis(void)
+    if (CHook::lib) {
+        static const char* const kMultiplayerGuardSymbols[] = {
+            "_ZN5CHeli11UpdateHelisEv",
+            "_ZN5CHeli12GenerateHeliEP4CPedb",
+            "_ZN5CHeli12GenerateHeliEP4CPedh",
+            "_ZN7CWanted6UpdateEv",
+            "_ZN7CWanted15UpdateEachFrameEv",
+            "_ZN11CPopulation6UpdateEb",
+            "_ZN8CCarCtrl28GenerateOnePoliceCarOnScreenEv",
+        };
+        for (const char* sym : kMultiplayerGuardSymbols) {
+            void* addr = dlsym(CHook::lib, sym);
+            if (addr) {
+                CHook::RET(reinterpret_cast<uintptr_t>(addr));
+                FLog("[MP_GUARD] disabled %s", sym);
+            } else {
+                FLog("[MP_GUARD] symbol not found, skipped: %s", sym);
+            }
+        }
+    }
     CHook::RET("_ZN11CFileLoader10LoadPickupEPKc"); // CFileLoader::LoadPickup
     CHook::RET("_ZN14CLoadingScreen15DisplayPCScreenEv"); // Loading screen
     CHook::RET("_Z13LoadingScreenPKcS0_S0_"); // Android/native loading panel

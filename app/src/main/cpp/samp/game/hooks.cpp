@@ -5968,6 +5968,8 @@ static void LogWatchedWorldMatricesPoolABI(
 
 static void LogWatchedWorldMatricesAroundPlayerABI(const CVector& pos)
 {
+    (void)pos;
+    return;
     static uint32_t s_lastMatrixLogTick = 0;
     const uint32_t now = GetTickCount();
     if (now - s_lastMatrixLogTick < 4500) {
@@ -6899,6 +6901,8 @@ static void RenderNearbyStaticWorldEntities64(bool roadsOnly)
 
 static void LogRendererLists64(const char* stage)
 {
+    (void)stage;
+    return;
     static uint32_t s_lastLogTick = 0;
     const uint32_t now = GetTickCount();
     if (now - s_lastLogTick < 3500) {

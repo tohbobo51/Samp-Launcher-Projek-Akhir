@@ -437,6 +437,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     public void OnInputEnd(String str)
     {
         if (handleLocalRuntimeCommand(str)) {
+            try {
+                CancelChatInput();
+            } catch (UnsatisfiedLinkError ignored) {
+            }
             return;
         }
 
@@ -1037,6 +1041,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     public native void ClickEnterPassengerButton();
     public native void changeGun();
     native void MostrarChat();
+    native void AbrirChatBotao();
+    native void CancelChatInput();
 
     private int dpToPx(float dp) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics()));
@@ -1493,8 +1499,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     @Override
                     public void onClick(View view)
                     {
-                        Log.i("LogCat","Called change ocultar chat");
-                        MostrarChat();
+                        Log.i("LogCat","Called open chat keyboard");
+                        AbrirChatBotao();
                     }
                 });
                 hud_main.findViewById(R.id.btn_game_settings).setOnClickListener(new View.OnClickListener()
@@ -1991,6 +1997,14 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private boolean isLegacyCreatorVisible() { return false; }
 
     private boolean handleRuntimeBack() {
+        if (mKeyboard != null && mKeyboard.isShowing()) {
+            try {
+                CancelChatInput();
+            } catch (UnsatisfiedLinkError ignored) {
+                hideKeyboard();
+            }
+            return true;
+        }
         if (isHudSettingsVisible()) {
             hideHudSettingsPanel();
             return true;

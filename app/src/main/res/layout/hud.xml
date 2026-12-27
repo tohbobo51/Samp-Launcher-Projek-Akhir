@@ -515,16 +515,18 @@
 
     <ImageView
         android:id="@+id/hide_chat"
-        android:layout_width="@dimen/_15sdp"
-        android:layout_height="@dimen/_15sdp"
-        android:layout_marginTop="16dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_marginEnd="10dp"
-        android:background="@drawable/chat_hide"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/chat_hide"
         android:clickable="true"
+        android:focusable="true"
         android:foreground="?android:attr/selectableItemBackgroundBorderless"
+        app:layout_constraintBottom_toBottomOf="@+id/hud_money_row"
         app:layout_constraintEnd_toStartOf="@+id/hud_money_row"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:ignore="TouchTargetSizeCheck" />
+        app:layout_constraintTop_toTopOf="@+id/hud_money_row" />
 
     <View
         android:id="@+id/overlay_blur_scrim"

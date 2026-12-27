@@ -147,6 +147,10 @@ public class CustomKeyboard {
         }, 60);
     }
 
+    public boolean isShowing() {
+        return mIsShowing;
+    }
+
     public void HideInputLayout() {
         mCurrentHistoryMessage = 0;
 
