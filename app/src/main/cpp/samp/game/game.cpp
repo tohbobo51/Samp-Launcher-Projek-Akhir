@@ -22,6 +22,8 @@
 #include "perf/PerformanceProfiler.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 
 void ApplySAMPPatchesInGame();
 void InitScripting();
@@ -75,16 +77,91 @@ static int NormalizeNetworkPedSkin64(int skin)
 }
 #endif
 
+static bool TexDbFileReadable(const char* name, const char* fileName)
+{
+    if (!g_pszStorage || !g_pszStorage[0] || !name || !name[0] || !fileName || !fileName[0]) {
+        return false;
+    }
+    char fullPath[512]{};
+    const size_t len = strlen(g_pszStorage);
+    const char* sep = (len > 0 && g_pszStorage[len - 1] == '/') ? "" : "/";
+    snprintf(fullPath, sizeof(fullPath), "%s%stexdb/%s/%s", g_pszStorage, sep, name, fileName);
+    FILE* f = fopen(fullPath, "rb");
+    if (!f) {
+        return false;
+    }
+    fclose(f);
+    return true;
+}
+
+static bool TexDbBankExists(const char* name, const char* ext)
+{
+    char tmb[128]{};
+    char toc[128]{};
+    char dat[128]{};
+    snprintf(tmb, sizeof(tmb), "%s.%s.tmb", name, ext);
+    snprintf(toc, sizeof(toc), "%s.%s.toc", name, ext);
+    snprintf(dat, sizeof(dat), "%s.%s.dat", name, ext);
+    return TexDbFileReadable(name, tmb) && TexDbFileReadable(name, toc) && TexDbFileReadable(name, dat);
+}
+
+static bool ResolveTexDbFormatOnDisk(const char* name,
+                                     TextureDatabaseFormat requested,
+                                     TextureDatabaseFormat& outFormat)
+{
+    char txtFile[128]{};
+    snprintf(txtFile, sizeof(txtFile), "%s.txt", name);
+    if (!TexDbFileReadable(name, txtFile)) {
+        FLog("[TEX_INIT] skip name=%s: missing %s", name, txtFile);
+        return false;
+    }
+
+    const bool hasDxt = TexDbBankExists(name, "dxt");
+    const bool hasEtc = TexDbBankExists(name, "etc");
+    const bool hasPvr = TexDbBankExists(name, "pvr");
+    const int count = (hasDxt ? 1 : 0) + (hasEtc ? 1 : 0) + (hasPvr ? 1 : 0);
+
+    if (count == 0) {
+        FLog("[TEX_INIT] skip name=%s: no complete dxt/etc/pvr bank on disk", name);
+        return false;
+    }
+
+    if (count == 1) {
+        if (hasDxt) outFormat = TextureDatabaseFormat::DF_DXT;
+        else if (hasEtc) outFormat = TextureDatabaseFormat::DF_ETC;
+        else outFormat = TextureDatabaseFormat::DF_PVR;
+        return true;
+    }
+
+    if (requested == TextureDatabaseFormat::DF_DXT && hasDxt) {
+        outFormat = requested;
+    } else if (requested == TextureDatabaseFormat::DF_ETC && hasEtc) {
+        outFormat = requested;
+    } else if (requested == TextureDatabaseFormat::DF_PVR && hasPvr) {
+        outFormat = requested;
+    } else {
+        outFormat = TextureDatabaseFormat::DF_Default;
+    }
+    return true;
+}
+
 static TextureDatabaseRuntime* LoadRuntimeTextureDatabase(const char* name,
                                                           bool fullyLoad,
                                                           TextureDatabaseFormat format)
 {
-    TextureDatabaseRuntime* db = TextureDatabaseRuntime::Load(name, fullyLoad, format);
+    TextureDatabaseFormat resolvedFormat = format;
+    if (!name || !name[0] || !ResolveTexDbFormatOnDisk(name, format, resolvedFormat)) {
+        return nullptr;
+    }
+
+    FLog("[TEX_INIT] loading name=%s requested=%d resolved=%d",
+         name, static_cast<int>(format), static_cast<int>(resolvedFormat));
+    TextureDatabaseRuntime* db = TextureDatabaseRuntime::Load(name, fullyLoad, resolvedFormat);
 #if !VER_x32
     if (db) {
         FLog("[TEX_INIT64] name=%s requested=%d loaded=%d entries=%u thumbs={dxt:%u,pvr:%u,etc:%u}",
              name ? name : "?",
-             static_cast<int>(format),
+             static_cast<int>(resolvedFormat),
              static_cast<int>(db->loadedFormat),
              db->entries.numEntries,
              db->thumbs[TextureDatabaseFormat::DF_DXT].numEntries,
@@ -93,7 +170,7 @@ static TextureDatabaseRuntime* LoadRuntimeTextureDatabase(const char* name,
     } else {
         FLog("[TEX_INIT64] name=%s requested=%d result=null",
              name ? name : "?",
-             static_cast<int>(format));
+             static_cast<int>(resolvedFormat));
     }
 #endif
     return db;
@@ -713,10 +790,10 @@ bool CGame::InitialiseRenderWare() {
     // as .dxt banks only. DF_Default may choose ETC on Adreno and leaves Loading
     // placeholder textures on large world surfaces.
     constexpr TextureDatabaseFormat sampTexFormat = TextureDatabaseFormat::DF_Default;
-    constexpr TextureDatabaseFormat txdTexFormat = TextureDatabaseFormat::DF_DXT;
-    constexpr TextureDatabaseFormat gta3TexFormat = TextureDatabaseFormat::DF_DXT;
-    constexpr TextureDatabaseFormat gtaIntTexFormat = TextureDatabaseFormat::DF_DXT;
-    constexpr TextureDatabaseFormat mobileTexFormat = TextureDatabaseFormat::DF_DXT;
+    constexpr TextureDatabaseFormat txdTexFormat = TextureDatabaseFormat::DF_Default;
+    constexpr TextureDatabaseFormat gta3TexFormat = TextureDatabaseFormat::DF_Default;
+    constexpr TextureDatabaseFormat gtaIntTexFormat = TextureDatabaseFormat::DF_Default;
+    constexpr TextureDatabaseFormat mobileTexFormat = TextureDatabaseFormat::DF_Default;
 #endif
 
 #if VER_SAMP
@@ -727,7 +804,7 @@ bool CGame::InitialiseRenderWare() {
     LoadRuntimeTextureDatabase("gta_int", false, gtaIntTexFormat);
     LoadRuntimeTextureDatabase("cutscene", false, TextureDatabaseFormat::DF_Default);
     LoadRuntimeTextureDatabase("player", false, TextureDatabaseFormat::DF_PVR);
-    LoadRuntimeTextureDatabase("menu", false, TextureDatabaseFormat::DF_PVR);
+    LoadRuntimeTextureDatabase("menu", false, TextureDatabaseFormat::DF_Default);
 #else
     LoadRuntimeTextureDatabase("samp", false, sampTexFormat);
     LoadRuntimeTextureDatabase("mobile", false, mobileTexFormat);
@@ -735,7 +812,7 @@ bool CGame::InitialiseRenderWare() {
     LoadRuntimeTextureDatabase("gta3", false, gta3TexFormat);
     LoadRuntimeTextureDatabase("gta_int", false, gtaIntTexFormat);
     LoadRuntimeTextureDatabase("player", false, TextureDatabaseFormat::DF_PVR);
-    LoadRuntimeTextureDatabase("menu", false, TextureDatabaseFormat::DF_PVR);
+    LoadRuntimeTextureDatabase("menu", false, TextureDatabaseFormat::DF_Default);
     //TextureDatabaseRuntime::Load("cutscene", false, TextureDatabaseFormat::DF_Default);
 
 #endif
