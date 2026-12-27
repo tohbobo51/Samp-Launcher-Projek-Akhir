@@ -15,7 +15,7 @@ import java.util.Locale;
  * - force_update
  * - base_url
  * - multi-repo (setiap entri boleh memakai URL https:// penuh dari repo berbeda)
- * - filter GPU opsional ("gpu": "dxt" | "etc" | "pvr", atau otomatis dari *.dxt.*/.etc./.pvr.)
+ * - filter GPU opsional ("gpu": "dxt" | "etc" | "pvr", atau otomatis dari nama file dxt/etc/pvr)
  * - files[] (name, path / target_path, url, sha256 / hash_sha256 / hash_md5, size, gpu)
  */
 public final class ManifestModel {
@@ -165,6 +165,13 @@ public final class ManifestModel {
                 return true;
             }
             return gpu.equalsIgnoreCase(deviceGpuFormat);
+        }
+
+        public String variantKey() {
+            if (gpu.isEmpty()) {
+                return "";
+            }
+            return path.toLowerCase(Locale.US).replace("." + gpu.toLowerCase(Locale.US) + ".", ".{gpu}.");
         }
     }
 }

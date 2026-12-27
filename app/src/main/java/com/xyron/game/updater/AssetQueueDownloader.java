@@ -19,8 +19,12 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -96,10 +100,34 @@ public final class AssetQueueDownloader {
 
             ManifestModel manifest = ManifestModel.parse(manifestJson);
 
-            // Filter hanya file umum + file texture yang cocok dengan GPU perangkat
+            // Kumpulkan varian GPU yang tersedia per group file.
+            // Contoh: texdb/player/player.pvr.dat tidak punya varian dxt/etc, sehingga tetap
+            // didownload untuk semua GPU. Sedangkan gta3.{dxt,etc,pvr}.dat hanya ambil yg cocok.
+            Map<String, Set<String>> variantsByKey = new HashMap<>();
+            for (ManifestModel.AssetEntry entry : manifest.files) {
+                String vKey = entry.variantKey();
+                if (!vKey.isEmpty()) {
+                    Set<String> formats = variantsByKey.get(vKey);
+                    if (formats == null) {
+                        formats = new HashSet<>();
+                        variantsByKey.put(vKey, formats);
+                    }
+                    formats.add(entry.gpu.toLowerCase(Locale.US));
+                }
+            }
+
+            // Filter hanya file umum + varian GPU yang cocok (atau satu-satunya varian tersedia)
             List<ManifestModel.AssetEntry> applicableFiles = new ArrayList<>();
             for (ManifestModel.AssetEntry entry : manifest.files) {
-                if (entry.matchesGpu(gpuInfo.format)) {
+                if (entry.gpu.isEmpty()) {
+                    applicableFiles.add(entry);
+                    continue;
+                }
+                Set<String> available = variantsByKey.get(entry.variantKey());
+                if (available == null || !available.contains(gpuInfo.format.toLowerCase(Locale.US))) {
+                    // Tidak ada varian khusus untuk GPU ini -> tetap unduh supaya game tidak missing texture
+                    applicableFiles.add(entry);
+                } else if (entry.matchesGpu(gpuInfo.format)) {
                     applicableFiles.add(entry);
                 }
             }
