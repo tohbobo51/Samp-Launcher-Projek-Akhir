@@ -161,6 +161,7 @@ void Keyboard::show(Widget* caller)
 
 void Keyboard::hide()
 {
+	SampUiController::SetChatInputDraft("");
 	SampUiController::SetChatInputActive(false);
 	if(pSettings->Get().iAndroidKeyboard)
 	{
@@ -253,10 +254,25 @@ void KeyboardInput::performLayout()
 				   (height() - m_buttonNext->height()) / 2));
 }
 
+void KeyboardInput::clear()
+{
+	m_input.clear();
+	m_caption.clear();
+	SampUiController::SetChatInputDraft("");
+}
+
+void KeyboardInput::setInputString(const std::string& string)
+{
+	m_input = string;
+	m_caption = Encoding::cp2utf(string);
+	SampUiController::SetChatInputDraft(m_caption.c_str());
+}
+
 void KeyboardInput::addCharToInput(char value)
 {
 	m_input += value;
 	m_caption = Encoding::cp2utf(m_input);
+	SampUiController::SetChatInputDraft(m_caption.c_str());
 }
 
 void KeyboardInput::popCharFromInput()
@@ -265,6 +281,7 @@ void KeyboardInput::popCharFromInput()
 
 	m_input.pop_back();
 	m_caption = Encoding::cp2utf(m_input);
+	SampUiController::SetChatInputDraft(m_caption.c_str());
 }
 
 void KeyboardInput::draw(ImGuiRenderer* renderer)

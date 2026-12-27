@@ -21,7 +21,9 @@ public:
     static void AddInfoMessage(const char* fmt, ...);
     static void AddDebugMessage(const char* fmt, ...);
     static void SetChatInputActive(bool active);
+    static void SetChatInputDraft(const char* draft);
     static void ToggleChatVisible();
+    static bool OnTouchEvent(int type, int posX, int posY);
     static bool WantsInputCapture();
 
     static void SetScoreboardVisible(bool visible);

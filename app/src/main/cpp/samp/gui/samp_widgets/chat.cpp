@@ -146,17 +146,25 @@ void Chat::activateEvent(bool active)
 	}
 }
 
-void Chat::touchPopEvent()
+void Chat::openKeyboard()
 {
 	if (pUI->playertablist()->visible()) return;
 	if (SampUiController::IsScoreboardVisible()) return;
 
+	SampUiController::SetChatInputDraft("");
 	SampUiController::SetChatInputActive(true);
 	pUI->keyboard()->show(this);
 }
 
+void Chat::touchPopEvent()
+{
+	if (SampUiController::IsEnabled()) return;
+	openKeyboard();
+}
+
 void Chat::keyboardEvent(const std::string& input)
 {
+	SampUiController::SetChatInputDraft("");
 	SampUiController::SetChatInputActive(false);
 	if (input.length() > 0 && pNetGame)
 	{

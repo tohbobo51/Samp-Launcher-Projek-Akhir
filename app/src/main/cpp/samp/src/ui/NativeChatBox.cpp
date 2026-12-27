@@ -1,20 +1,28 @@
 #include "NativeChatBox.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "settings.h"
 
 extern CSettings* pSettings;
 
 namespace {
-constexpr ImU32 kInputBackground = IM_COL32(10, 140, 150, 178);
-constexpr ImU32 kTextShadow = IM_COL32(0, 0, 0, 210);
-constexpr float kMinChatWidth = 80.0f;
-constexpr float kMinChatHeight = 32.0f;
-constexpr int kFallbackVisibleMessages = 9;
+constexpr ImU32 kBoxBackground = IM_COL32(10, 15, 24, 152);
+constexpr ImU32 kBoxBorder = IM_COL32(255, 255, 255, 42);
+constexpr ImU32 kScrollbarTrack = IM_COL32(255, 255, 255, 24);
+constexpr ImU32 kScrollbarThumb = IM_COL32(19, 152, 246, 200);
+constexpr ImU32 kInputBackground = IM_COL32(12, 22, 36, 215);
+constexpr ImU32 kInputBorder = IM_COL32(19, 152, 246, 185);
+constexpr ImU32 kTextShadow = IM_COL32(0, 0, 0, 220);
+
+constexpr int kTouchPop = 1;
+constexpr int kTouchPush = 2;
+constexpr int kTouchMove = 3;
 
 int HexDigit(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -42,73 +50,197 @@ bool ParseHexColorTag(const char* p, ImU32& outColor, ImU32 alphaSource) {
     return true;
 }
 
-void StripColorTags(const char* src, char* dst, size_t dstSize) {
-    if (!dst || dstSize == 0) return;
-    if (!src) { dst[0] = '\0'; return; }
-    size_t out = 0;
-    const char* p = src;
-    while (*p && out + 1 < dstSize) {
-        ImU32 dummy = 0;
-        if (ParseHexColorTag(p, dummy, IM_COL32_WHITE)) {
-            p += 8;
-            continue;
-        }
-        dst[out++] = *p++;
-    }
-    dst[out] = '\0';
+int Utf8CharLen(const char* p) {
+    if (!p || !p[0]) return 0;
+    const unsigned char c = static_cast<unsigned char>(p[0]);
+    if (c < 0x80) return 1;
+    if ((c & 0xE0) == 0xC0 && p[1]) return 2;
+    if ((c & 0xF0) == 0xE0 && p[1] && p[2]) return 3;
+    if ((c & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) return 4;
+    return 1;
 }
 
-void DrawTextShadowed(ImDrawList* draw, const ImVec2& pos, ImU32 color, const char* text,
-                      float size, float wrapWidth) {
-    if (!text || !text[0]) return;
-    ImFont* font = ImGui::GetFont();
-    const float maxX = pos.x + std::max(16.0f, wrapWidth);
-    const float lineHeight = size * 1.15f;
-    float x = pos.x;
-    float y = pos.y;
-    ImU32 curColor = color;
-    const char* p = text;
-    while (*p) {
-        if (*p == '\n') {
-            x = pos.x;
-            y += lineHeight;
-            ++p;
+struct ColoredSpan {
+    int startByte;
+    int endByte;
+    ImU32 color;
+};
+
+struct VisualLine {
+    int msgLogicalIndex;
+    std::vector<ColoredSpan> spans;
+};
+
+void BuildVisualLinesForMessage(
+        const char* text,
+        ImU32 baseColor,
+        int msgLogicalIndex,
+        ImFont* font,
+        float fontSize,
+        float maxWidth,
+        std::vector<VisualLine>& outLines) {
+    if (!text) return;
+    if (!text[0]) {
+        VisualLine empty{};
+        empty.msgLogicalIndex = msgLogicalIndex;
+        outLines.push_back(std::move(empty));
+        return;
+    }
+
+    VisualLine cur{};
+    cur.msgLogicalIndex = msgLogicalIndex;
+    float curX = 0.0f;
+    ImU32 curColor = baseColor;
+
+    int i = 0;
+    const int len = static_cast<int>(std::strlen(text));
+
+    auto flushLine = [&]() {
+        outLines.push_back(std::move(cur));
+        cur = VisualLine{};
+        cur.msgLogicalIndex = msgLogicalIndex;
+        curX = 0.0f;
+    };
+
+    auto appendSpan = [&](int s, int e, ImU32 color) {
+        if (e <= s) return;
+        if (!cur.spans.empty() && cur.spans.back().endByte == s && cur.spans.back().color == color) {
+            cur.spans.back().endByte = e;
+        } else {
+            cur.spans.push_back(ColoredSpan{s, e, color});
+        }
+    };
+
+    while (i < len) {
+        if (text[i] == '\n') {
+            flushLine();
+            ++i;
             continue;
         }
+        if (text[i] == '\r') {
+            ++i;
+            continue;
+        }
+
         ImU32 parsedColor = 0;
-        if (ParseHexColorTag(p, parsedColor, color)) {
+        if (text[i] == '{' && ParseHexColorTag(text + i, parsedColor, baseColor)) {
             curColor = parsedColor;
-            p += 8;
+            i += 8;
             continue;
         }
-        const char* segStart = p;
-        while (*p && *p != '\n') {
-            ImU32 nextColor = 0;
-            if (*p == '{' && ParseHexColorTag(p, nextColor, color)) {
+
+        // Handle leading spaces cleanly without wrapping empty whitespace awkwardly
+        if (text[i] == ' ') {
+            const float spaceW = font->CalcTextSizeA(fontSize, 10000.0f, 0.0f, " ", nullptr).x;
+            if (curX > 0.0f && curX + spaceW <= maxWidth) {
+                appendSpan(i, i + 1, curColor);
+                curX += spaceW;
+            } else if (curX > 0.0f) {
+                flushLine();
+            }
+            ++i;
+            continue;
+        }
+
+        // Read contiguous token until space, newline, or hex color tag
+        const int tokStart = i;
+        while (i < len && text[i] != ' ' && text[i] != '\n' && text[i] != '\r') {
+            ImU32 nextCol = 0;
+            if (text[i] == '{' && ParseHexColorTag(text + i, nextCol, baseColor)) {
                 break;
             }
-            ++p;
+            i += Utf8CharLen(text + i);
         }
-        if (p > segStart) {
-            const ImVec2 segSize = font->CalcTextSizeA(size, 10000.0f, 0.0f, segStart, p);
-            if (x > pos.x && x + segSize.x > maxX) {
-                x = pos.x;
-                y += lineHeight;
+        const int tokEnd = i;
+        if (tokEnd <= tokStart) {
+            continue;
+        }
+
+        const float tokW = font->CalcTextSizeA(fontSize, 10000.0f, 0.0f, text + tokStart, text + tokEnd).x;
+        if (curX > 0.0f && curX + tokW <= maxWidth) {
+            appendSpan(tokStart, tokEnd, curColor);
+            curX += tokW;
+            continue;
+        }
+
+        // Token didn't fit on current non-empty line -> wrap to next line first
+        if (curX > 0.0f) {
+            flushLine();
+        }
+
+        // If token fits within full line width, place it whole
+        if (tokW <= maxWidth) {
+            appendSpan(tokStart, tokEnd, curColor);
+            curX += tokW;
+            continue;
+        }
+
+        // Hard character-wrap very long single tokens inside maxWidth
+        int p = tokStart;
+        while (p < tokEnd) {
+            int segEnd = p;
+            float segW = 0.0f;
+            while (segEnd < tokEnd) {
+                const int chLen = Utf8CharLen(text + segEnd);
+                const float chW = font->CalcTextSizeA(
+                        fontSize, 10000.0f, 0.0f, text + segEnd, text + segEnd + chLen).x;
+                if (segEnd > p && curX + segW + chW > maxWidth) {
+                    break;
+                }
+                segW += chW;
+                segEnd += chLen;
+                if (curX + segW >= maxWidth) {
+                    break;
+                }
             }
-            draw->AddText(font, size, ImVec2(x + 1.0f, y + 1.0f), kTextShadow, segStart, p);
-            draw->AddText(font, size, ImVec2(x, y), curColor, segStart, p);
-            x += segSize.x;
+            if (segEnd == p) {
+                segEnd += Utf8CharLen(text + p);
+            }
+            appendSpan(p, segEnd, curColor);
+            p = segEnd;
+            if (p < tokEnd) {
+                flushLine();
+            } else {
+                curX += font->CalcTextSizeA(fontSize, 10000.0f, 0.0f, text + tokStart, text + segEnd).x;
+            }
         }
+    }
+
+    if (!cur.spans.empty() || outLines.empty()) {
+        outLines.push_back(std::move(cur));
     }
 }
 
-float WrappedTextHeight(const char* text, float fontSize, float wrapWidth) {
-    ImFont* font = ImGui::GetFont();
-    char plain[256];
-    StripColorTags(text, plain, sizeof(plain));
-    const ImVec2 size = font->CalcTextSizeA(fontSize, wrapWidth, wrapWidth, plain);
-    return std::max(fontSize, size.y);
+void DrawVisualLineShadowed(
+        ImDrawList* draw,
+        ImFont* font,
+        float fontSize,
+        const ImVec2& pos,
+        const char* baseText,
+        const VisualLine& vline) {
+    float x = pos.x;
+    for (const ColoredSpan& span : vline.spans) {
+        const char* s = baseText + span.startByte;
+        const char* e = baseText + span.endByte;
+        if (e <= s) continue;
+        draw->AddText(font, fontSize, ImVec2(x + 1.3f, pos.y + 1.3f), kTextShadow, s, e);
+        draw->AddText(font, fontSize, ImVec2(x, pos.y), span.color, s, e);
+        x += font->CalcTextSizeA(fontSize, 10000.0f, 0.0f, s, e).x;
+    }
 }
+}  // namespace
+
+void NativeChatBox::SetInputActive(bool active) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_inputActive = active;
+    if (!active) {
+        m_inputDraft[0] = '\0';
+    }
+}
+
+void NativeChatBox::SetInputDraft(const char* draft) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    CopyText(m_inputDraft.data(), kMaxDraft, draft ? draft : "");
 }
 
 void NativeChatBox::AddClientMessage(const char* text, ImU32 color) {
@@ -136,6 +268,7 @@ void NativeChatBox::AddDebugMessage(const char* fmt, ...) {
 }
 
 void NativeChatBox::AddLine(const char* text, ImU32 color) {
+    std::lock_guard<std::mutex> lock(m_mutex);
     int slot = 0;
     if (m_count == kMaxLines) {
         slot = m_start;
@@ -147,7 +280,9 @@ void NativeChatBox::AddLine(const char* text, ImU32 color) {
 
     CopyText(m_lines[slot].text, kMaxText, text ? text : "");
     m_lines[slot].color = color;
-    m_scrollOffsetLines = 0;
+    if (m_scrollOffsetLines > 0) {
+        m_scrollOffsetLines = std::min(m_scrollOffsetLines + 1, std::max(0, m_maxScrollLines));
+    }
 }
 
 void NativeChatBox::AddFormatted(ImU32 color, const char* fmt, va_list args) {
@@ -170,61 +305,104 @@ void NativeChatBox::CopyText(char* dst, int dstSize, const char* src) {
     dst[dstSize - 1] = '\0';
 }
 
-void NativeChatBox::HandleScrollInput(const ImVec2& origin, const ImVec2& size) {
-    ImGuiIO& io = ImGui::GetIO();
-    const bool inside =
-            io.MousePos.x >= origin.x && io.MousePos.x <= origin.x + size.x &&
-            io.MousePos.y >= origin.y && io.MousePos.y <= origin.y + size.y;
-
-    if (io.MouseDown[0] && inside && !m_dragging) {
-        m_dragging = true;
-        m_lastDragY = io.MousePos.y;
-    } else if (!io.MouseDown[0]) {
-        m_dragging = false;
+bool NativeChatBox::OnTouchEvent(int type, int posX, int posY) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_visible || !m_hasLayout) {
+        m_touchCaptured = false;
+        return false;
     }
 
-    if (!m_dragging) return;
+    const float fx = static_cast<float>(posX);
+    const float fy = static_cast<float>(posY);
+    const bool inside =
+            fx >= m_lastOrigin.x && fx <= m_lastOrigin.x + m_lastSize.x &&
+            fy >= m_lastOrigin.y && fy <= m_lastOrigin.y + m_lastSize.y;
 
-    const float delta = io.MousePos.y - m_lastDragY;
-    if (std::fabs(delta) < 18.0f) return;
+    if (type == kTouchPush) {
+        if (!inside) {
+            return false;
+        }
+        m_touchCaptured = true;
+        m_touchDidDrag = false;
+        m_lastTouchY = fy;
+        m_dragAccumPx = 0.0f;
+        m_totalDragPx = 0.0f;
+        return true;
+    }
 
-    const int direction = delta > 0.0f ? 1 : -1;
-    const int maxScroll = std::max(0, m_count - 1);
-    m_scrollOffsetLines = std::clamp(m_scrollOffsetLines + direction, 0, maxScroll);
-    m_lastDragY = io.MousePos.y;
+    if (!m_touchCaptured) {
+        return false;
+    }
+
+    if (type == kTouchMove) {
+        const float dy = fy - m_lastTouchY;
+        m_lastTouchY = fy;
+        m_dragAccumPx += dy;
+        m_totalDragPx += std::fabs(dy);
+
+        const float dragThreshold = std::max(12.0f, 16.0f * m_lastScale);
+        if (m_totalDragPx >= dragThreshold) {
+            m_touchDidDrag = true;
+        }
+
+        const float stepPx = std::max(16.0f, m_lastFontSize * 0.85f);
+        if (std::fabs(m_dragAccumPx) >= stepPx) {
+            const int steps = static_cast<int>(m_dragAccumPx / stepPx);
+            m_dragAccumPx -= static_cast<float>(steps) * stepPx;
+            if (steps != 0) {
+                // Dragging finger down (+dy) scrolls up toward older chat messages
+                m_scrollOffsetLines = std::clamp(
+                        m_scrollOffsetLines + steps, 0, std::max(0, m_maxScrollLines));
+            }
+        }
+        return true;
+    }
+
+    if (type == kTouchPop) {
+        m_touchCaptured = false;
+        const float tapThreshold = std::max(14.0f, 20.0f * m_lastScale);
+        if (!m_touchDidDrag && m_totalDragPx < tapThreshold && inside) {
+            m_openKeyboardRequested = true;
+        }
+        return true;
+    }
+
+    return true;
+}
+
+bool NativeChatBox::ConsumeOpenKeyboardRequest() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const bool requested = m_openKeyboardRequested;
+    m_openKeyboardRequested = false;
+    return requested;
 }
 
 void NativeChatBox::ResolveLayout(const ImVec2& displaySize, ImVec2& origin, ImVec2& size,
                                   float& fontSize, int& maxMessages) const {
-    const float scale = std::max(0.75f, displaySize.y / 1080.0f);
-    fontSize = 23.0f * scale;
-    maxMessages = kFallbackVisibleMessages;
+    const float scale = std::clamp(displaySize.y / 1080.0f, 0.65f, 1.50f);
+    fontSize = 25.0f * scale;
+    maxMessages = 15;
 
-    origin = ImVec2(64.0f * scale, 18.0f * scale);
-    size = ImVec2(std::min(displaySize.x * 0.48f, 760.0f * scale),
-                  (fontSize + 5.0f * scale) * kFallbackVisibleMessages + 18.0f * scale);
-
-    if (!pSettings) {
-        return;
+    if (pSettings) {
+        maxMessages = std::clamp(pSettings->Get().iChatMaxMessages, 5, 25);
     }
 
-    const stSettings& settings = pSettings->Get();
-    maxMessages = std::clamp(settings.iChatMaxMessages, 1, 30);
-    if (settings.fChatSizeX <= 0.0f || settings.fChatSizeY <= 0.0f) {
-        return;
-    }
-
-    const float width = std::clamp(settings.fChatSizeX, kMinChatWidth, displaySize.x);
-    const float height = std::clamp(settings.fChatSizeY, kMinChatHeight, displaySize.y);
-    const float x = std::clamp(settings.fChatPosX, 0.0f, std::max(0.0f, displaySize.x - width));
-    const float y = std::clamp(settings.fChatPosY, 0.0f, std::max(0.0f, displaySize.y - height));
+    // Kotak chat besar yang aman dari btn_game_settings (kiri atas),
+    // btn_0..btn_3 (y ~ 140dp), dan hide_chat/uang (kanan atas).
+    const float x = std::max(displaySize.x * 0.068f, 154.0f * scale);
+    const float y = 14.0f * scale;
+    const float width = std::clamp(displaySize.x * 0.50f, 520.0f * scale, 1140.0f * scale);
+    const float height = std::clamp(displaySize.y * 0.28f, 215.0f * scale, 305.0f * scale);
 
     origin = ImVec2(x, y);
-    size = ImVec2(width, height);
+    size = ImVec2(std::min(width, std::max(240.0f, displaySize.x - x - 16.0f * scale)), height);
 }
 
 void NativeChatBox::Render(ImDrawList* draw, const ImVec2& displaySize) {
     if (!m_visible || !draw) return;
+
+    ImFont* font = ImGui::GetFont();
+    if (!font) return;
 
     ImVec2 origin{};
     ImVec2 size{};
@@ -232,44 +410,146 @@ void NativeChatBox::Render(ImDrawList* draw, const ImVec2& displaySize) {
     int maxMessages = 0;
     ResolveLayout(displaySize, origin, size, fontSize, maxMessages);
 
-    const float scale = std::max(0.75f, displaySize.y / 1080.0f);
+    const float scale = std::clamp(displaySize.y / 1080.0f, 0.65f, 1.50f);
+    const float rounding = 10.0f * scale;
     const float paddingX = 12.0f * scale;
     const float paddingY = 8.0f * scale;
-    const float messageGap = 3.0f * scale;
-    const float wrapWidth = std::max(16.0f, size.x - paddingX * 2.0f);
-    const float contentMinY = origin.y + paddingY;
-    const float contentMaxY = origin.y + size.y - paddingY;
+    const float scrollbarReserve = 10.0f * scale;
+    const float wrapWidth = std::max(40.0f, size.x - paddingX * 2.0f - scrollbarReserve);
+    const float lineHeight = fontSize * 1.18f;
 
-    HandleScrollInput(origin, size);
+    const ImVec2 boxMax(origin.x + size.x, origin.y + size.y);
+    const ImVec2 contentMin(origin.x + paddingX, origin.y + paddingY);
+    const ImVec2 contentMax(boxMax.x - paddingX - scrollbarReserve, boxMax.y - paddingY);
 
-    draw->PushClipRect(ImVec2(origin.x, origin.y), ImVec2(origin.x + size.x, origin.y + size.y), true);
+    std::vector<Line> snapshotLines;
+    char draftSnapshot[kMaxDraft]{};
+    bool inputActiveSnapshot = false;
+    int scrollOffset = 0;
 
-    const int newestLogical = m_count - 1 - m_scrollOffsetLines;
-    int drawnMessages = 0;
-    float y = contentMaxY;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_lastOrigin = origin;
+        m_lastSize = size;
+        m_lastFontSize = fontSize;
+        m_lastScale = scale;
+        m_hasLayout = true;
 
-    for (int logical = newestLogical; logical >= 0 && drawnMessages < maxMessages; --logical) {
-        const Line& line = m_lines[PhysicalIndex(logical)];
-        const float textHeight = WrappedTextHeight(line.text, fontSize, wrapWidth);
-        const float drawY = std::max(contentMinY, y - textHeight);
-        ImVec2 pos(origin.x + paddingX, drawY);
-        DrawTextShadowed(draw, pos, line.color, line.text, fontSize, wrapWidth);
-
-        y = drawY - messageGap;
-        ++drawnMessages;
-        if (y <= contentMinY) {
-            break;
+        snapshotLines.reserve(static_cast<size_t>(m_count));
+        for (int i = 0; i < m_count; ++i) {
+            snapshotLines.push_back(m_lines[PhysicalIndex(i)]);
         }
+        CopyText(draftSnapshot, sizeof(draftSnapshot), m_inputDraft.data());
+        inputActiveSnapshot = m_inputActive;
+        scrollOffset = m_scrollOffsetLines;
     }
 
+    // Kotak besar chat semi-transparan agar rapi & jelas area scroll/klik-nya
+    draw->AddRectFilled(origin, boxMax, kBoxBackground, rounding);
+    draw->AddRect(origin, boxMax, kBoxBorder, rounding, 0, 1.2f * scale);
+
+    std::vector<VisualLine> visualLines;
+    visualLines.reserve(snapshotLines.size() * 2);
+    for (int i = 0; i < static_cast<int>(snapshotLines.size()); ++i) {
+        BuildVisualLinesForMessage(
+                snapshotLines[i].text,
+                snapshotLines[i].color,
+                i,
+                font,
+                fontSize,
+                wrapWidth,
+                visualLines);
+    }
+
+    const float contentHeight = std::max(lineHeight, contentMax.y - contentMin.y);
+    const int visibleCapacity = std::max(1, static_cast<int>(std::floor(contentHeight / lineHeight)));
+    const int totalVisual = static_cast<int>(visualLines.size());
+    const int maxScroll = std::max(0, totalVisual - visibleCapacity);
+
+    scrollOffset = std::clamp(scrollOffset, 0, maxScroll);
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_maxScrollLines = maxScroll;
+        m_scrollOffsetLines = std::clamp(m_scrollOffsetLines, 0, maxScroll);
+        scrollOffset = m_scrollOffsetLines;
+    }
+
+    // Gambar teks chat strictly di dalam area kotak (tidak bisa keluar kotak)
+    draw->PushClipRect(contentMin, contentMax, true);
+    if (totalVisual > 0) {
+        const int endIdx = std::max(0, totalVisual - 1 - scrollOffset);
+        float y = contentMax.y - lineHeight;
+        for (int idx = endIdx; idx >= 0; --idx) {
+            if (y + lineHeight <= contentMin.y) {
+                break;
+            }
+            const VisualLine& vline = visualLines[idx];
+            const char* rawText = snapshotLines[vline.msgLogicalIndex].text;
+            DrawVisualLineShadowed(draw, font, fontSize, ImVec2(contentMin.x, y), rawText, vline);
+            y -= lineHeight;
+        }
+    }
     draw->PopClipRect();
 
-    if (m_inputActive) {
-        const ImVec2 inputMin(origin.x, origin.y + size.y + 8.0f * scale);
-        const ImVec2 inputMax(origin.x + size.x, inputMin.y + 38.0f * scale);
-        draw->AddRectFilled(inputMin, inputMax, kInputBackground, 6.0f * scale);
-        DrawTextShadowed(draw, ImVec2(inputMin.x + 12.0f * scale, inputMin.y + 7.0f * scale),
-                         IM_COL32(255, 255, 255, 255), "Ketik pesan di keyboard...", fontSize * 0.9f,
-                         std::max(16.0f, size.x - 24.0f * scale));
+    // Scrollbar kanan saat isi chat bisa di-scroll
+    if (maxScroll > 0) {
+        const float trackX1 = boxMax.x - 7.0f * scale;
+        const float trackX2 = boxMax.x - 3.5f * scale;
+        const float trackY1 = origin.y + paddingY;
+        const float trackY2 = boxMax.y - paddingY;
+        const float trackH = std::max(10.0f, trackY2 - trackY1);
+
+        draw->AddRectFilled(
+                ImVec2(trackX1, trackY1),
+                ImVec2(trackX2, trackY2),
+                kScrollbarTrack,
+                2.0f * scale);
+
+        const float ratio = static_cast<float>(visibleCapacity) / static_cast<float>(totalVisual);
+        const float thumbH = std::clamp(trackH * ratio, 18.0f * scale, trackH);
+        const float scrollFraction = 1.0f - (static_cast<float>(scrollOffset) / static_cast<float>(maxScroll));
+        const float thumbY1 = trackY1 + scrollFraction * (trackH - thumbH);
+
+        draw->AddRectFilled(
+                ImVec2(trackX1, thumbY1),
+                ImVec2(trackX2, thumbY1 + thumbH),
+                kScrollbarThumb,
+                2.0f * scale);
+    }
+
+    // Pratinjau teks yang sedang diketik SEBELUM dikirim
+    if (inputActiveSnapshot) {
+        const float draftBarH = 36.0f * scale;
+        const ImVec2 inputMin(origin.x, boxMax.y + 6.0f * scale);
+        const ImVec2 inputMax(boxMax.x, inputMin.y + draftBarH);
+        const ImVec2 inputPadMin(inputMin.x + 12.0f * scale, inputMin.y + 4.0f * scale);
+        const ImVec2 inputPadMax(inputMax.x - 12.0f * scale, inputMax.y - 4.0f * scale);
+
+        draw->AddRectFilled(inputMin, inputMax, kInputBackground, 8.0f * scale);
+        draw->AddRect(inputMin, inputMax, kInputBorder, 8.0f * scale, 0, 1.3f * scale);
+
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+        const bool caretVisible = ((ms / 450) % 2) == 0;
+
+        char displayBuf[kMaxDraft + 8]{};
+        ImU32 textColor = IM_COL32(255, 255, 255, 255);
+        if (draftSnapshot[0] != '\0') {
+            std::snprintf(displayBuf, sizeof(displayBuf), "%s%s", draftSnapshot, caretVisible ? "|" : "");
+        } else {
+            textColor = IM_COL32(205, 222, 240, 210);
+            std::snprintf(displayBuf, sizeof(displayBuf), "%sKetik pesan atau /perintah...", caretVisible ? "| " : "");
+        }
+
+        const float draftFontSize = fontSize * 0.92f;
+        const float availW = std::max(24.0f, inputPadMax.x - inputPadMin.x);
+        const float textW = font->CalcTextSizeA(draftFontSize, 10000.0f, 0.0f, displayBuf).x;
+        const float textX = textW > availW ? (inputPadMax.x - textW) : inputPadMin.x;
+        const float textY = inputMin.y + (draftBarH - draftFontSize) * 0.5f;
+
+        draw->PushClipRect(inputPadMin, inputPadMax, true);
+        draw->AddText(font, draftFontSize, ImVec2(textX + 1.0f, textY + 1.0f), kTextShadow, displayBuf);
+        draw->AddText(font, draftFontSize, ImVec2(textX, textY), textColor, displayBuf);
+        draw->PopClipRect();
     }
 }

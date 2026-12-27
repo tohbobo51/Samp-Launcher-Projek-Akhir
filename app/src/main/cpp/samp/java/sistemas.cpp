@@ -953,17 +953,40 @@ extern "C"
 	{
 		if (pUI && pUI->chat()) {
 			pUI->chat()->setVisible(true);
-			if (pUI->keyboard()) {
-				SampUiController::SetChatInputActive(true);
-				pUI->keyboard()->show(pUI->chat());
-			}
+			pUI->chat()->openKeyboard();
 			Mchat = true;
 		}
 	}
 
 	JNIEXPORT void JNICALL
+	Java_com_xyron_game_main_SAMP_updateChatDraft(JNIEnv *env, jobject thiz, jbyteArray draftUtf8)
+	{
+		(void)thiz;
+		if (!draftUtf8) {
+			SampUiController::SetChatInputDraft("");
+			return;
+		}
+		const jsize len = env->GetArrayLength(draftUtf8);
+		if (len <= 0) {
+			SampUiController::SetChatInputDraft("");
+			return;
+		}
+		jbyte* raw = env->GetByteArrayElements(draftUtf8, nullptr);
+		if (!raw) {
+			return;
+		}
+		const jsize safeLen = std::min<jsize>(len, NativeChatBox::kMaxDraft - 1);
+		char buf[NativeChatBox::kMaxDraft]{};
+		std::memcpy(buf, raw, static_cast<size_t>(safeLen));
+		buf[safeLen] = '\0';
+		env->ReleaseByteArrayElements(draftUtf8, raw, JNI_ABORT);
+		SampUiController::SetChatInputDraft(buf);
+	}
+
+	JNIEXPORT void JNICALL
 	Java_com_xyron_game_main_SAMP_CancelChatInput(JNIEnv *env, jobject thiz)
 	{
+		SampUiController::SetChatInputDraft("");
 		SampUiController::SetChatInputActive(false);
 		if (pUI && pUI->keyboard()) {
 			pUI->keyboard()->hide();

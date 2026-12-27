@@ -1,13 +1,5 @@
-Folder Background Khusus Pemilik (Dipasang Sebelum Build APK)
-=============================================================
-Taruh salah satu file berikut di folder ini sebelum build APK:
-  - bg.mp4  (video looping tanpa suara, prioritas tertinggi)
-  - bg.png  (gambar statis)
-  - bg.jpg  (gambar statis)
-  - bg.webp (gambar statis)
-
-Jika tidak ada file di folder ini, launcher memakai background bawaan:
-  - Menu Utama   : res/drawable/xyron_bg_main.jpg
-  - Loading Game : res/drawable/xyron_loading_bg.png
-
-Pemain TIDAK bisa mengganti background dari dalam aplikasi.
+Folder kustomisasi media sebelum build APK:
+1. Halaman Loading Awal : assets/launcher/loading/  (bg.mp4 atau bg.png/jpg/jpeg/webp)
+2. Halaman Menu Utama   : assets/launcher/menu/     (bg.mp4 atau bg.png/jpg/jpeg/webp)
+3. Loading Masuk Game   : assets/launcher/ingame/   (bg.mp4 atau bg.png/jpg/jpeg/webp)
+4. Musik Launcher       : assets/launcher/music/    (.mp3, .ogg, .opus, .wav, .m4a)

@@ -15,6 +15,7 @@ public:
 	virtual void draw(ImGuiRenderer* renderer) override;
 
 	virtual void activateEvent(bool active) override;
+	void openKeyboard();
 	virtual void touchPopEvent() override;
 	virtual void keyboardEvent(const std::string& input) override;
 

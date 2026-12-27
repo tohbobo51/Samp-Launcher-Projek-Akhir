@@ -3,7 +3,10 @@
 #include <cstdarg>
 #include <cstdio>
 
+#include "gui/gui.h"
 #include "main.h"
+
+extern UI* pUI;
 
 bool SampUiController::s_enabled = true;
 
@@ -42,6 +45,11 @@ void SampUiController::SetEnabled(bool enabled) {
 
 void SampUiController::Render() {
     if (!s_enabled) return;
+
+    if (Chat().ConsumeOpenKeyboardRequest() && pUI && pUI->chat()) {
+        pUI->chat()->openKeyboard();
+    }
+
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
 
@@ -95,8 +103,17 @@ void SampUiController::SetChatInputActive(bool active) {
     Chat().SetInputActive(active);
 }
 
+void SampUiController::SetChatInputDraft(const char* draft) {
+    Chat().SetInputDraft(draft);
+}
+
 void SampUiController::ToggleChatVisible() {
     Chat().ToggleVisible();
+}
+
+bool SampUiController::OnTouchEvent(int type, int posX, int posY) {
+    if (!s_enabled) return false;
+    return Chat().OnTouchEvent(type, posX, posY);
 }
 
 bool SampUiController::WantsInputCapture() {

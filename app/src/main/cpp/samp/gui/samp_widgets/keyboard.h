@@ -10,12 +10,12 @@ public:
 
 	virtual void performLayout() override;
 
-	void clear() { m_input.clear(); m_caption.clear(); }
+	void clear();
 
 	void addCharToInput(char value);
 	void popCharFromInput();
 
-	void setInputString(const std::string& string) { m_input = string; m_caption = Encoding::cp2utf(string); }
+	void setInputString(const std::string& string);
 	const std::string& inputString() const { return m_input; }
 
 	virtual void draw(ImGuiRenderer* rendderer) override;

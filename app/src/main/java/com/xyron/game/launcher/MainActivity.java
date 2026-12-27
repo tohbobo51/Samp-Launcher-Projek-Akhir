@@ -32,12 +32,15 @@ import com.xyron.game.updater.UpdateCallback;
 import java.util.Locale;
 
 public class MainActivity extends SampActivity implements UpdateCallback {
+    private static final String SCOPE_LOADING = "loading";
+    private static final String SCOPE_MENU = "menu";
+
     private TextView tvServerName;
     private TextView tvServerAddress;
     private TextView tvManifestVersion;
 
-    private View panelLoading;
-    private View panelMenu;
+    private View pageLoading;
+    private View pageMenu;
     private TextView stepVerify;
     private TextView stepDownload;
     private TextView stepReady;
@@ -66,18 +69,13 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         populateServerInfo();
 
         mediaHelper = new LauncherMediaHelper(this);
-        ImageView bgImage = findViewById(R.id.bg_image);
-        VideoView bgVideo = findViewById(R.id.bg_video);
-        mediaHelper.attachBackground(bgImage, bgVideo, R.drawable.xyron_bg_main);
-        mediaHelper.attachMusicPlayer(
-                findViewById(R.id.music_player_layout),
-                findViewById(R.id.music_title),
-                findViewById(R.id.btn_music_prev),
-                findViewById(R.id.btn_music_play_pause),
-                findViewById(R.id.btn_music_next),
-                findViewById(R.id.music_seekbar),
-                true
-        );
+        ImageView bgLoadingImage = findViewById(R.id.bg_loading_image);
+        VideoView bgLoadingVideo = findViewById(R.id.bg_loading_video);
+        mediaHelper.attachBackgroundFromScope(SCOPE_LOADING, bgLoadingImage, bgLoadingVideo, R.drawable.xyron_loading_awal_bg);
+
+        ImageView bgMenuImage = findViewById(R.id.bg_menu_image);
+        VideoView bgMenuVideo = findViewById(R.id.bg_menu_video);
+        mediaHelper.attachBackgroundFromScope(SCOPE_MENU, bgMenuImage, bgMenuVideo, R.drawable.xyron_menu_bg);
 
         showLoadingPhase();
         startAssetCheck();
@@ -88,8 +86,8 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         tvServerAddress = findViewById(R.id.tv_server_address);
         tvManifestVersion = findViewById(R.id.tv_manifest_version);
 
-        panelLoading = findViewById(R.id.panel_loading);
-        panelMenu = findViewById(R.id.panel_menu);
+        pageLoading = findViewById(R.id.page_loading);
+        pageMenu = findViewById(R.id.page_menu);
         stepVerify = findViewById(R.id.step_verify);
         stepDownload = findViewById(R.id.step_download);
         stepReady = findViewById(R.id.step_ready);
@@ -122,15 +120,39 @@ public class MainActivity extends SampActivity implements UpdateCallback {
     }
 
     private void showLoadingPhase() {
-        panelLoading.setVisibility(View.VISIBLE);
-        panelMenu.setVisibility(View.GONE);
+        pageLoading.setVisibility(View.VISIBLE);
+        pageMenu.setVisibility(View.GONE);
+        if (mediaHelper != null) {
+            mediaHelper.setActiveBackgroundScope(SCOPE_LOADING);
+            mediaHelper.bindMusicControls(
+                    findViewById(R.id.loading_music_player_layout),
+                    findViewById(R.id.loading_music_title),
+                    findViewById(R.id.loading_btn_music_prev),
+                    findViewById(R.id.loading_btn_music_play_pause),
+                    findViewById(R.id.loading_btn_music_next),
+                    findViewById(R.id.loading_music_seekbar),
+                    true
+            );
+        }
     }
 
     private void showMenuPhase() {
-        panelLoading.setVisibility(View.GONE);
-        panelMenu.setAlpha(0f);
-        panelMenu.setVisibility(View.VISIBLE);
-        panelMenu.animate().alpha(1f).setDuration(260).start();
+        pageLoading.setVisibility(View.GONE);
+        pageMenu.setAlpha(0f);
+        pageMenu.setVisibility(View.VISIBLE);
+        pageMenu.animate().alpha(1f).setDuration(260).start();
+        if (mediaHelper != null) {
+            mediaHelper.setActiveBackgroundScope(SCOPE_MENU);
+            mediaHelper.bindMusicControls(
+                    findViewById(R.id.menu_music_player_layout),
+                    findViewById(R.id.menu_music_title),
+                    findViewById(R.id.menu_btn_music_prev),
+                    findViewById(R.id.menu_btn_music_play_pause),
+                    findViewById(R.id.menu_btn_music_next),
+                    findViewById(R.id.menu_music_seekbar),
+                    true
+            );
+        }
     }
 
     private void setStepState(TextView step, int mode) {

@@ -454,11 +454,20 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
 
         }
 
+        onChatDraftChanged("");
         try {
             onInputEnd(toReturn);
         }
         catch (UnsatisfiedLinkError e5) {
             Log.e(TAG, e5.getMessage());
+        }
+    }
+
+    public void onChatDraftChanged(String draft) {
+        try {
+            byte[] utf8 = (draft != null ? draft : "").getBytes("UTF-8");
+            updateChatDraft(utf8);
+        } catch (UnsatisfiedLinkError | UnsupportedEncodingException ignored) {
         }
     }
 
@@ -496,6 +505,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         handler = new Handler(Looper.getMainLooper());
         runtimeLowRamMode = detectLowRamMode();
         mHeightProvider = new HeightProvider(this);
+        mHeightProvider.setHeightListener(this);
 
         mDialog = new DialogManager(this);
 
@@ -515,7 +525,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         loadingscreen.setVisibility(View.VISIBLE);
         loadingStatusText = loadingscreen.findViewById(R.id.loadingStatusText);
         loadingMediaHelper = new LauncherMediaHelper(this);
-        loadingMediaHelper.attachBackground(
+        loadingMediaHelper.attachBackgroundFromScope(
+                "ingame",
                 loadingscreen.findViewById(R.id.loadingBackground),
                 loadingscreen.findViewById(R.id.loadingVideo),
                 R.drawable.xyron_loading_bg
@@ -1043,6 +1054,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     native void MostrarChat();
     native void AbrirChatBotao();
     native void CancelChatInput();
+    native void updateChatDraft(byte[] draftUtf8);
 
     private int dpToPx(float dp) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics()));

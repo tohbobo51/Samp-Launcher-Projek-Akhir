@@ -109,13 +109,13 @@ public final class ServerConfig {
     public static GameSettings loadGameSettings(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         GameSettings settings = new GameSettings();
-        settings.fpsLimit = prefs.getInt(KEY_FPS_LIMIT, 60);
+        settings.fpsLimit = prefs.getInt(KEY_FPS_LIMIT, 120);
         settings.showFps = prefs.getBoolean(KEY_SHOW_FPS, true);
         settings.androidKeyboard = prefs.getBoolean(KEY_ANDROID_KB, true);
         settings.autoAim = prefs.getBoolean(KEY_AUTO_AIM, false);
         settings.voiceChat = prefs.getBoolean(KEY_VOICE_CHAT, true);
         settings.cutout = prefs.getBoolean(KEY_CUTOUT, true);
-        settings.chatMaxMessages = prefs.getInt(KEY_CHAT_LINES, 9);
+        settings.chatMaxMessages = prefs.getInt(KEY_CHAT_LINES, 15);
 
         File root = context.getExternalFilesDir(null);
         if (root != null) {

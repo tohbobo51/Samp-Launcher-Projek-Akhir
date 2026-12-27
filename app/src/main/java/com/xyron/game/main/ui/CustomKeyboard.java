@@ -3,6 +3,7 @@ package com.xyron.game.main.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,13 +15,16 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.constraintlayout.widget.ConstraintLayout;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.xyron.game.R;
+import com.xyron.game.main.SAMP;
 
 import java.util.ArrayList;
 
 public class CustomKeyboard {
-    private static final int BASE_BOTTOM_MARGIN_DP = 18;
+    private static final int BASE_BOTTOM_MARGIN_DP = 14;
 
     public interface InputListener {
         void OnInputEnd(String str);
@@ -40,7 +44,8 @@ public class CustomKeyboard {
     private final int mMaxHistory = 20;
     private final ArrayList<String> mInputHistory;
     private int mCurrentHistoryMessage = 0;
-    private int mLastKeyboardHeight = 0;
+    private int mHeightProviderPx = 0;
+    private int mImeInsetsPx = 0;
     private final int mBaseBottomMarginPx;
 
     public boolean IsShowing() {
@@ -64,9 +69,38 @@ public class CustomKeyboard {
         mButtonSend = layout.findViewById(R.id.main_but_input_send);
         mInputHistory = new ArrayList<>();
 
-        mButtonSlash.setOnClickListener(view ->
-                mInputEt.getText().insert(mInputEt.getSelectionStart(), "/")
-        );
+        ViewCompat.setOnApplyWindowInsetsListener(layout, (v, insets) -> {
+            int imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            mImeInsetsPx = Math.max(0, imeBottom);
+            if (mIsShowing) {
+                applyBottomOffset(Math.max(mHeightProviderPx, mImeInsetsPx));
+            }
+            return insets;
+        });
+
+        mInputEt.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (mIsShowing) {
+                    notifyDraftChanged(s != null ? s.toString() : "");
+                }
+            }
+        });
+
+        mButtonSlash.setOnClickListener(view -> {
+            int pos = Math.max(0, mInputEt.getSelectionStart());
+            if (mInputEt.getText() != null) {
+                mInputEt.getText().insert(pos, "/");
+            }
+        });
 
         mButtonHistoryPrev.setOnClickListener(view -> {
             mCurrentHistoryMessage--;
@@ -117,8 +151,8 @@ public class CustomKeyboard {
     }
 
     public void onHeightChanged(int height) {
-        mLastKeyboardHeight = Math.max(height, 0);
-        applyBottomOffset(mIsShowing ? mLastKeyboardHeight : 0);
+        mHeightProviderPx = Math.max(height, 0);
+        applyBottomOffset(mIsShowing ? Math.max(mHeightProviderPx, mImeInsetsPx) : 0);
     }
 
     public void ShowInputLayout() {
@@ -134,10 +168,14 @@ public class CustomKeyboard {
             mInputEt.setSelection(mInputEt.getText().length());
         }
 
-        applyBottomOffset(mLastKeyboardHeight);
+        notifyDraftChanged(mInputEt.getText() != null ? mInputEt.getText().toString() : "");
+        applyBottomOffset(Math.max(mHeightProviderPx, mImeInsetsPx));
         mInputLayout.setVisibility(View.VISIBLE);
 
         mInputEt.postDelayed(() -> {
+            if (!mIsShowing) {
+                return;
+            }
             mInputEt.requestFocus();
             mInputEt.setSelection(mInputEt.getText() != null ? mInputEt.getText().length() : 0);
             InputMethodManager imm = (InputMethodManager) mContext.getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -171,6 +209,7 @@ public class CustomKeyboard {
             mInputLayout.setVisibility(View.GONE);
         }
         mIsShowing = false;
+        notifyDraftChanged("");
     }
 
     private void applyBottomOffset(int keyboardHeight) {
@@ -189,9 +228,22 @@ public class CustomKeyboard {
             targetBottom += keyboardHeight;
         }
 
+        int screenHeight = mContext.getResources().getDisplayMetrics().heightPixels;
+        int barHeight = mInputLayout.getHeight() > 0 ? mInputLayout.getHeight() : Math.round(mBaseBottomMarginPx * 4.5f);
+        int maxBottom = Math.max(mBaseBottomMarginPx, screenHeight - barHeight - mBaseBottomMarginPx);
+        if (targetBottom > maxBottom) {
+            targetBottom = maxBottom;
+        }
+
         if (params.bottomMargin != targetBottom) {
             params.bottomMargin = targetBottom;
             mInputLayout.setLayoutParams(params);
+        }
+    }
+
+    private void notifyDraftChanged(String draft) {
+        if (mContext instanceof SAMP) {
+            ((SAMP) mContext).onChatDraftChanged(draft);
         }
     }
 
@@ -203,6 +255,8 @@ public class CustomKeyboard {
 
         String str = editableText.toString();
         mInputEt.setText("");
+        mSavedInput = "";
+        notifyDraftChanged("");
         OnInputEnd(str);
     }
 

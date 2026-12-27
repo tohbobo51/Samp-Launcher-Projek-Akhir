@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
 import android.widget.ImageButton;
@@ -23,27 +24,44 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Mengelola background (PNG/JPG/WEBP/MP4) dan playlist musik bawaan pemilik
- * dari folder assets/launcher/ dan assets/launcher/music/.
- * Dipakai bersama oleh MainActivity dan layar loading dalam game (SAMP).
+ * Mengelola background foto/video per halaman (loading, menu, ingame)
+ * serta pemutar musik latar dari assets/launcher/music/.
  */
-public final class LauncherMediaHelper {
-    private static final String TAG = "LauncherMedia";
-    private static final String ASSET_BG_DIR = "launcher";
+public class LauncherMediaHelper {
+    private static final String TAG = "LauncherMediaHelper";
+    private static final String ASSET_LAUNCHER_ROOT = "launcher";
     private static final String ASSET_MUSIC_DIR = "launcher/music";
-    private static final String[] IMAGE_CANDIDATES = {"bg.png", "bg.jpg", "bg.jpeg", "bg.webp"};
     private static final String VIDEO_CANDIDATE = "bg.mp4";
-    private static final String[] AUDIO_EXTS = {".mp3", ".ogg", ".opus", ".wav", ".m4a"};
+    private static final String[] IMAGE_CANDIDATES = {
+            "bg.png", "bg.jpg", "bg.jpeg", "bg.webp"
+    };
+    private static final String[] AUDIO_EXTS = {
+            ".mp3", ".ogg", ".opus", ".wav", ".m4a"
+    };
+
+    private static final class BackgroundSlot {
+        ImageView imageView;
+        VideoView videoView;
+        boolean usingVideo;
+        boolean prepared;
+    }
 
     private final Activity activity;
-    private ImageView bgImage;
-    private VideoView bgVideo;
-    private boolean usingVideo = false;
-    private int fallbackDrawableRes = 0;
+    private final List<String> playlist = new ArrayList<>();
+    private final Map<String, BackgroundSlot> backgroundSlots = new HashMap<>();
+    private String activeBackgroundScope = "";
+    private int currentTrackIndex = 0;
+
+    private MediaPlayer mediaPlayer;
+    private boolean isPlaying = false;
+    private boolean userPaused = false;
+    private boolean released = false;
 
     private View musicContainer;
     private TextView musicTitle;
@@ -51,104 +69,147 @@ public final class LauncherMediaHelper {
     private ImageButton btnPlayPause;
     private ImageButton btnNext;
     private SeekBar musicSeekbar;
-
-    private final List<String> playlist = new ArrayList<>();
-    private int currentTrackIndex = 0;
-    private MediaPlayer mediaPlayer;
     private AudioManager audioManager;
-    private boolean isPlaying = false;
-    private boolean userPaused = false;
-    private boolean released = false;
 
     public LauncherMediaHelper(Activity activity) {
         this.activity = activity;
     }
 
-    /**
-     * Memuat background bawaan pemilik dari assets/launcher/:
-     * prioritas bg.mp4 -> bg.png/jpg/jpeg/webp -> drawable bawaan.
-     */
     public void attachBackground(ImageView imageView, VideoView videoView, int fallbackResId) {
-        this.bgImage = imageView;
-        this.bgVideo = videoView;
-        this.fallbackDrawableRes = fallbackResId;
-        this.usingVideo = false;
+        attachBackgroundFromScope("", imageView, videoView, fallbackResId);
+    }
 
-        if (bgVideo != null) {
-            stopVideoSafe();
-            bgVideo.setVisibility(View.GONE);
+    public void attachBackgroundFromScope(String scopeDir, ImageView imageView, VideoView videoView, int fallbackResId) {
+        String key = normalizeScopeKey(scopeDir);
+        BackgroundSlot slot = new BackgroundSlot();
+        slot.imageView = imageView;
+        slot.videoView = videoView;
+        slot.usingVideo = false;
+        slot.prepared = false;
+        backgroundSlots.put(key, slot);
+
+        if (videoView != null) {
+            stopVideoSafe(videoView);
+            videoView.setVisibility(View.GONE);
         }
-        if (bgImage != null) {
-            bgImage.setVisibility(View.VISIBLE);
+        if (imageView != null) {
+            imageView.setVisibility(View.VISIBLE);
             if (fallbackResId != 0) {
-                bgImage.setImageResource(fallbackResId);
+                imageView.setImageResource(fallbackResId);
             }
         }
 
-        if (bgVideo != null && hasAsset(ASSET_BG_DIR + "/" + VIDEO_CANDIDATE)) {
-            File cached = copyAssetVideoToCache(ASSET_BG_DIR + "/" + VIDEO_CANDIDATE);
+        String videoAsset = resolveFirstAssetPath(scopeDir, VIDEO_CANDIDATE);
+        if (videoView != null && videoAsset != null) {
+            File cached = copyAssetVideoToCache(key, videoAsset);
             if (cached != null && cached.exists()) {
-                usingVideo = true;
-                bgVideo.setVisibility(View.VISIBLE);
-                bgVideo.setOnPreparedListener(mp -> {
+                slot.usingVideo = true;
+                videoView.setVisibility(View.VISIBLE);
+                videoView.setOnPreparedListener(mp -> {
+                    slot.prepared = true;
                     try {
                         mp.setLooping(true);
                         mp.setVolume(0f, 0f);
                     } catch (Exception ignored) {
                     }
-                    if (bgImage != null) {
-                        bgImage.setVisibility(View.GONE);
+                    if (slot.imageView != null) {
+                        slot.imageView.setVisibility(View.GONE);
                     }
-                    bgVideo.start();
+                    if (TextUtils.isEmpty(activeBackgroundScope) || activeBackgroundScope.equals(key)) {
+                        try {
+                            videoView.start();
+                        } catch (Exception ignored) {
+                        }
+                    }
                 });
-                bgVideo.setOnErrorListener((mp, what, extra) -> {
-                    usingVideo = false;
-                    stopVideoSafe();
-                    if (bgVideo != null) {
-                        bgVideo.setVisibility(View.GONE);
-                    }
-                    showBundledImageOrFallback();
+                videoView.setOnErrorListener((mp, what, extra) -> {
+                    slot.usingVideo = false;
+                    slot.prepared = false;
+                    stopVideoSafe(videoView);
+                    videoView.setVisibility(View.GONE);
+                    showBundledImageOrFallback(scopeDir, imageView, fallbackResId);
                     return true;
                 });
-                bgVideo.setVideoURI(Uri.fromFile(cached));
+                videoView.setVideoURI(Uri.fromFile(cached));
+                if (TextUtils.isEmpty(activeBackgroundScope)) {
+                    activeBackgroundScope = key;
+                }
                 return;
             }
         }
 
-        showBundledImageOrFallback();
+        showBundledImageOrFallback(scopeDir, imageView, fallbackResId);
     }
 
-    private void showBundledImageOrFallback() {
-        if (bgImage == null) {
+    public void setActiveBackgroundScope(String scopeDir) {
+        String key = normalizeScopeKey(scopeDir);
+        activeBackgroundScope = key;
+        for (Map.Entry<String, BackgroundSlot> entry : backgroundSlots.entrySet()) {
+            BackgroundSlot slot = entry.getValue();
+            if (slot == null || slot.videoView == null || !slot.usingVideo) {
+                continue;
+            }
+            if (entry.getKey().equals(key)) {
+                try {
+                    if (slot.prepared && !slot.videoView.isPlaying()) {
+                        slot.videoView.start();
+                    }
+                } catch (Exception ignored) {
+                }
+            } else {
+                try {
+                    if (slot.videoView.isPlaying()) {
+                        slot.videoView.pause();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private void showBundledImageOrFallback(String scopeDir, ImageView imageView, int fallbackResId) {
+        if (imageView == null) {
             return;
         }
-        bgImage.setVisibility(View.VISIBLE);
+        imageView.setVisibility(View.VISIBLE);
         AssetManager am = activity.getAssets();
         for (String name : IMAGE_CANDIDATES) {
-            String assetPath = ASSET_BG_DIR + "/" + name;
-            if (!hasAsset(assetPath)) {
+            String assetPath = resolveFirstAssetPath(scopeDir, name);
+            if (assetPath == null) {
                 continue;
             }
             try (InputStream is = am.open(assetPath)) {
                 Bitmap bmp = BitmapFactory.decodeStream(is);
                 if (bmp != null) {
-                    bgImage.setImageBitmap(bmp);
+                    imageView.setImageBitmap(bmp);
                     return;
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Gagal memuat " + assetPath, e);
             }
         }
-        if (fallbackDrawableRes != 0) {
-            bgImage.setImageResource(fallbackDrawableRes);
+        if (fallbackResId != 0) {
+            imageView.setImageResource(fallbackResId);
         }
     }
 
     /**
-     * Menghubungkan kontrol pemutar musik dengan lagu bawaan pemilik di assets/launcher/music/.
-     * Jika folder kosong, kotak musik otomatis disembunyikan agar layar tetap bersih.
+     * Menghubungkan kontrol pemutar musik popup.
+     * Widget tetap ditampilkan di layar agar konsisten dengan desain launcher modern.
      */
     public void attachMusicPlayer(
+            View container,
+            TextView titleView,
+            ImageButton prevBtn,
+            ImageButton playPauseBtn,
+            ImageButton nextBtn,
+            SeekBar volumeSeekbar,
+            boolean autoStart
+    ) {
+        bindMusicControls(container, titleView, prevBtn, playPauseBtn, nextBtn, volumeSeekbar, autoStart);
+    }
+
+    public void bindMusicControls(
             View container,
             TextView titleView,
             ImageButton prevBtn,
@@ -165,12 +226,8 @@ public final class LauncherMediaHelper {
         this.musicSeekbar = volumeSeekbar;
         this.released = false;
 
-        loadBundledPlaylist();
         if (playlist.isEmpty()) {
-            if (musicContainer != null) {
-                musicContainer.setVisibility(View.GONE);
-            }
-            return;
+            loadBundledPlaylist();
         }
 
         if (musicContainer != null) {
@@ -212,8 +269,13 @@ public final class LauncherMediaHelper {
         }
 
         updateTitle();
-        if (autoStart) {
-            userPaused = false;
+        setPlayIcon(isPlaying);
+
+        if (playlist.isEmpty()) {
+            return;
+        }
+
+        if (autoStart && mediaPlayer == null && !userPaused) {
             playCurrentTrack();
         }
     }
@@ -246,7 +308,11 @@ public final class LauncherMediaHelper {
     }
 
     private void updateTitle() {
-        if (musicTitle == null || playlist.isEmpty()) {
+        if (musicTitle == null) {
+            return;
+        }
+        if (playlist.isEmpty()) {
+            musicTitle.setText("Musik Server (Siap)");
             return;
         }
         String path = playlist.get(currentTrackIndex);
@@ -315,6 +381,7 @@ public final class LauncherMediaHelper {
 
     private void togglePlayPause() {
         if (playlist.isEmpty()) {
+            setPlayIcon(false);
             return;
         }
         if (mediaPlayer != null) {
@@ -362,11 +429,15 @@ public final class LauncherMediaHelper {
     }
 
     public void onPause() {
-        try {
-            if (bgVideo != null && usingVideo && bgVideo.isPlaying()) {
-                bgVideo.pause();
+        for (BackgroundSlot slot : backgroundSlots.values()) {
+            if (slot != null && slot.videoView != null && slot.usingVideo) {
+                try {
+                    if (slot.videoView.isPlaying()) {
+                        slot.videoView.pause();
+                    }
+                } catch (Exception ignored) {
+                }
             }
-        } catch (Exception ignored) {
         }
         if (mediaPlayer != null && isPlaying) {
             try {
@@ -382,11 +453,18 @@ public final class LauncherMediaHelper {
         if (released) {
             return;
         }
-        try {
-            if (bgVideo != null && usingVideo && bgVideo.getVisibility() == View.VISIBLE && !bgVideo.isPlaying()) {
-                bgVideo.start();
+        for (Map.Entry<String, BackgroundSlot> entry : backgroundSlots.entrySet()) {
+            BackgroundSlot slot = entry.getValue();
+            if (slot != null && slot.videoView != null && slot.usingVideo
+                    && slot.videoView.getVisibility() == View.VISIBLE
+                    && (TextUtils.isEmpty(activeBackgroundScope) || activeBackgroundScope.equals(entry.getKey()))) {
+                try {
+                    if (slot.prepared && !slot.videoView.isPlaying()) {
+                        slot.videoView.start();
+                    }
+                } catch (Exception ignored) {
+                }
             }
-        } catch (Exception ignored) {
         }
         if (mediaPlayer != null && !isPlaying && !userPaused) {
             try {
@@ -400,14 +478,37 @@ public final class LauncherMediaHelper {
 
     public void release() {
         released = true;
-        stopVideoSafe();
+        for (BackgroundSlot slot : backgroundSlots.values()) {
+            if (slot != null && slot.videoView != null) {
+                stopVideoSafe(slot.videoView);
+            }
+        }
+        backgroundSlots.clear();
         releasePlayerOnly();
     }
 
-    private void stopVideoSafe() {
+    private static String normalizeScopeKey(String scopeDir) {
+        return TextUtils.isEmpty(scopeDir) ? "_root" : scopeDir.trim().toLowerCase(Locale.US);
+    }
+
+    private String resolveFirstAssetPath(String scopeDir, String fileName) {
+        if (!TextUtils.isEmpty(scopeDir)) {
+            String scoped = ASSET_LAUNCHER_ROOT + "/" + scopeDir.trim() + "/" + fileName;
+            if (hasAsset(scoped)) {
+                return scoped;
+            }
+        }
+        String fallbackRoot = ASSET_LAUNCHER_ROOT + "/" + fileName;
+        if (hasAsset(fallbackRoot)) {
+            return fallbackRoot;
+        }
+        return null;
+    }
+
+    private void stopVideoSafe(VideoView videoView) {
         try {
-            if (bgVideo != null && bgVideo.isPlaying()) {
-                bgVideo.stopPlayback();
+            if (videoView != null && videoView.isPlaying()) {
+                videoView.stopPlayback();
             }
         } catch (Exception ignored) {
         }
@@ -451,13 +552,13 @@ public final class LauncherMediaHelper {
         }
     }
 
-    private File copyAssetVideoToCache(String assetPath) {
+    private File copyAssetVideoToCache(String scopeKey, String assetPath) {
         try {
             File outDir = new File(activity.getCacheDir(), "launcher_media");
             if (!outDir.exists() && !outDir.mkdirs()) {
                 return null;
             }
-            File outFile = new File(outDir, VIDEO_CANDIDATE);
+            File outFile = new File(outDir, scopeKey + "_" + VIDEO_CANDIDATE);
             long expectedSize = -1L;
             try (AssetFileDescriptor afd = activity.getAssets().openFd(assetPath)) {
                 expectedSize = afd.getLength();
