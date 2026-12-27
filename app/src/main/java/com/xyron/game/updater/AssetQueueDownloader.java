@@ -20,12 +20,15 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Sequential queue asset updater berbasis manifest.json:
+ * - Deteksi otomatis GPU perangkat (DXT/ETC/PVR) agar hanya download paket texture yang cocok
+ * - Mendukung multi-repo & mengikuti redirect 301/302/303/307/308 GitHub Releases sambil mempertahankan Range
  * - Verifikasi SHA-256 tiap file lokal
  * - Antrean berurutan per file satuan (bukan ZIP)
  * - Unduh ke {target_path}.tmp + HTTP Range resume + retry hingga 3x
@@ -34,6 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class AssetQueueDownloader {
     private static final long PROGRESS_EMIT_INTERVAL_MS = 180L;
+    private static final int MAX_REDIRECTS = 6;
 
     private final Context appContext;
     private final UpdateCallback callback;
@@ -77,24 +81,38 @@ public final class AssetQueueDownloader {
             }
 
             emitLock(true, 1, 0L);
-            emitProgress("Memeriksa manifest...", 0, 0L, 0L, 0L, "manifest.json", 0, 0);
+            emitProgress("Mendeteksi GPU perangkat...", 0, 0L, 0L, 0L, "", 0, 0);
+            GpuTextureDetector.GpuInfo gpuInfo = GpuTextureDetector.detect(appContext);
+            emitProgress(
+                    "GPU terdeteksi: " + gpuInfo.rendererLabel + " (paket " + gpuInfo.format.toUpperCase(Locale.US) + ")",
+                    0, 0L, 0L, 0L, "", 0, 0
+            );
 
+            emitProgress("Memeriksa manifest...", 0, 0L, 0L, 0L, "manifest.json", 0, 0);
             String manifestJson = fetchTextWithRetry(ServerConfig.MANIFEST_URL);
             if (cancelled.get()) {
                 return;
             }
+
             ManifestModel manifest = ManifestModel.parse(manifestJson);
+
+            // Filter hanya file umum + file texture yang cocok dengan GPU perangkat
+            List<ManifestModel.AssetEntry> applicableFiles = new ArrayList<>();
+            for (ManifestModel.AssetEntry entry : manifest.files) {
+                if (entry.matchesGpu(gpuInfo.format)) {
+                    applicableFiles.add(entry);
+                }
+            }
 
             // Tahap scan: hitung totalBytesToDownload hanya dari file yang kurang/hash berbeda
             List<ManifestModel.AssetEntry> pendingFiles = new ArrayList<>();
             long totalBytesToDownload = 0L;
-            int totalEntries = manifest.files.size();
-
+            int totalEntries = applicableFiles.size();
             for (int i = 0; i < totalEntries; i++) {
                 if (cancelled.get()) {
                     return;
                 }
-                ManifestModel.AssetEntry entry = manifest.files.get(i);
+                ManifestModel.AssetEntry entry = applicableFiles.get(i);
                 File targetFile = resolveSafeFile(rootDir, entry.path);
                 int scanPercent = totalEntries == 0 ? 0 : (int) (((i + 1) * 100L) / totalEntries);
                 emitProgress(
@@ -107,7 +125,6 @@ public final class AssetQueueDownloader {
                         i,
                         totalEntries
                 );
-
                 if (!Sha256Util.verifyFile(targetFile, entry)) {
                     pendingFiles.add(entry);
                     totalBytesToDownload += Math.max(0L, entry.size);
@@ -148,12 +165,10 @@ public final class AssetQueueDownloader {
                         i,
                         pendingCount
                 );
-
                 completedBytes += entry.size > 0L ? entry.size : downloadedForEntry;
                 if (totalBytesToDownload < completedBytes) {
                     totalBytesToDownload = completedBytes;
                 }
-
                 int percentAfterFile = computeGlobalPercent(completedBytes, 0L, totalBytesToDownload, i + 1, pendingCount);
                 emitProgress(
                         "Selesai mendownload " + entry.name,
@@ -202,7 +217,6 @@ public final class AssetQueueDownloader {
             int pendingCount
     ) throws IOException {
         IOException lastError = null;
-
         for (int attempt = 1; attempt <= ServerConfig.MAX_RETRY_ATTEMPTS; attempt++) {
             if (cancelled.get()) {
                 throw new IOException("Unduhan dibatalkan.");
@@ -219,7 +233,6 @@ public final class AssetQueueDownloader {
                         fileIndex,
                         pendingCount
                 );
-
                 long actualSize = downloadFileWithResume(
                         entry,
                         tmpFile,
@@ -228,7 +241,6 @@ public final class AssetQueueDownloader {
                         fileIndex,
                         pendingCount
                 );
-
                 int verifyPercent = computeGlobalPercent(completedBytes, actualSize, totalBytesToDownload, fileIndex, pendingCount);
                 emitProgress(
                         "Memverifikasi " + entry.name + "...",
@@ -240,13 +252,11 @@ public final class AssetQueueDownloader {
                         fileIndex,
                         pendingCount
                 );
-
                 if (!Sha256Util.verifyFile(tmpFile, entry)) {
                     // Hash tidak cocok -> buang .tmp agar retry mengunduh bersih dari 0
                     deleteQuietly(tmpFile);
                     throw new IOException("Hash SHA-256 tidak cocok untuk " + entry.name);
                 }
-
                 replaceFileAtomically(tmpFile, targetFile);
                 return actualSize;
             } catch (IOException e) {
@@ -290,14 +300,13 @@ public final class AssetQueueDownloader {
             return existingBytes;
         }
 
-        HttpURLConnection conn = openConnection(entry.url);
+        boolean requestedRange = existingBytes > 0L;
+        HttpURLConnection conn = openWithRedirects(
+                entry.url,
+                requestedRange ? "bytes=" + existingBytes + "-" : null,
+                null
+        );
         try {
-            boolean requestedRange = existingBytes > 0L;
-            if (requestedRange) {
-                conn.setRequestProperty("Range", "bytes=" + existingBytes + "-");
-            }
-            conn.connect();
-
             int code = conn.getResponseCode();
             if (code == 416 && requestedRange) {
                 if (Sha256Util.verifyFile(tmpFile, entry)) {
@@ -306,7 +315,6 @@ public final class AssetQueueDownloader {
                 deleteQuietly(tmpFile);
                 throw new IOException("Range tidak valid, mengunduh ulang " + entry.name);
             }
-
             boolean append;
             long currentFileBytes;
             if (code == HttpURLConnection.HTTP_PARTIAL && requestedRange) {
@@ -322,7 +330,6 @@ public final class AssetQueueDownloader {
             long lastEmitTime = System.currentTimeMillis();
             long bytesSinceLastEmit = 0L;
             byte[] buffer = new byte[ServerConfig.DOWNLOAD_BUFFER_SIZE];
-
             try (InputStream in = new BufferedInputStream(conn.getInputStream(), ServerConfig.DOWNLOAD_BUFFER_SIZE);
                  OutputStream out = new FileOutputStream(tmpFile, append)) {
                 int read;
@@ -373,9 +380,7 @@ public final class AssetQueueDownloader {
             }
             HttpURLConnection conn = null;
             try {
-                conn = openConnection(urlString);
-                conn.setRequestProperty("Cache-Control", "no-cache");
-                conn.connect();
+                conn = openWithRedirects(urlString, null, "no-cache");
                 int code = conn.getResponseCode();
                 if (code != HttpURLConnection.HTTP_OK) {
                     throw new IOException("HTTP " + code + " saat memuat manifest.json");
@@ -407,13 +412,46 @@ public final class AssetQueueDownloader {
         throw new IOException("Tidak dapat memuat manifest.json: " + (lastError != null ? lastError.getMessage() : "unknown"), lastError);
     }
 
-    private HttpURLConnection openConnection(String urlString) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();
-        conn.setInstanceFollowRedirects(true);
-        conn.setConnectTimeout(ServerConfig.CONNECT_TIMEOUT_MS);
-        conn.setReadTimeout(ServerConfig.READ_TIMEOUT_MS);
-        conn.setRequestProperty("User-Agent", "SAMPDedicatedLauncher/1.0");
-        return conn;
+    /**
+     * Mengikuti redirect HTTP 301/302/303/307/308 secara manual (penting untuk GitHub Releases
+     * yang redirect lintas domain ke objects.githubusercontent.com) agar header Range tetap terbawa.
+     */
+    private HttpURLConnection openWithRedirects(String urlString, String rangeHeader, String cacheControl) throws IOException {
+        String currentUrl = urlString;
+        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(ServerConfig.CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(ServerConfig.READ_TIMEOUT_MS);
+            conn.setRequestProperty("User-Agent", "SAMPDedicatedLauncher/1.0");
+            if (rangeHeader != null && !rangeHeader.isEmpty()) {
+                conn.setRequestProperty("Range", rangeHeader);
+            }
+            if (cacheControl != null && !cacheControl.isEmpty()) {
+                conn.setRequestProperty("Cache-Control", cacheControl);
+            }
+            conn.connect();
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307
+                    || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.trim().isEmpty()) {
+                    throw new IOException("Redirect tanpa header Location dari " + currentUrl);
+                }
+                String nextUrl = new URL(new URL(currentUrl), location.trim()).toString();
+                if (!nextUrl.startsWith("https://") && !nextUrl.startsWith("http://")) {
+                    throw new IOException("Skema URL redirect tidak didukung: " + nextUrl);
+                }
+                currentUrl = nextUrl;
+                continue;
+            }
+            return conn;
+        }
+        throw new IOException("Terlalu banyak redirect saat mengakses " + urlString);
     }
 
     private static File resolveSafeFile(File rootDir, String relativePath) throws IOException {

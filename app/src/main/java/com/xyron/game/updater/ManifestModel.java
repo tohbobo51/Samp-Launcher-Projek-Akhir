@@ -14,7 +14,9 @@ import java.util.Locale;
  * - version / versi
  * - force_update
  * - base_url
- * - files[] (name, path / target_path, url, sha256 / hash_sha256 / hash_md5, size)
+ * - multi-repo (setiap entri boleh memakai URL https:// penuh dari repo berbeda)
+ * - filter GPU opsional ("gpu": "dxt" | "etc" | "pvr", atau otomatis dari *.dxt.*/.etc./.pvr.)
+ * - files[] (name, path / target_path, url, sha256 / hash_sha256 / hash_md5, size, gpu)
  */
 public final class ManifestModel {
     public final String version;
@@ -76,7 +78,13 @@ public final class ManifestModel {
                 String md5 = item.optString("hash_md5", item.optString("md5", "")).trim().toLowerCase(Locale.US);
                 long size = Math.max(0L, item.optLong("size", 0L));
 
-                entries.add(new AssetEntry(name, cleanPath, resolvedUrl, sha256, md5, size));
+                String rawGpu = item.optString("gpu", item.optString("texture_format", ""));
+                String gpu = GpuTextureDetector.normalizeFormat(rawGpu);
+                if (gpu.isEmpty()) {
+                    gpu = GpuTextureDetector.inferFormatFromName(name);
+                }
+
+                entries.add(new AssetEntry(name, cleanPath, resolvedUrl, sha256, md5, size, gpu));
             }
         }
         return new ManifestModel(version, forceUpdate, baseUrl, entries);
@@ -132,18 +140,31 @@ public final class ManifestModel {
         public final String sha256;
         public final String md5;
         public final long size;
+        public final String gpu;
 
         public AssetEntry(String name, String path, String url, String sha256, String md5, long size) {
+            this(name, path, url, sha256, md5, size, "");
+        }
+
+        public AssetEntry(String name, String path, String url, String sha256, String md5, long size, String gpu) {
             this.name = name;
             this.path = path;
             this.url = url;
             this.sha256 = sha256;
             this.md5 = md5;
             this.size = size;
+            this.gpu = gpu == null ? "" : gpu;
         }
 
         public boolean hasHash() {
             return !sha256.isEmpty() || !md5.isEmpty();
+        }
+
+        public boolean matchesGpu(String deviceGpuFormat) {
+            if (gpu.isEmpty()) {
+                return true;
+            }
+            return gpu.equalsIgnoreCase(deviceGpuFormat);
         }
     }
 }
