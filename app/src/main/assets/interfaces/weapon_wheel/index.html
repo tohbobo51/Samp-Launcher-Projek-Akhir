@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>News RP - Roleta de Armas</title>
+    <title>News RP - Roda Senjata</title>
     <style>
         * {
             box-sizing: border-box;
@@ -214,8 +214,8 @@
 
 <body>
     <main class="overlay" id="overlay">
-        <div class="title">Roleta de armas</div>
-        <button class="close" id="close" type="button" aria-label="Fechar">x</button>
+        <div class="title">Roda senjata</div>
+        <button class="close" id="close" type="button" aria-label="Tutup">x</button>
 
         <section class="wheel-wrap" id="wheel-wrap">
             <svg id="wheel-svg" viewBox="0 0 500 500" aria-hidden="true"></svg>
@@ -224,23 +224,23 @@
         </section>
 
         <aside class="info">
-            <div class="name" id="weapon-name">Punho</div>
-            <div class="ammo" id="weapon-ammo">Sem municao</div>
+            <div class="name" id="weapon-name">Tinju</div>
+            <div class="ammo" id="weapon-ammo">Tanpa amunisi</div>
         </aside>
     </main>
 
     <script>
         const WEAPON_NAMES = {
-            0: "Punho",
-            1: "Soco ingles",
-            2: "Taco de golf",
-            3: "Cassetete",
-            4: "Faca",
-            5: "Taco",
-            6: "Pa",
-            7: "Taco de sinuca",
+            0: "Tinju",
+            1: "Keling",
+            2: "Stik golf",
+            3: "Pentungan",
+            4: "Pisau",
+            5: "Pemukul",
+            6: "Sekop",
+            7: "Stik biliar",
             8: "Katana",
-            9: "Motosserra",
+            9: "Gergaji mesin",
             10: "Dildo",
             11: "Dildo 2",
             12: "Vibrador",
@@ -365,7 +365,7 @@
         }
 
         function weaponLabel(id) {
-            return WEAPON_NAMES[id] || `Arma ${id}`;
+            return WEAPON_NAMES[id] || `Senjata ${id}`;
         }
 
         function weaponImage(id) {

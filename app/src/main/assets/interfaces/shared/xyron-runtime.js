@@ -339,16 +339,16 @@
             if (!normalized) {
                 return { kind: "empty", raw: raw };
             }
-            if (/ligar motor|desligar motor|motor/.test(normalized)) {
+            if (/nyalakan mesin|matikan mesin|mesin|motor/.test(normalized)) {
                 return { kind: "command", value: "/motor", raw: raw };
             }
-            if (/porta mala|porta malas|porta-malas|porta malas/.test(normalized)) {
+            if (/bagasi|porta mala|porta malas|porta-malas/.test(normalized)) {
                 return { kind: "command", value: "/portamalas", raw: raw };
             }
-            if (/abrir inventario|inventario/.test(normalized)) {
+            if (/inventaris|inventory|inventario|tas/.test(normalized)) {
                 return { kind: "inventory", raw: raw };
             }
-            if (/abrir celular|celular/.test(normalized)) {
+            if (/ponsel|hape|\bhp\b|celular/.test(normalized)) {
                 return { kind: "phone", raw: raw };
             }
             if (/whats|zap/.test(normalized)) {
@@ -360,10 +360,10 @@
             if (/nubank|banco|bank|pix/.test(normalized)) {
                 return { kind: "screen", value: "bank-home", raw: raw };
             }
-            if (/mapa|gps|rota/.test(normalized)) {
+            if (/peta|rute|mapa|gps|rota/.test(normalized)) {
                 return { kind: "screen", value: "maps-home", raw: raw };
             }
-            if (/radio|som|musica|festa/.test(normalized)) {
+            if (/radio|musik|lagu|musica/.test(normalized)) {
                 return { kind: "screen", value: "music-home", raw: raw };
             }
             return { kind: "text", raw: raw };

@@ -13987,6 +13987,8 @@ void InstallSpecialHooks()
 
     CHook::RET("_ZN12CCutsceneMgr16LoadCutsceneDataEPKc"); // LoadCutsceneData
     CHook::RET("_ZN12CCutsceneMgr10InitialiseEv");			// CCutsceneMgr::Initialise
+    // Script cerita single player (main.scm) tidak boleh jalan di multiplayer
+    CHook::RET("_ZN11CTheScripts7ProcessEv");
 
     CHook::Redirect("_Z7NvFOpenPKcS0_bb", &NvFOpen);
 

@@ -50,7 +50,7 @@
             android:layout_marginTop="14dp"
             android:background="@drawable/launcher_field_surface_dark"
             android:fontFamily="@font/montserrat_bold"
-            android:hint="Seu nick"
+            android:hint="Nama kamu"
             android:imeOptions="actionDone|flagNoExtractUi"
             android:inputType="textPersonName"
             android:paddingStart="14dp"

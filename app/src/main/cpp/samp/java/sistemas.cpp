@@ -465,6 +465,17 @@ extern "C" {
 		pEnv->ReleaseByteArrayElements(str, pMsg, JNI_ABORT);
 	}
 
+	// Dipakai menu kendaraan dan radio; tanpa ini aplikasi crash (UnsatisfiedLinkError)
+	JNIEXPORT void JNICALL Java_com_xyron_game_main_ui_RadialVehicles_sendCommandV(JNIEnv* pEnv, jobject thiz, jbyteArray str)
+	{
+		Java_com_xyron_game_main_ui_RadialMenu_sendCommand(pEnv, thiz, str);
+	}
+
+	JNIEXPORT void JNICALL Java_com_xyron_game_main_ui_Radinho_sendCommandV(JNIEnv* pEnv, jobject thiz, jbyteArray str)
+	{
+		Java_com_xyron_game_main_ui_RadialMenu_sendCommand(pEnv, thiz, str);
+	}
+
 	JNIEXPORT jboolean JNICALL Java_com_xyron_game_main_SAMP_isNativeGameConnected(JNIEnv* pEnv, jobject thiz)
 	{
 		return (pNetGame && pNetGame->GetGameState() == GAMESTATE_CONNECTED) ? JNI_TRUE : JNI_FALSE;

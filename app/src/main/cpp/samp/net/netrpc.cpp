@@ -218,6 +218,7 @@ void InitGame(RPCParameters* rpcParams)
 		 pNetGame->m_pNetSet->iSpawnsAvailable,
 		 iLagCompensation,
 		 bLanMode ? 1 : 0);
+	ScriptCommand(&do_fade, 0, 1); // kamera jangan tertinggal hitam di layar login
 
 	if (pUI) pUI->chat()->addDebugMessage("Connected to {B9C9BF}%.64s", Encoding::cp2utf(pNetGame->m_szHostName).c_str());
 

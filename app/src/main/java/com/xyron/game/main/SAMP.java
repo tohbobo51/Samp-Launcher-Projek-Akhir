@@ -386,8 +386,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                // Gunakan satu HUD WebView SPA agar tidak bertumpuk dengan HUD lama
-                hud_main.setVisibility(View.GONE);
+                if(iShowHud == 1)
+                    hud_main.setVisibility(View.VISIBLE);
                 if(mAttachEdit.isShow)
                     mAttachEdit.showWithoutReset();
                 if(mDialog.isShow)
@@ -1115,7 +1115,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 saveHudRenderSettings();
                 applyHudRenderSettingsRuntime();
                 hideHudSettingsPanel();
-                Toast.makeText(this, "Renderizacao aplicada.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Pengaturan render diterapkan.", Toast.LENGTH_SHORT).show();
             });
         }
 
@@ -1315,11 +1315,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             @Override
             public void run() {
                 if(hud_main == null) return;
-                // Gunakan satu HUD WebView SPA agar tidak bertumpuk dengan HUD lama
-                hud_main.setVisibility(View.GONE);
+                hud_main.setVisibility(View.VISIBLE);
                 hud1 = hud_main.findViewById(R.id.hud);
 
-                hud1.setVisibility(View.GONE);
+                hud1.setVisibility(View.VISIBLE);
                 hud1.setAlpha(1.0f);
                 applyHudLeftPanelLayout();
                 initializeHudSettingsPanel();
@@ -1507,8 +1506,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 setCircularStatusProgress(hpBar, hp);
                 setCircularStatusProgress(armourBar, armour);
                 setCircularStatusProgress(eatBar, eat);
-                setCircularStatusProgress(sedeBar, eat - 10);
-                setCircularStatusProgress(sonoBar, 88);
+                // Server tidak mengirim data haus/tidur, jadi jangan tampilkan angka palsu
+                ((View) sedeBar.getParent()).setVisibility(View.GONE);
+                ((View) sonoBar.getParent()).setVisibility(View.GONE);
 
                 String moneyStr = String.format(Locale.ITALY, "%,d", money);
 
@@ -1582,7 +1582,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         } catch (Exception e) {
             e.printStackTrace();
         }
-        return "Jogador"; // fallback se der erro
+        return "Pemain"; // fallback se der erro
     }
     //WEBVIEW
     // Flag para verificar se a pÃ¡gina jÃ¡ foi carregada
@@ -1860,7 +1860,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         runOnUiThread(() -> {
             WebView overlay = ensureRuntimeOverlayConfigured("weaponWheel");
             if (framewebWeaponWheel == null || overlay == null) {
-                Toast.makeText(this, "Roleta de armas indisponivel.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Roda senjata tidak tersedia.", Toast.LENGTH_SHORT).show();
                 return;
             }
             hideHudSettingsPanel();
@@ -2621,7 +2621,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             } catch (JSONException ignored) {
             }
             dispatchRuntimeCallback(target, "window.XyronRuntimeReceiveVoice", payload);
-            Toast.makeText(this, "Permissao de microfone nao concedida.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Izin mikrofon tidak diberikan.", Toast.LENGTH_SHORT).show();
             return false;
         }
 
@@ -2629,7 +2629,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
         intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale um comando do servidor");
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Ucapkan perintah server");
 
         if (intent.resolveActivity(getPackageManager()) == null) {
             JSONObject payload = new JSONObject();
@@ -2639,7 +2639,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             } catch (JSONException ignored) {
             }
             dispatchRuntimeCallback(target, "window.XyronRuntimeReceiveVoice", payload);
-            Toast.makeText(this, "Reconhecimento de voz indisponivel.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Pengenalan suara tidak tersedia.", Toast.LENGTH_SHORT).show();
             return false;
         }
 
@@ -2785,7 +2785,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         public void mensagem() {
             runOnUiThread(() -> Toast.makeText(
                     SAMP.this,
-                    "Bridge ativa no runtime.",
+                    "Bridge aktif.",
                     Toast.LENGTH_SHORT
             ).show());
         }

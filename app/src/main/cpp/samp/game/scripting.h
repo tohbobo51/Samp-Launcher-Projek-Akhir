@@ -66,6 +66,7 @@ const SCRIPT_COMMAND set_actor_weapon_droppable				= { 0x087e, "ii" };
 const SCRIPT_COMMAND set_actor_immunities					= { 0x02ab, "iiiiii" };
 const SCRIPT_COMMAND set_actor_can_be_decapitated			= { 0x0446, "ii" };
 const SCRIPT_COMMAND destroy_object_with_fade				= { 0x09A2, "i" };
+const SCRIPT_COMMAND do_fade								= { 0x016A, "ii" };
 const SCRIPT_COMMAND disassociate_object					= { 0x0682, "ifffi" };
 const SCRIPT_COMMAND remove_actor_from_car_and_put_at		= { 0x0362, "ifff" };
 const SCRIPT_COMMAND set_camera_position					= { 0x015F, "ffffff" };

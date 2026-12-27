@@ -1273,6 +1273,7 @@ bool CLocalPlayer::Spawn()
 
 	m_pPlayerPed->SetTargetRotation(m_SpawnInfo.fRotation);
     CCamera::SetBehindPlayer();
+	ScriptCommand(&do_fade, 0, 1); // pastikan layar tidak tertinggal hitam
 
 	m_bIsWasted = false;
 	m_bIsActive = true;
