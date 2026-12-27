@@ -1,196 +1,541 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/launcher_bg_deep"
-    android:padding="24dp">
+    android:background="@color/launcher_bg_deep">
 
+    <!-- Lapisan Background: Default / Custom PNG / Custom MP4 -->
+    <ImageView
+        android:id="@+id/bg_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:src="@drawable/sampmobile_load" />
+
+    <VideoView
+        android:id="@+id/bg_video"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:visibility="gone" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/home_overlay" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="76dp"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_top_scrim" />
+
+    <!-- Konten Utama -->
     <LinearLayout
-        android:id="@+id/card_header"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tv_server_name"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="My Dedicated SA-MP Server"
-                android:textColor="@color/launcher_text_primary"
-                android:textSize="24sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_server_address"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="127.0.0.1:7777"
-                android:textColor="@color/launcher_text_muted"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/tv_manifest_version"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@color/launcher_panel_top"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:text="v-"
-            android:textColor="@color/launcher_accent_gold_bright"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/card_updater"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:background="@color/launcher_card_top"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="20dp"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/card_actions"
-        android:layout_marginBottom="16dp">
+        android:paddingStart="20dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="16dp">
 
+        <!-- TOP BAR MODERN -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:id="@+id/tv_status"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="middle"
-                android:singleLine="true"
-                android:text="Memeriksa manifest..."
-                android:textColor="@color/launcher_text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_percent"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:text="0%"
-                android:textColor="@color/launcher_accent_gold_bright"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/progress_assets"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="10dp"
-            android:layout_marginTop="12dp"
-            android:max="100"
-            android:progress="0"
-            android:progressTint="@color/launcher_accent_gold"
-            android:progressBackgroundTint="@color/launcher_bg_mid" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_height="48dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <!-- Brand & Server Badge -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_glass_chip"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="14dp">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:scaleType="fitCenter"
+                    app:srcCompat="@drawable/news_rp_logo" />
+
+                <TextView
+                    android:id="@+id/tv_server_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:text="SA-MP Server"
+                    android:textColor="@color/launcher_text_primary"
+                    android:textSize="12sp" />
+
+                <View
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/home_online_dot" />
+
+                <TextView
+                    android:id="@+id/tv_server_address"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:fontFamily="@font/montserrat_medium"
+                    android:text="51.68.107.75:10117"
+                    android:textColor="#8EE6C5"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
             <TextView
-                android:id="@+id/tv_bytes"
+                android:id="@+id/tv_manifest_version"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_glass_chip"
+                android:fontFamily="@font/montserrat_bold"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="v-"
+                android:textColor="@color/launcher_accent_gold_bright"
+                android:textSize="10sp" />
+
+            <View
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="0 MB / 0 MB"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <!-- Tombol Sosial & Utilitas di Atas -->
+            <LinearLayout
+                android:id="@+id/btn_discord"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_btn_discord"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:scaleType="fitCenter"
+                    app:srcCompat="@drawable/discord_logo"
+                    app:tint="@android:color/white" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:text="Discord"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/btn_change_bg"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_btn_subtle"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/montserrat_bold"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="BG PNG/MP4"
+                android:textColor="@color/launcher_text_primary"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/btn_recheck"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_btn_subtle"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/montserrat_bold"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Cek File"
                 android:textColor="@color/launcher_text_secondary"
-                android:textSize="12sp" />
+                android:textSize="10sp" />
 
-            <TextView
-                android:id="@+id/tv_speed"
+            <LinearLayout
+                android:id="@+id/btn_settings"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="16dp"
-                android:text="0 KB/s"
-                android:textColor="@color/launcher_accent_teal"
-                android:textSize="12sp" />
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_btn_subtle"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="12dp">
 
-            <TextView
-                android:id="@+id/tv_file_queue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="0/0 file"
-                android:textColor="@color/launcher_text_muted"
-                android:textSize="12sp" />
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:scaleType="fitCenter"
+                    app:srcCompat="@drawable/ic_settings_on"
+                    app:tint="@color/launcher_accent_gold_bright" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="@font/montserrat_bold"
+                    android:text="Pengaturan"
+                    android:textColor="@color/launcher_text_primary"
+                    android:textSize="10sp" />
+            </LinearLayout>
         </LinearLayout>
+
+        <!-- AREA KONTEN: Loading Screen (Tahap 1) & Menu Utama (Tahap 2) -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1">
+
+            <!-- TAHAP 1: LOADING SCREEN (VERIFIKASI & AUTO-DOWNLOAD) -->
+            <LinearLayout
+                android:id="@+id/panel_loading"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom|center_horizontal"
+                android:orientation="vertical"
+                android:paddingBottom="10dp"
+                android:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+
+                    <!-- Indikator Langkah -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/step_verify"
+                            android:layout_width="wrap_content"
+                            android:layout_height="26dp"
+                            android:background="@drawable/bg_step_active"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:gravity="center"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="1. Periksa File"
+                            android:textColor="#F6B93B"
+                            android:textSize="10sp" />
+
+                        <View
+                            android:layout_width="18dp"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="#4A6B8CA8" />
+
+                        <TextView
+                            android:id="@+id/step_download"
+                            android:layout_width="wrap_content"
+                            android:layout_height="26dp"
+                            android:background="@drawable/bg_step_idle"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:gravity="center"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="2. Unduh Aset"
+                            android:textColor="#A7B7C5"
+                            android:textSize="10sp" />
+
+                        <View
+                            android:layout_width="18dp"
+                            android:layout_height="1dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="#4A6B8CA8" />
+
+                        <TextView
+                            android:id="@+id/step_ready"
+                            android:layout_width="wrap_content"
+                            android:layout_height="26dp"
+                            android:background="@drawable/bg_step_idle"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:gravity="center"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="3. Siap Main"
+                            android:textColor="#A7B7C5"
+                            android:textSize="10sp" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <TextView
+                            android:id="@+id/tv_percent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/montserrat_black"
+                            android:text="0%"
+                            android:textColor="@color/launcher_accent_gold_bright"
+                            android:textSize="18sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:ellipsize="middle"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:singleLine="true"
+                        android:text="Memeriksa kelengkapan file game..."
+                        android:textColor="@color/launcher_text_primary"
+                        android:textSize="13sp" />
+
+                    <ProgressBar
+                        android:id="@+id/progress_assets"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="10dp"
+                        android:layout_marginTop="10dp"
+                        android:max="100"
+                        android:progress="0"
+                        android:progressDrawable="@drawable/download_progress" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tv_bytes"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/montserrat_medium"
+                            android:text="0 MB / 0 MB"
+                            android:textColor="@color/launcher_text_secondary"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/tv_speed"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:text="0 KB/s"
+                            android:textColor="#8EE6C5"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/tv_file_queue"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/montserrat_medium"
+                            android:gravity="end"
+                            android:text="0/0 file"
+                            android:textColor="@color/launcher_text_muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/montserrat_medium"
+                            android:text="Jangan tutup aplikasi saat proses verifikasi atau unduh file berlangsung."
+                            android:textColor="#9AAFC2"
+                            android:textSize="10sp" />
+
+                        <Button
+                            android:id="@+id/btn_retry"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="12dp"
+                            android:background="@drawable/bg_btn_subtle"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:minHeight="0dp"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:text="Coba Lagi"
+                            android:textAllCaps="false"
+                            android:textColor="@color/launcher_accent_gold_bright"
+                            android:textSize="11sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TAHAP 2: MENU UTAMA MODERN (SETELAH FILE LENGKAP) -->
+            <LinearLayout
+                android:id="@+id/panel_menu"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:paddingBottom="10dp"
+                android:visibility="gone">
+
+                <!-- Kartu Kiri: Ringkasan Pengaturan Cepat -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.1"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:text="RINGKASAN PENGATURAN"
+                        android:textColor="#8EE6C5"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/tv_quick_summary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFamily="@font/montserrat_medium"
+                        android:lineSpacingExtra="3dp"
+                        android:text="FPS: 60  •  Keyboard: Android  •  Voice: Aktif
+Auto-Aim: Mati  •  Chat: 9 baris"
+                        android:textColor="@color/launcher_text_primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/tv_bg_info"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="@font/montserrat_medium"
+                        android:text="Background: Default (mendukung PNG / JPG / MP4)"
+                        android:textColor="@color/launcher_text_muted"
+                        android:textSize="10sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btn_open_settings_card"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_btn_subtle"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:gravity="center"
+                            android:text="Atur FPS &amp; Keyboard"
+                            android:textColor="@color/launcher_text_primary"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/btn_pick_bg_card"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_btn_subtle"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="@font/montserrat_bold"
+                            android:gravity="center"
+                            android:text="Ganti Background"
+                            android:textColor="@color/launcher_accent_gold_bright"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="16dp"
+                    android:layout_height="1dp" />
+
+                <!-- Kartu Kanan: Nickname & Tombol MAIN -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_glass_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:text="SIAP BERMAIN • FILE 100% LENGKAP"
+                        android:textColor="#38D9A9"
+                        android:textSize="10sp" />
+
+                    <EditText
+                        android:id="@+id/et_nickname"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_btn_subtle"
+                        android:fontFamily="@font/montserrat_bold"
+                        android:hint="Masukkan Nama Pemain"
+                        android:imeOptions="actionDone"
+                        android:inputType="textNoSuggestions"
+                        android:maxLength="24"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:singleLine="true"
+                        android:textColor="@color/launcher_text_primary"
+                        android:textColorHint="@color/launcher_text_muted"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/btn_play"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_btn_play_modern"
+                        android:fontFamily="@font/montserrat_black"
+                        android:text="MAIN SEKARANG"
+                        android:textAllCaps="true"
+                        android:textColor="#10151E"
+                        android:textSize="14sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/card_actions"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <EditText
-            android:id="@+id/et_nickname"
-            android:layout_width="0dp"
-            android:layout_height="52dp"
-            android:layout_weight="1"
-            android:background="@color/launcher_bg_mid"
-            android:hint="Masukkan Nickname (Contoh: Budi_Santoso)"
-            android:inputType="textNoSuggestions"
-            android:maxLength="24"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:singleLine="true"
-            android:textColor="@color/launcher_text_primary"
-            android:textColorHint="@color/launcher_text_muted"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/btn_retry"
-            android:layout_width="wrap_content"
-            android:layout_height="52dp"
-            android:layout_marginStart="12dp"
-            android:backgroundTint="@color/launcher_accent_teal_dark"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:text="COBA LAGI"
-            android:textColor="@color/launcher_text_primary"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <Button
-            android:id="@+id/btn_play"
-            android:layout_width="180dp"
-            android:layout_height="52dp"
-            android:layout_marginStart="12dp"
-            android:backgroundTint="@color/launcher_accent_gold"
-            android:enabled="false"
-            android:text="MENUNGGU ASET..."
-            android:textColor="@color/launcher_bg_deep"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-</androidx.constraintlayout.widget.ConstraintLayout>
+</FrameLayout>

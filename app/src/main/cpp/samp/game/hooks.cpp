@@ -1131,8 +1131,9 @@ void Render2dStuff()
 
     if (!SampUiController::IsEnabled()) {
         GTASAEngineApi::DrawNativeHud();
-        GTASAEngineApi::DrawNativeTouchInterface(false);
     }
+    // Always render & update native touch controls (analog, sprint, jump, attack, camera look)
+    GTASAEngineApi::DrawNativeTouchInterface(false);
 
     if (!IsSampRuntimeActive64() && !SampUiController::IsEnabled()) {
         GTASAEngineApi::SetEmuGamma(true);

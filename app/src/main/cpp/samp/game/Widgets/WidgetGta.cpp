@@ -301,14 +301,10 @@ bool IsSourceHudNativeHid(HIDMapping mapping)
 
 bool ShouldSuppressSourceHudNativeWidget(CWidgetGta* pWidget)
 {
-    if(!pNetGame || !pWidget) return false;
-
-    if(IsRememberedSuppressedSourceHudNativeWidget(pWidget)) return true;
-
-    WidgetIDs widgetType = GetWidgetTypeFromWidget(pWidget);
-    if(IsSourceHudNativeWidgetId(widgetType)) return true;
-
-    return IsSourceHudNativeHid(pWidget->m_HIDMapping);
+    (void)pWidget;
+    // Keep native GTA touch controls active (analog stick, sprint, jump, attack, vehicle controls).
+    // Native radar is still suppressed separately by SampUiController::ShouldSuppressNativeRadar().
+    return false;
 }
 
 void ResetSuppressedWidgetTouch(CWidgetGta* pWidget, CVector2D* pVecOut)

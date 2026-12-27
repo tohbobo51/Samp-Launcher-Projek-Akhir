@@ -16,16 +16,97 @@ constexpr float kMinChatWidth = 80.0f;
 constexpr float kMinChatHeight = 32.0f;
 constexpr int kFallbackVisibleMessages = 9;
 
+int HexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+    if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+    return -1;
+}
+
+bool ParseHexColorTag(const char* p, ImU32& outColor, ImU32 alphaSource) {
+    if (!p || p[0] != '{') return false;
+    for (int i = 1; i <= 7; ++i) {
+        if (!p[i]) return false;
+    }
+    if (p[7] != '}') return false;
+    int d[6];
+    for (int i = 0; i < 6; ++i) {
+        d[i] = HexDigit(p[1 + i]);
+        if (d[i] < 0) return false;
+    }
+    const ImU32 r = static_cast<ImU32>((d[0] << 4) | d[1]);
+    const ImU32 g = static_cast<ImU32>((d[2] << 4) | d[3]);
+    const ImU32 b = static_cast<ImU32>((d[4] << 4) | d[5]);
+    const ImU32 a = (alphaSource >> IM_COL32_A_SHIFT) & 0xFFu;
+    outColor = IM_COL32(r, g, b, a);
+    return true;
+}
+
+void StripColorTags(const char* src, char* dst, size_t dstSize) {
+    if (!dst || dstSize == 0) return;
+    if (!src) { dst[0] = '\0'; return; }
+    size_t out = 0;
+    const char* p = src;
+    while (*p && out + 1 < dstSize) {
+        ImU32 dummy = 0;
+        if (ParseHexColorTag(p, dummy, IM_COL32_WHITE)) {
+            p += 8;
+            continue;
+        }
+        dst[out++] = *p++;
+    }
+    dst[out] = '\0';
+}
+
 void DrawTextShadowed(ImDrawList* draw, const ImVec2& pos, ImU32 color, const char* text,
                       float size, float wrapWidth) {
+    if (!text || !text[0]) return;
     ImFont* font = ImGui::GetFont();
-    draw->AddText(font, size, ImVec2(pos.x + 1.0f, pos.y + 1.0f), kTextShadow, text, nullptr, wrapWidth);
-    draw->AddText(font, size, pos, color, text, nullptr, wrapWidth);
+    const float maxX = pos.x + std::max(16.0f, wrapWidth);
+    const float lineHeight = size * 1.15f;
+    float x = pos.x;
+    float y = pos.y;
+    ImU32 curColor = color;
+    const char* p = text;
+    while (*p) {
+        if (*p == '\n') {
+            x = pos.x;
+            y += lineHeight;
+            ++p;
+            continue;
+        }
+        ImU32 parsedColor = 0;
+        if (ParseHexColorTag(p, parsedColor, color)) {
+            curColor = parsedColor;
+            p += 8;
+            continue;
+        }
+        const char* segStart = p;
+        while (*p && *p != '\n') {
+            ImU32 nextColor = 0;
+            if (*p == '{' && ParseHexColorTag(p, nextColor, color)) {
+                break;
+            }
+            ++p;
+        }
+        if (p > segStart) {
+            const ImVec2 segSize = font->CalcTextSizeA(size, 10000.0f, 0.0f, segStart, p);
+            if (x > pos.x && x + segSize.x > maxX) {
+                x = pos.x;
+                y += lineHeight;
+            }
+            draw->AddText(font, size, ImVec2(x + 1.0f, y + 1.0f), kTextShadow, segStart, p);
+            draw->AddText(font, size, ImVec2(x, y), curColor, segStart, p);
+            x += segSize.x;
+        }
+    }
 }
 
 float WrappedTextHeight(const char* text, float fontSize, float wrapWidth) {
     ImFont* font = ImGui::GetFont();
-    const ImVec2 size = font->CalcTextSizeA(fontSize, wrapWidth, wrapWidth, text ? text : "");
+    char plain[256];
+    StripColorTags(text, plain, sizeof(plain));
+    const ImVec2 size = font->CalcTextSizeA(fontSize, wrapWidth, wrapWidth, plain);
     return std::max(fontSize, size.y);
 }
 }
@@ -119,7 +200,7 @@ void NativeChatBox::ResolveLayout(const ImVec2& displaySize, ImVec2& origin, ImV
     fontSize = 23.0f * scale;
     maxMessages = kFallbackVisibleMessages;
 
-    origin = ImVec2(24.0f * scale, 56.0f * scale);
+    origin = ImVec2(64.0f * scale, 18.0f * scale);
     size = ImVec2(std::min(displaySize.x * 0.48f, 760.0f * scale),
                   (fontSize + 5.0f * scale) * kFallbackVisibleMessages + 18.0f * scale);
 
@@ -188,7 +269,7 @@ void NativeChatBox::Render(ImDrawList* draw, const ImVec2& displaySize) {
         const ImVec2 inputMax(origin.x + size.x, inputMin.y + 38.0f * scale);
         draw->AddRectFilled(inputMin, inputMax, kInputBackground, 6.0f * scale);
         DrawTextShadowed(draw, ImVec2(inputMin.x + 12.0f * scale, inputMin.y + 7.0f * scale),
-                         IM_COL32(255, 255, 255, 255), "Digite no teclado nativo...", fontSize * 0.9f,
+                         IM_COL32(255, 255, 255, 255), "Ketik pesan di keyboard...", fontSize * 0.9f,
                          std::max(16.0f, size.x - 24.0f * scale));
     }
 }

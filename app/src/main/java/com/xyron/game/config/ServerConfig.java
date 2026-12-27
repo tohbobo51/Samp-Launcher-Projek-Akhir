@@ -17,12 +17,13 @@ import java.io.IOException;
 public final class ServerConfig {
     private static final String TAG = "ServerConfig";
 
-    // === UBAH KONFIGURASI SERVER & CDN DI SINI ===
+    // === UBAH KONFIGURASI SERVER, DISCORD & CDN DI SINI ===
     public static final String SERVER_NAME = "My Dedicated SA-MP Server";
     public static final String SERVER_HOST = "51.68.107.75";
     public static final int SERVER_PORT = 10117;
     public static final String MANIFEST_URL = "https://raw.githubusercontent.com/tohbobo51/data-gta-base/main/manifest.json";
-    // =============================================
+    public static final String DISCORD_URL = "https://discord.com/";
+    // =======================================================
 
     public static final String UI_ENTRY_RELATIVE_PATH = "ui/index.html";
     public static final String SETTINGS_INI_RELATIVE_PATH = "SAMP/settings.ini";
@@ -33,9 +34,32 @@ public final class ServerConfig {
     public static final int MAX_RETRY_ATTEMPTS = 3;
     public static final int DOWNLOAD_BUFFER_SIZE = 65536;
 
+    public static final String BG_TYPE_DEFAULT = "default";
+    public static final String BG_TYPE_IMAGE = "image";
+    public static final String BG_TYPE_VIDEO = "video";
+
     private static final String PREFS_NAME = "samp_dedicated_prefs";
     private static final String KEY_NICKNAME = "nickname";
     private static final String KEY_MANIFEST_VERSION = "manifest_version";
+    private static final String KEY_BG_PATH = "custom_bg_path";
+    private static final String KEY_BG_TYPE = "custom_bg_type";
+    private static final String KEY_FPS_LIMIT = "fps_limit";
+    private static final String KEY_SHOW_FPS = "show_fps";
+    private static final String KEY_ANDROID_KB = "android_keyboard";
+    private static final String KEY_AUTO_AIM = "auto_aim";
+    private static final String KEY_VOICE_CHAT = "voice_chat";
+    private static final String KEY_CUTOUT = "cutout";
+    private static final String KEY_CHAT_LINES = "chat_lines";
+
+    public static final class GameSettings {
+        public int fpsLimit = 60;
+        public boolean showFps = true;
+        public boolean androidKeyboard = true;
+        public boolean autoAim = false;
+        public boolean voiceChat = true;
+        public boolean cutout = true;
+        public int chatMaxMessages = 9;
+    }
 
     private ServerConfig() {
     }
@@ -88,26 +112,142 @@ public final class ServerConfig {
                 .apply();
     }
 
+    public static void saveCustomBackground(Context context, String type, String absolutePath) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_BG_TYPE, TextUtils.isEmpty(type) ? BG_TYPE_DEFAULT : type)
+                .putString(KEY_BG_PATH, absolutePath == null ? "" : absolutePath)
+                .apply();
+    }
+
+    public static String getCustomBackgroundType(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_BG_TYPE, BG_TYPE_DEFAULT);
+    }
+
+    public static String getCustomBackgroundPath(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_BG_PATH, "");
+    }
+
+    public static void clearCustomBackground(Context context) {
+        String oldPath = getCustomBackgroundPath(context);
+        if (!TextUtils.isEmpty(oldPath)) {
+            File oldFile = new File(oldPath);
+            if (oldFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                oldFile.delete();
+            }
+        }
+        saveCustomBackground(context, BG_TYPE_DEFAULT, "");
+    }
+
+    public static GameSettings loadGameSettings(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        GameSettings settings = new GameSettings();
+        settings.fpsLimit = prefs.getInt(KEY_FPS_LIMIT, 60);
+        settings.showFps = prefs.getBoolean(KEY_SHOW_FPS, true);
+        settings.androidKeyboard = prefs.getBoolean(KEY_ANDROID_KB, true);
+        settings.autoAim = prefs.getBoolean(KEY_AUTO_AIM, false);
+        settings.voiceChat = prefs.getBoolean(KEY_VOICE_CHAT, true);
+        settings.cutout = prefs.getBoolean(KEY_CUTOUT, true);
+        settings.chatMaxMessages = prefs.getInt(KEY_CHAT_LINES, 9);
+
+        File root = context.getExternalFilesDir(null);
+        if (root != null) {
+            File iniFile = new File(root, SETTINGS_INI_RELATIVE_PATH);
+            if (iniFile.exists()) {
+                try {
+                    Wini wini = new Wini(iniFile);
+                    String fps = wini.get("gui", "FPSLimit");
+                    if (!TextUtils.isEmpty(fps)) {
+                        settings.fpsLimit = clampFps(Integer.parseInt(fps.trim()));
+                    }
+                    String showFps = wini.get("gui", "fps");
+                    if (!TextUtils.isEmpty(showFps)) {
+                        settings.showFps = parseIniBool(showFps);
+                    }
+                    String kb = wini.get("gui", "androidkeyboard23123");
+                    if (!TextUtils.isEmpty(kb)) {
+                        settings.androidKeyboard = parseIniBool(kb);
+                    }
+                    String autoAim = wini.get("client", "autoaim");
+                    if (!TextUtils.isEmpty(autoAim)) {
+                        settings.autoAim = parseIniBool(autoAim);
+                    }
+                    String voice = wini.get("gui", "VoiceChatEnable");
+                    if (!TextUtils.isEmpty(voice)) {
+                        settings.voiceChat = parseIniBool(voice);
+                    }
+                    String cutout = wini.get("gui", "cutout");
+                    if (!TextUtils.isEmpty(cutout)) {
+                        settings.cutout = parseIniBool(cutout);
+                    }
+                    String chatLines = wini.get("gui", "ChatMaxMessages");
+                    if (!TextUtils.isEmpty(chatLines)) {
+                        settings.chatMaxMessages = Math.max(5, Math.min(15, Integer.parseInt(chatLines.trim())));
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Gagal membaca settings.ini, memakai nilai tersimpan", e);
+                }
+            }
+        }
+        return settings;
+    }
+
+    public static boolean saveGameSettings(Context context, GameSettings settings) {
+        if (settings == null) {
+            return false;
+        }
+        int safeFps = clampFps(settings.fpsLimit);
+        int safeChat = Math.max(5, Math.min(15, settings.chatMaxMessages));
+        settings.fpsLimit = safeFps;
+        settings.chatMaxMessages = safeChat;
+
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_FPS_LIMIT, safeFps)
+                .putBoolean(KEY_SHOW_FPS, settings.showFps)
+                .putBoolean(KEY_ANDROID_KB, settings.androidKeyboard)
+                .putBoolean(KEY_AUTO_AIM, settings.autoAim)
+                .putBoolean(KEY_VOICE_CHAT, settings.voiceChat)
+                .putBoolean(KEY_CUTOUT, settings.cutout)
+                .putInt(KEY_CHAT_LINES, safeChat)
+                .apply();
+
+        File iniFile = ensureSettingsIni(context);
+        if (iniFile == null) {
+            return false;
+        }
+        try {
+            Wini wini = new Wini(iniFile);
+            wini.put("client", "host", SERVER_HOST);
+            wini.put("client", "port", String.valueOf(SERVER_PORT));
+            wini.put("client", "autoaim", settings.autoAim ? "1" : "0");
+            wini.put("gui", "FPSLimit", String.valueOf(safeFps));
+            wini.put("gui", "fps", settings.showFps ? "1" : "0");
+            wini.put("gui", "androidkeyboard", settings.androidKeyboard ? "1" : "0");
+            wini.put("gui", "androidkeyboard23123", settings.androidKeyboard ? "1" : "0");
+            wini.put("gui", "VoiceChatEnable", settings.voiceChat ? "1" : "0");
+            wini.put("gui", "cutout", settings.cutout ? "1" : "0");
+            wini.put("gui", "ChatMaxMessages", String.valueOf(safeChat));
+            wini.store();
+            return true;
+        } catch (IOException e) {
+            Log.e(TAG, "Gagal menyimpan pengaturan ke settings.ini", e);
+            return false;
+        }
+    }
+
     /**
      * Mengunci host, port, dan nickname langsung ke SAMP/settings.ini sebelum game dibuka.
      */
     public static boolean applyLockedServerToIni(Context context, String nickname) {
-        File root = context.getExternalFilesDir(null);
-        if (root == null) {
-            Log.e(TAG, "External files dir null");
-            return false;
-        }
-        File iniFile = new File(root, SETTINGS_INI_RELATIVE_PATH);
-        File parent = iniFile.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            Log.e(TAG, "Gagal membuat folder SAMP/");
+        File iniFile = ensureSettingsIni(context);
+        if (iniFile == null) {
             return false;
         }
         try {
-            if (!iniFile.exists() && !iniFile.createNewFile()) {
-                Log.e(TAG, "Gagal membuat settings.ini");
-                return false;
-            }
             Wini wini = new Wini(iniFile);
             wini.put("client", "host", SERVER_HOST);
             wini.put("client", "port", String.valueOf(SERVER_PORT));
@@ -115,11 +255,56 @@ public final class ServerConfig {
             if (!TextUtils.isEmpty(cleanNick)) {
                 wini.put("client", "name", cleanNick);
             }
+            GameSettings settings = loadGameSettings(context);
+            wini.put("client", "autoaim", settings.autoAim ? "1" : "0");
+            wini.put("gui", "FPSLimit", String.valueOf(clampFps(settings.fpsLimit)));
+            wini.put("gui", "fps", settings.showFps ? "1" : "0");
+            wini.put("gui", "androidkeyboard", settings.androidKeyboard ? "1" : "0");
+            wini.put("gui", "androidkeyboard23123", settings.androidKeyboard ? "1" : "0");
+            wini.put("gui", "VoiceChatEnable", settings.voiceChat ? "1" : "0");
+            wini.put("gui", "cutout", settings.cutout ? "1" : "0");
+            wini.put("gui", "ChatMaxMessages", String.valueOf(Math.max(5, Math.min(15, settings.chatMaxMessages))));
             wini.store();
             return true;
         } catch (IOException e) {
             Log.e(TAG, "Gagal menulis settings.ini", e);
             return false;
         }
+    }
+
+    private static File ensureSettingsIni(Context context) {
+        File root = context.getExternalFilesDir(null);
+        if (root == null) {
+            Log.e(TAG, "External files dir null");
+            return null;
+        }
+        File iniFile = new File(root, SETTINGS_INI_RELATIVE_PATH);
+        File parent = iniFile.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            Log.e(TAG, "Gagal membuat folder SAMP/");
+            return null;
+        }
+        try {
+            if (!iniFile.exists() && !iniFile.createNewFile()) {
+                Log.e(TAG, "Gagal membuat settings.ini");
+                return null;
+            }
+            return iniFile;
+        } catch (IOException e) {
+            Log.e(TAG, "Gagal membuat settings.ini", e);
+            return null;
+        }
+    }
+
+    private static int clampFps(int fps) {
+        if (fps <= 30) return 30;
+        if (fps <= 60) return 60;
+        if (fps <= 90) return 90;
+        return 120;
+    }
+
+    private static boolean parseIniBool(String raw) {
+        String s = raw.trim().toLowerCase();
+        return "1".equals(s) || "true".equals(s) || "yes".equals(s) || "on".equals(s);
     }
 }

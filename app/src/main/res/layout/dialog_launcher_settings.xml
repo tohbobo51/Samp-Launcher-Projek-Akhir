@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_glass_card"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/montserrat_black"
+            android:text="PENGATURAN LAUNCHER &amp; GAME"
+            android:textColor="@color/launcher_text_primary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="@font/montserrat_medium"
+            android:text="Disimpan otomatis ke SAMP/settings.ini"
+            android:textColor="@color/launcher_text_muted"
+            android:textSize="11sp" />
+
+        <!-- Batas FPS -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:fontFamily="@font/montserrat_bold"
+            android:text="Batas FPS"
+            android:textColor="@color/launcher_accent_gold_bright"
+            android:textSize="12sp" />
+
+        <RadioGroup
+            android:id="@+id/rg_fps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rb_fps_30"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="#F6B93B"
+                android:text="30 FPS"
+                android:textColor="@color/launcher_text_primary"
+                android:textSize="12sp" />
+
+            <RadioButton
+                android:id="@+id/rb_fps_60"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="#F6B93B"
+                android:text="60 FPS"
+                android:textColor="@color/launcher_text_primary"
+                android:textSize="12sp" />
+
+            <RadioButton
+                android:id="@+id/rb_fps_90"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="#F6B93B"
+                android:text="90 FPS"
+                android:textColor="@color/launcher_text_primary"
+                android:textSize="12sp" />
+
+            <RadioButton
+                android:id="@+id/rb_fps_120"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="#F6B93B"
+                android:text="120 FPS"
+                android:textColor="@color/launcher_text_primary"
+                android:textSize="12sp" />
+        </RadioGroup>
+
+        <!-- Sakelar -->
+        <Switch
+            android:id="@+id/sw_show_fps"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="8dp"
+            android:fontFamily="@font/montserrat_medium"
+            android:text="Tampilkan Penghitung FPS"
+            android:textColor="@color/launcher_text_primary"
+            android:textSize="12sp" />
+
+        <Switch
+            android:id="@+id/sw_android_kb"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:fontFamily="@font/montserrat_medium"
+            android:text="Gunakan Keyboard Android"
+            android:textColor="@color/launcher_text_primary"
+            android:textSize="12sp" />
+
+        <Switch
+            android:id="@+id/sw_auto_aim"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:fontFamily="@font/montserrat_medium"
+            android:text="Aktifkan Auto-Aim"
+            android:textColor="@color/launcher_text_primary"
+            android:textSize="12sp" />
+
+        <Switch
+            android:id="@+id/sw_voice_chat"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:fontFamily="@font/montserrat_medium"
+            android:text="Aktifkan Voice Chat"
+            android:textColor="@color/launcher_text_primary"
+            android:textSize="12sp" />
+
+        <Switch
+            android:id="@+id/sw_cutout"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:fontFamily="@font/montserrat_medium"
+            android:text="Layar Penuh (Area Notch/Cutout)"
+            android:textColor="@color/launcher_text_primary"
+            android:textSize="12sp" />
+
+        <!-- Jumlah Baris Chat -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="@font/montserrat_bold"
+                android:text="Jumlah Baris Chat"
+                android:textColor="@color/launcher_text_primary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tv_chat_lines_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/montserrat_bold"
+                android:text="9 baris"
+                android:textColor="@color/launcher_accent_gold_bright"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <SeekBar
+            android:id="@+id/sb_chat_lines"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:max="10"
+            android:progress="4" />
+
+        <!-- Background PNG / MP4 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:fontFamily="@font/montserrat_bold"
+            android:text="Background Menu &amp; Loading Screen"
+            android:textColor="@color/launcher_accent_gold_bright"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_dlg_pick_image"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_subtle"
+                android:fontFamily="@font/montserrat_bold"
+                android:minHeight="0dp"
+                android:text="Pilih PNG/JPG"
+                android:textAllCaps="false"
+                android:textColor="@color/launcher_text_primary"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btn_dlg_pick_video"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_subtle"
+                android:fontFamily="@font/montserrat_bold"
+                android:minHeight="0dp"
+                android:text="Pilih MP4"
+                android:textAllCaps="false"
+                android:textColor="@color/launcher_text_primary"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btn_dlg_reset_bg"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_btn_subtle"
+                android:fontFamily="@font/montserrat_bold"
+                android:minHeight="0dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Reset"
+                android:textAllCaps="false"
+                android:textColor="#FF8A8A"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Tombol Simpan / Tutup -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_dlg_cancel"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_btn_subtle"
+                android:fontFamily="@font/montserrat_bold"
+                android:minHeight="0dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="Tutup"
+                android:textAllCaps="false"
+                android:textColor="@color/launcher_text_secondary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btn_dlg_save"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="10dp"
+                android:background="@drawable/bg_btn_play_modern"
+                android:fontFamily="@font/montserrat_black"
+                android:minHeight="0dp"
+                android:paddingStart="22dp"
+                android:paddingEnd="22dp"
+                android:text="Simpan"
+                android:textAllCaps="false"
+                android:textColor="#10151E"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
