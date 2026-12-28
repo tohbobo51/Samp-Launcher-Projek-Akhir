@@ -1,205 +1,221 @@
 package com.xyron.game.main.ui;
 
 import android.app.Activity;
-import android.content.res.ColorStateList;
-import android.graphics.Typeface;
-import android.util.TypedValue;
 import android.view.View;
-import android.widget.ImageView;
-import android.widget.TextView;
-
-import androidx.constraintlayout.widget.ConstraintLayout;
-import androidx.core.content.res.ResourcesCompat;
-
-import com.xyron.game.R;
-import com.xyron.game.launcher.util.Util;
+import android.widget.FrameLayout;
 
 import com.xyron.game.main.SAMP;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 
+/**
+ * Menu lingkaran bergaya RP dengan 3 halaman:
+ * Utama (HP, Inventory, Kendaraan, Fashion, KTP/Lisensi, Dokumen, Invoice),
+ * Dokumen (KTA, BPJS, SKS, Berikut), dan Kendaraan (Trunk, Hood, Light, Bagasi, Kunci, Close).
+ */
 public class RadialMenu {
-    private static final int RADIAL_ICON_COLOR = 0xFFF59E0B;
-    private static final int RADIAL_TEXT_COLOR = 0xFFF6EAD8;
-    private static final int RADIAL_BACKDROP_COLOR = 0x66120B18;
-    private static final int RADIAL_TEXT_SHADOW = 0x70000000;
-    private ConstraintLayout radialLayout;
-    private Activity activity;
-    public static boolean menuVisible;
-    private RadialVehicles mRadialVehicles;
-    //int RadinhoSom;
+
+    public static boolean menuVisible = false;
+
+    private enum Page {
+        MAIN,
+        DOCUMENT,
+        VEHICLE
+    }
+
+    private final Activity activity;
+    private final FrameLayout container;
+    private final RadialWheelView wheelView;
+    private Page currentPage = Page.MAIN;
 
     native void sendCommand(byte[] str);
 
     public RadialMenu(Activity activity) {
         this.activity = activity;
-
-        // Inflar o layout radial
-        ConstraintLayout layout = (ConstraintLayout) activity.getLayoutInflater().inflate(R.layout.radial, null);
-        activity.addContentView(layout, new ConstraintLayout.LayoutParams(-1, -1));
-
-        radialLayout = activity.findViewById(R.id.radial);
-        radialLayout.setVisibility(View.GONE);
-        applyTheme();
-
-        //Som de radinho
-        //RadinhoSom = SAMP.soundPool.load(SAMP.getInstance(), R.raw.somradinho, 0);
-
-        // Configurar listeners para os botÃµes
-        setListeners();
+        this.container = new FrameLayout(activity);
+        this.wheelView = new RadialWheelView(activity);
+        this.container.addView(wheelView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        activity.addContentView(container, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        this.container.setVisibility(View.GONE);
         menuVisible = false;
 
-        // Esconder o layout inicialmente
-        Util.HideLayout(radialLayout, false);
-    }
-
-    private void applyTheme() {
-        Typeface labelTypeface = ResourcesCompat.getFont(activity, R.font.montserrat_regular);
-        int[] iconIds = {
-                R.id.radial_image_00,
-                R.id.radial_image_01,
-                R.id.radial_image_02,
-                R.id.radial_image_03,
-                R.id.radial_image_04,
-                R.id.radial_image_05,
-                R.id.radial_image_06,
-                R.id.radial_image_07,
-                R.id.radial_image_08,
-                R.id.radial_image_09
-        };
-        int[] labelIds = {
-                R.id.radial_text_00,
-                R.id.radial_text_01,
-                R.id.radial_text_02,
-                R.id.radial_text_03,
-                R.id.radial_text_04,
-                R.id.radial_text_05,
-                R.id.radial_text_06,
-                R.id.radial_text_07,
-                R.id.radial_text_08,
-                R.id.radial_text_09
-        };
-
-        radialLayout.setBackgroundColor(RADIAL_BACKDROP_COLOR);
-
-        ImageView closeIcon = activity.findViewById(R.id.imageView31);
-        closeIcon.setImageTintList(ColorStateList.valueOf(RADIAL_TEXT_COLOR));
-
-        for (int iconId : iconIds) {
-            ImageView icon = activity.findViewById(iconId);
-            icon.setImageTintList(ColorStateList.valueOf(RADIAL_ICON_COLOR));
-        }
-
-        for (int labelId : labelIds) {
-            TextView label = activity.findViewById(labelId);
-            label.setTextColor(RADIAL_TEXT_COLOR);
-            label.setIncludeFontPadding(false);
-            label.setSingleLine(true);
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.25f);
-            label.setShadowLayer(10f, 0f, 0f, RADIAL_TEXT_SHADOW);
-            if (labelTypeface != null) {
-                label.setTypeface(labelTypeface);
+        wheelView.setListener(new RadialWheelView.Listener() {
+            @Override
+            public void onItemSelected(RadialWheelView.WheelItem item) {
+                handleAction(item.id);
             }
+
+            @Override
+            public void onCloseRequested() {
+                if (currentPage != Page.MAIN) {
+                    showPage(Page.MAIN);
+                } else {
+                    hide();
+                }
+            }
+        });
+    }
+
+    private List<RadialWheelView.WheelItem> mainItems() {
+        return Arrays.asList(
+                new RadialWheelView.WheelItem("hp", "HP", "Smartphone", "phone"),
+                new RadialWheelView.WheelItem("inv", "Inventory", "Inventory", "bag"),
+                new RadialWheelView.WheelItem("veh", "Kendaraan", "Kendaraan", "car"),
+                new RadialWheelView.WheelItem("fashion", "Fashion", "Fashion & Pakaian", "shirt"),
+                new RadialWheelView.WheelItem("ktp", "KTP/Lisensi", "KTP / Lisensi", "id"),
+                new RadialWheelView.WheelItem("doc", "Dokumen", "Dokumen", "folder"),
+                new RadialWheelView.WheelItem("invoice", "Invoice", "Invoice", "invoice")
+        );
+    }
+
+    private List<RadialWheelView.WheelItem> documentItems() {
+        return Arrays.asList(
+                new RadialWheelView.WheelItem("doc_kta_see", "Lihat Kartu Tanda Anggota (KTA)", "Lihat Kartu Tanda Anggota (KTA)", "id"),
+                new RadialWheelView.WheelItem("doc_kta_show", "Perlihatkan KTA", "Perlihatkan Kartu Tanda Anggota", "id"),
+                new RadialWheelView.WheelItem("doc_bpjs_see", "Lihat Kartu BPJS", "Lihat Kartu BPJS", "heart_card"),
+                new RadialWheelView.WheelItem("doc_bpjs_show", "Perlihatkan Kartu BPJS", "Perlihatkan Kartu BPJS", "heart_card"),
+                new RadialWheelView.WheelItem("doc_sks_see", "Lihat Surat Keterangan Sehat (SKS)", "Lihat Surat Keterangan Sehat (SKS)", "doc"),
+                new RadialWheelView.WheelItem("doc_sks_show", "Perlihatkan SKS", "Perlihatkan Surat Keterangan Sehat", "doc"),
+                new RadialWheelView.WheelItem("back_main", "Berikut", "Kembali ke Menu Utama", "next")
+        );
+    }
+
+    private List<RadialWheelView.WheelItem> vehicleItems() {
+        return Arrays.asList(
+                new RadialWheelView.WheelItem("veh_trunk", "Trunk", "Buka / Tutup Trunk", "bag"),
+                new RadialWheelView.WheelItem("veh_hood", "Hood", "Buka / Tutup Hood", "hood"),
+                new RadialWheelView.WheelItem("veh_light", "Light", "Lampu Kendaraan", "light"),
+                new RadialWheelView.WheelItem("veh_bagasi", "Bagasi", "Bagasi Kendaraan", "bag"),
+                new RadialWheelView.WheelItem("veh_lock", "Kunci", "Kunci Kendaraan", "lock"),
+                new RadialWheelView.WheelItem("back_main", "Close", "Kembali ke Menu Utama", "back")
+        );
+    }
+
+    private void showPage(Page page) {
+        currentPage = page;
+        if (page == Page.DOCUMENT) {
+            wheelView.setItems(documentItems(), 0);
+        } else if (page == Page.VEHICLE) {
+            wheelView.setItems(vehicleItems(), 0);
+        } else {
+            wheelView.setItems(mainItems(), 0);
         }
     }
 
-    private void setListeners()
-    {
-        // BotÃ£o central para fechar o menu
-        activity.findViewById(R.id.radial_close).setOnClickListener(view -> {
-            hide();
-        });
-
-        // Configurar cliques nos botÃµes radiais
-        setRadialButtonClick(R.id.radial_button_00, 0);
-        setRadialButtonClick(R.id.radial_button_01, 1);
-        setRadialButtonClick(R.id.radial_button_02, 2);
-        setRadialButtonClick(R.id.radial_button_03, 3); // BotÃ£o 3 configurado
-        setRadialButtonClick(R.id.radial_button_04, 4);
-        setRadialButtonClick(R.id.radial_button_05, 5);
-        setRadialButtonClick(R.id.radial_button_06, 6);
-        setRadialButtonClick(R.id.radial_button_07, 7);
-        setRadialButtonClick(R.id.radial_button_08, 8);
-        setRadialButtonClick(R.id.radial_button_09, 9);
+    private void dispatchCmd(String cmd) {
+        try {
+            sendCommand(cmd.getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
+        }
     }
 
-    private void setRadialButtonClick(int buttonId, int actionId)
-    {
-        activity.findViewById(buttonId).setOnClickListener(view -> {
-            if (actionId == 0)//Celular
-            {
+    private void handleAction(String id) {
+        switch (id) {
+            case "hp":
                 hide();
                 if (activity instanceof SAMP) {
                     ((SAMP) activity).showPhoneOverlay();
-                    return;
+                } else {
+                    dispatchCmd("/c");
                 }
-                sendCommand("/c".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 1)//Gps
-            {
-                hide();
-                sendCommand("/gps".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 2)//Mochila
-            {
+                break;
+            case "inv":
                 hide();
                 if (activity instanceof SAMP) {
                     ((SAMP) activity).showInventoryOverlay();
-                    return;
+                } else {
+                    dispatchCmd("/m");
                 }
-                sendCommand("/m".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 3)//eloc(era TAB)
-            {
+                break;
+            case "veh":
+                showPage(Page.VEHICLE);
+                break;
+            case "doc":
+                showPage(Page.DOCUMENT);
+                break;
+            case "back_main":
+                showPage(Page.MAIN);
+                break;
+            case "fashion":
                 hide();
-                sendCommand("/eloc".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 4)//Propriedades
-            {
+                dispatchCmd("/fashion");
+                break;
+            case "ktp":
                 hide();
-                sendCommand("/casa".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 5)//Missoes
-            {
+                dispatchCmd("/doc");
+                break;
+            case "invoice":
                 hide();
-                sendCommand("/ajuda".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 6)//Loja Vip
-            {
+                dispatchCmd("/invoice");
+                break;
+            case "doc_kta_see":
                 hide();
-                sendCommand("/loja".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 7)//Atendimento
-            {
+                dispatchCmd("/lihatkta");
+                break;
+            case "doc_kta_show":
                 hide();
-                sendCommand("/atm".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 8)//Animacoes
-            {
+                dispatchCmd("/showkta");
+                break;
+            case "doc_bpjs_see":
                 hide();
-                sendCommand("/anim".getBytes(StandardCharsets.UTF_8));
-            }
-            if (actionId == 9)//Registro RG
-            {
+                dispatchCmd("/lihatbpjs");
+                break;
+            case "doc_bpjs_show":
                 hide();
-                sendCommand("/doc".getBytes(StandardCharsets.UTF_8));
-            }
-        });
+                dispatchCmd("/showbpjs");
+                break;
+            case "doc_sks_see":
+                hide();
+                dispatchCmd("/lihatsks");
+                break;
+            case "doc_sks_show":
+                hide();
+                dispatchCmd("/showsks");
+                break;
+            case "veh_trunk":
+                hide();
+                dispatchCmd("/trunk");
+                break;
+            case "veh_hood":
+                hide();
+                dispatchCmd("/hood");
+                break;
+            case "veh_light":
+                hide();
+                dispatchCmd("/lights");
+                break;
+            case "veh_bagasi":
+                hide();
+                dispatchCmd("/bagasi");
+                break;
+            case "veh_lock":
+                hide();
+                dispatchCmd("/lock");
+                break;
+            default:
+                hide();
+                break;
+        }
     }
 
     public void show() {
-        if(!menuVisible && !RadialVehicles.menuVisibleV)
-        {
-            Util.ShowLayout(radialLayout, true);
+        if (!menuVisible && !RadialVehicles.menuVisibleV) {
+            showPage(Page.MAIN);
+            container.setVisibility(View.VISIBLE);
+            container.bringToFront();
             menuVisible = true;
         }
     }
 
     public void hide() {
-        if(menuVisible)
-        {
-            Util.HideLayout(radialLayout, true);
+        if (menuVisible) {
+            container.setVisibility(View.GONE);
             menuVisible = false;
+            currentPage = Page.MAIN;
         }
     }
 }

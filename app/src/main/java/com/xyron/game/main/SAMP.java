@@ -64,6 +64,7 @@ import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.zip.GZIPInputStream;
 import android.widget.EditText;
 import android.widget.Button;
 import android.widget.Toast;
@@ -495,55 +496,66 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     }
 
     private void ensureNexionRadarAssets() {
-        final String assetPath = "nexion_radar/map_minimap.rgba";
-        final long expectedBytes = 1024L * 1024L * 4L;
         final File externalRoot = getExternalFilesDir(null);
         if (externalRoot == null) {
             return;
         }
-        final File targetFile = new File(externalRoot, "SAMP/" + assetPath);
-        if (targetFile.exists() && targetFile.length() == expectedBytes) {
+        final File radarDir = new File(externalRoot, "SAMP/nexion_radar");
+        final File mapTarget = new File(radarDir, "map_minimap.rgba");
+        final File nodesTarget = new File(radarDir, "nodes.json");
+        final long expectedMapBytes = 1024L * 1024L * 4L;
+        final boolean needMap = !(mapTarget.exists() && mapTarget.length() == expectedMapBytes);
+        final boolean needNodes = !(nodesTarget.exists() && nodesTarget.length() > 1000000L);
+        if (!needMap && !needNodes) {
             return;
         }
         final Thread worker = new Thread(() -> {
-            File parent = targetFile.getParentFile();
-            if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                Log.w(TAG, "Unable to create radar directory: " + parent.getAbsolutePath());
+            if (!radarDir.exists() && !radarDir.mkdirs()) {
+                Log.w(TAG, "Unable to create radar directory: " + radarDir.getAbsolutePath());
                 return;
             }
-            File tempFile = new File(parent, "map_minimap.rgba.tmp");
-            try (InputStream in = getAssets().open(assetPath);
-                 FileOutputStream out = new FileOutputStream(tempFile)) {
-                byte[] buffer = new byte[64 * 1024];
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    out.write(buffer, 0, read);
+            byte[] buffer = new byte[64 * 1024];
+            if (needMap) {
+                File tempMap = new File(radarDir, "map_minimap.rgba.tmp");
+                try (InputStream in = getAssets().open("nexion_radar/map_minimap.rgba");
+                     FileOutputStream out = new FileOutputStream(tempMap)) {
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
+                    out.flush();
+                } catch (IOException e) {
+                    Log.w(TAG, "Failed extracting radar map asset: " + e.getMessage());
+                    if (tempMap.exists()) tempMap.delete();
                 }
-                out.flush();
-            } catch (IOException e) {
-                Log.w(TAG, "Failed extracting radar map asset: " + e.getMessage());
-                if (tempFile.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    tempFile.delete();
+                if (tempMap.exists() && tempMap.length() == expectedMapBytes) {
+                    if (mapTarget.exists()) mapTarget.delete();
+                    tempMap.renameTo(mapTarget);
+                } else if (tempMap.exists()) {
+                    tempMap.delete();
                 }
-                return;
             }
-            if (tempFile.length() != expectedBytes) {
-                Log.w(TAG, "Extracted radar map asset has unexpected size: " + tempFile.length());
-                //noinspection ResultOfMethodCallIgnored
-                tempFile.delete();
-                return;
-            }
-            if (targetFile.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                targetFile.delete();
-            }
-            if (!tempFile.renameTo(targetFile)) {
-                Log.w(TAG, "Failed renaming radar map asset into place");
-                //noinspection ResultOfMethodCallIgnored
-                tempFile.delete();
-            } else {
-                Log.i(TAG, "Radar map asset extracted: " + targetFile.getAbsolutePath());
+            if (needNodes) {
+                File tempNodes = new File(radarDir, "nodes.json.tmp");
+                try (InputStream raw = getAssets().open("nexion_radar/nodes.json.gz");
+                     GZIPInputStream in = new GZIPInputStream(raw);
+                     FileOutputStream out = new FileOutputStream(tempNodes)) {
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
+                    out.flush();
+                } catch (IOException e) {
+                    Log.w(TAG, "Failed extracting GPS nodes asset: " + e.getMessage());
+                    if (tempNodes.exists()) tempNodes.delete();
+                }
+                if (tempNodes.exists() && tempNodes.length() > 1000000L) {
+                    if (nodesTarget.exists()) nodesTarget.delete();
+                    tempNodes.renameTo(nodesTarget);
+                    Log.i(TAG, "GPS road nodes extracted: " + nodesTarget.length());
+                } else if (tempNodes.exists()) {
+                    tempNodes.delete();
+                }
             }
         }, "nexion-radar-copy");
         worker.setDaemon(true);

@@ -2,6 +2,9 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
+#include <mutex>
+#include <vector>
 
 #include "imgui.h"
 #include "game/Core/Vector.h"
@@ -32,7 +35,7 @@ public:
     void SetZoomMode(int mode);
 
     bool HasWaypoint() const { return m_hasWaypoint; }
-    void ClearWaypoint() { m_hasWaypoint = false; }
+    void ClearWaypoint();
 
     void RenderRadar(ImDrawList* draw, const ImVec2& displaySize, bool chatVisible, bool overlayOpen);
     void RenderLargeMap(ImDrawList* draw, const ImVec2& displaySize);
@@ -40,6 +43,12 @@ public:
 
     HudAction OnHudTouchEvent(int type, int posX, int posY);
     bool OnLargeMapTouchEvent(int type, int posX, int posY);
+
+    struct WorldPoint {
+        float x = 0.0f;
+        float y = 0.0f;
+    };
+    struct RoadGraph;
 
 private:
     struct HudLayout {
@@ -64,6 +73,13 @@ private:
     LargeMapLayout ComputeLargeMapLayout(const ImVec2& displaySize) const;
 
     bool EnsureMapTextureLoaded(uint32_t nowMs);
+    void EnsureRoadGraphLoaded(uint32_t nowMs);
+    void MaybeUpdateGpsRoute(const CVector& local, uint32_t nowMs);
+    void DrawGpsRouteOnRadar(ImDrawList* draw, const ImVec2& center, float radius,
+                             float playerX, float playerY, float heading, float worldRange, float scale);
+    void DrawGpsRouteOnLargeMap(ImDrawList* draw, const LargeMapLayout& layout,
+                                float playerX, float playerY);
+
     void UpdateSmoothedMotion(float targetHeading, bool inVehicle, uint32_t nowMs,
                               float& outHeading, float& outWorldRange);
     void DrawMapTexture(ImDrawList* draw, const ImVec2& center, float radius,
@@ -88,6 +104,7 @@ private:
     static constexpr int kMaxCachedPlayers = 64;
     static constexpr uint32_t kRadarCacheIntervalMs = 125;
     static constexpr uint32_t kMapLoadRetryIntervalMs = 1500;
+    static constexpr uint32_t kGraphLoadRetryIntervalMs = 4000;
     static constexpr float kRadarCullDistance = 900.0f;
 
     bool m_replaceRadar = true;
@@ -101,6 +118,20 @@ private:
 
     RwTexture* m_mapTexture = nullptr;
     uint32_t m_lastMapLoadAttemptMs = 0;
+
+    // GTA 5-style GPS road graph & active route
+    std::mutex m_gpsMutex;
+    std::shared_ptr<const RoadGraph> m_roadGraph;
+    bool m_graphLoading = false;
+    uint32_t m_lastGraphAttemptMs = 0;
+
+    std::vector<WorldPoint> m_activeRoute;
+    bool m_routeCalculating = false;
+    uint32_t m_routeGeneration = 0;
+    uint32_t m_lastRouteCalcMs = 0;
+    float m_lastRouteStartX = 0.0f;
+    float m_lastRouteStartY = 0.0f;
+    bool m_hasRouteOrigin = false;
 
     bool m_motionInitialized = false;
     float m_smoothedHeading = 0.0f;

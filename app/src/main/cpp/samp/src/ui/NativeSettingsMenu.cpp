@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "NativeChatBox.h"
 #include "NativeRadarCrosshair.h"
@@ -27,7 +28,7 @@ constexpr int kTouchPop = 1;
 constexpr int kTouchPush = 2;
 constexpr int kTouchMove = 3;
 
-constexpr ImU32 kBackdropDim = IM_COL32(0, 0, 0, 88);
+constexpr ImU32 kBackdropDim = IM_COL32(0, 0, 0, 96);
 constexpr ImU32 kPanelBg = IM_COL32(10, 14, 20, 218);
 constexpr ImU32 kPanelBorder = IM_COL32(255, 255, 255, 38);
 constexpr ImU32 kTabBarBg = IM_COL32(16, 20, 28, 238);
@@ -124,11 +125,94 @@ int CycleFpsLimit(int current) {
 }
 }  // namespace
 
+void NativeSettingsMenu::EnsureHudEditorDefaultsLoaded() {
+    if (m_hudDefaultsLoaded) return;
+    m_hudDefaultsLoaded = true;
+    ResetHudEditorPage(EditorOnFoot);
+    ResetHudEditorPage(EditorVehicle);
+
+    if (!g_pszStorage || !g_pszStorage[0]) return;
+    char path[512]{};
+    std::snprintf(path, sizeof(path), "%sSAMP/hud_layout.ini", g_pszStorage);
+    std::FILE* fp = std::fopen(path, "r");
+    if (!fp) return;
+
+    char line[128]{};
+    while (std::fgets(line, sizeof(line), fp)) {
+        char id[32]{};
+        float x = 0.0f, y = 0.0f, sz = 1.0f, op = 0.9f;
+        if (std::sscanf(line, "%31[^=]=%f,%f,%f,%f", id, &x, &y, &sz, &op) == 5) {
+            for (auto& item : m_onFootItems) {
+                if (std::strcmp(item.id, id) == 0) {
+                    item.normX = std::clamp(x, 0.06f, 0.94f);
+                    item.normY = std::clamp(y, 0.14f, 0.84f);
+                    item.sizeScale = std::clamp(sz, 0.5f, 1.5f);
+                    item.opacity = std::clamp(op, 0.25f, 1.0f);
+                }
+            }
+            for (auto& item : m_vehicleItems) {
+                if (std::strcmp(item.id, id) == 0) {
+                    item.normX = std::clamp(x, 0.06f, 0.94f);
+                    item.normY = std::clamp(y, 0.14f, 0.84f);
+                    item.sizeScale = std::clamp(sz, 0.5f, 1.5f);
+                    item.opacity = std::clamp(op, 0.25f, 1.0f);
+                }
+            }
+        }
+    }
+    std::fclose(fp);
+}
+
+void NativeSettingsMenu::ResetHudEditorPage(EditorPage page) {
+    if (page == EditorOnFoot) {
+        m_onFootItems = {{
+                {"foot_fire", "Tembak", 0.84f, 0.62f, 1.10f, 0.90f},
+                {"foot_scope", "Scope", 0.74f, 0.48f, 0.95f, 0.90f},
+                {"foot_sprint", "Lari", 0.91f, 0.76f, 1.05f, 0.90f},
+                {"foot_jump", "Lompat", 0.91f, 0.46f, 0.95f, 0.90f},
+                {"foot_crouch", "Jongkok", 0.77f, 0.77f, 0.90f, 0.85f},
+                {"foot_action", "Interaksi", 0.66f, 0.68f, 0.90f, 0.85f},
+        }};
+    } else if (page == EditorVehicle) {
+        m_vehicleItems = {{
+                {"veh_gas", "Gas", 0.90f, 0.72f, 1.15f, 0.90f},
+                {"veh_brake", "Rem", 0.79f, 0.74f, 1.05f, 0.90f},
+                {"veh_left", "Kiri", 0.10f, 0.72f, 1.05f, 0.90f},
+                {"veh_right", "Kanan", 0.22f, 0.72f, 1.05f, 0.90f},
+                {"veh_handbrake", "Rem Tgn", 0.89f, 0.50f, 0.95f, 0.88f},
+                {"veh_exit", "Keluar", 0.76f, 0.48f, 0.90f, 0.88f},
+                {"veh_horn", "Klakson", 0.16f, 0.54f, 0.85f, 0.85f},
+        }};
+    }
+}
+
+void NativeSettingsMenu::SaveHudEditorLayout() const {
+    if (!g_pszStorage || !g_pszStorage[0]) return;
+    char path[512]{};
+    std::snprintf(path, sizeof(path), "%sSAMP/hud_layout.ini", g_pszStorage);
+    std::FILE* fp = std::fopen(path, "w");
+    if (!fp) return;
+    for (const auto& item : m_onFootItems) {
+        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f\n", item.id, item.normX, item.normY, item.sizeScale, item.opacity);
+    }
+    for (const auto& item : m_vehicleItems) {
+        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f\n", item.id, item.normX, item.normY, item.sizeScale, item.opacity);
+    }
+    std::fclose(fp);
+}
+
 void NativeSettingsMenu::SetOpen(bool open) {
     m_open = open;
     m_draggingSliderRow = -1;
-    if (open && pNetGame && pNetGame->m_pNetSet) {
-        m_showNameTags = pNetGame->m_pNetSet->bShowNameTags;
+    m_draggingItem = false;
+    m_editorSliderDrag = -1;
+    if (!open) {
+        m_editorPage = EditorNone;
+    } else {
+        EnsureHudEditorDefaultsLoaded();
+        if (pNetGame && pNetGame->m_pNetSet) {
+            m_showNameTags = pNetGame->m_pNetSet->bShowNameTags;
+        }
     }
 }
 
@@ -138,6 +222,7 @@ void NativeSettingsMenu::Toggle() {
 
 void NativeSettingsMenu::OpenToTab(Tab tab) {
     m_activeTab = tab;
+    m_editorPage = EditorNone;
     SetOpen(true);
 }
 
@@ -181,7 +266,7 @@ NativeSettingsMenu::Layout NativeSettingsMenu::ComputeLayout(const ImVec2& displ
 int NativeSettingsMenu::GetRowCount(Tab tab) const {
     switch (tab) {
         case TabMap: return 5;
-        case TabControls: return 4;
+        case TabControls: return 6;
         case TabGame: return 5;
         case TabAudio: return 2;
         case TabSettings: return 7;
@@ -226,13 +311,21 @@ void NativeSettingsMenu::ActivateRow(Tab tab, int rowIndex,
             break;
 
         case TabControls:
-            if (rowIndex == 0 && pSettings) {
-                pSettings->Get().bAutoAim = !pSettings->Get().bAutoAim;
+            if (rowIndex == 0) {
+                EnsureHudEditorDefaultsLoaded();
+                m_editorPage = EditorOnFoot;
+                m_selectedItemIdx = 0;
             } else if (rowIndex == 1) {
-                chat.ToggleVisible();
-            } else if (rowIndex == 2) {
-                chat.SetFontScaleMode((chat.GetFontScaleMode() + 1) % 3);
+                EnsureHudEditorDefaultsLoaded();
+                m_editorPage = EditorVehicle;
+                m_selectedItemIdx = 0;
+            } else if (rowIndex == 2 && pSettings) {
+                pSettings->Get().bAutoAim = !pSettings->Get().bAutoAim;
             } else if (rowIndex == 3) {
+                chat.ToggleVisible();
+            } else if (rowIndex == 4) {
+                chat.SetFontScaleMode((chat.GetFontScaleMode() + 1) % 3);
+            } else if (rowIndex == 5) {
                 SetOpen(false);
                 chat.SetVisible(true);
                 chat.RequestOpenKeyboard();
@@ -290,6 +383,9 @@ void NativeSettingsMenu::ActivateRow(Tab tab, int rowIndex,
                 radar.SetZoomMode(1);
                 chat.SetVisible(true);
                 chat.SetFontScaleMode(1);
+                ResetHudEditorPage(EditorOnFoot);
+                ResetHudEditorPage(EditorVehicle);
+                SaveHudEditorLayout();
                 if (pSettings) {
                     pSettings->Get().iFPSCount = 60;
                     pSettings->Get().iFPSCounter = true;
@@ -317,6 +413,178 @@ void NativeSettingsMenu::ActivateRow(Tab tab, int rowIndex,
     }
 }
 
+void NativeSettingsMenu::RenderHudEditor(ImDrawList* draw, const ImVec2& displaySize) {
+    ImFont* font = ImGui::GetFont();
+    if (!font) return;
+    const float s = std::clamp(displaySize.y / 1080.0f, 0.65f, 1.45f);
+
+    draw->AddRectFilled(ImVec2(0.0f, 0.0f), displaySize, IM_COL32(6, 10, 16, 130));
+
+    // Toolbar atas terpisah untuk ganti halaman ON-FOOT / KENDARAAN
+    const float barH = 54.0f * s;
+    const float barW = std::min(displaySize.x - 40.0f * s, 720.0f * s);
+    const float barX = (displaySize.x - barW) * 0.5f;
+    const float barY = 18.0f * s;
+    draw->AddRectFilled(ImVec2(barX, barY), ImVec2(barX + barW, barY + barH), kTabBarBg, 10.0f * s);
+    draw->AddRect(ImVec2(barX, barY), ImVec2(barX + barW, barY + barH), kPanelBorder, 10.0f * s, 0, 1.2f * s);
+
+    const float slotW = barW * 0.25f;
+    const char* btns[4] = {"ON-FOOT", "KENDARAAN", "RESET", "SIMPAN"};
+    for (int i = 0; i < 4; ++i) {
+        const ImVec2 bMin(barX + slotW * static_cast<float>(i) + 4.0f * s, barY + 5.0f * s);
+        const ImVec2 bMax(barX + slotW * static_cast<float>(i + 1) - 4.0f * s, barY + barH - 5.0f * s);
+        const bool active = (i == 0 && m_editorPage == EditorOnFoot) || (i == 1 && m_editorPage == EditorVehicle);
+        const bool isSave = (i == 3);
+        const ImU32 bg = active ? kTabActiveBg : (isSave ? IM_COL32(34, 150, 243, 235) : IM_COL32(255, 255, 255, 18));
+        const ImU32 fg = active ? kTabActiveText : kTextPrimary;
+        draw->AddRectFilled(bMin, bMax, bg, 8.0f * s);
+        const float fs = 15.0f * s;
+        const ImVec2 sz = font->CalcTextSizeA(fs, 240.0f, 0.0f, btns[i]);
+        draw->AddText(font, fs, ImVec2((bMin.x + bMax.x - sz.x) * 0.5f, (bMin.y + bMax.y - sz.y) * 0.5f), fg, btns[i]);
+    }
+
+    // Hint singkat di bawah toolbar
+    const char* hint = (m_editorPage == EditorOnFoot)
+            ? "Seret tombol Tembak / Scope / Lari untuk mengatur posisi On-Foot"
+            : "Seret tombol Gas / Rem / Kemudi untuk mengatur posisi Kendaraan";
+    const float hfs = 14.5f * s;
+    const ImVec2 hsz = font->CalcTextSizeA(hfs, 900.0f, 0.0f, hint);
+    draw->AddText(font, hfs, ImVec2((displaySize.x - hsz.x) * 0.5f, barY + barH + 10.0f * s), kTextMuted, hint);
+
+    // Gambar tombol draggable sesuai halaman aktif
+    const int count = (m_editorPage == EditorOnFoot) ? static_cast<int>(m_onFootItems.size()) : static_cast<int>(m_vehicleItems.size());
+    HudControlItem* items = (m_editorPage == EditorOnFoot) ? m_onFootItems.data() : m_vehicleItems.data();
+    m_selectedItemIdx = std::clamp(m_selectedItemIdx, 0, count - 1);
+
+    for (int i = 0; i < count; ++i) {
+        const HudControlItem& item = items[i];
+        const ImVec2 center(item.normX * displaySize.x, item.normY * displaySize.y);
+        const float r = 46.0f * s * item.sizeScale;
+        const bool selected = (i == m_selectedItemIdx);
+        const int alpha = static_cast<int>(item.opacity * 225.0f);
+        draw->AddCircleFilled(center, r, IM_COL32(20, 26, 36, alpha), 32);
+        draw->AddCircle(center, r, selected ? kAccentBlue : IM_COL32(255, 255, 255, alpha), 32,
+                        selected ? 3.0f * s : 1.5f * s);
+        const float lfs = 14.0f * s * std::clamp(item.sizeScale, 0.8f, 1.25f);
+        const ImVec2 lsz = font->CalcTextSizeA(lfs, 220.0f, 0.0f, item.label);
+        draw->AddText(font, lfs, ImVec2(center.x - lsz.x * 0.5f, center.y - lsz.y * 0.5f),
+                      IM_COL32(248, 250, 252, std::min(255, alpha + 30)), item.label);
+    }
+
+    // Bottom bar slider Ukuran & Opasitas untuk tombol yang dipilih
+    const HudControlItem& sel = items[m_selectedItemIdx];
+    const float botW = std::min(displaySize.x - 40.0f * s, 680.0f * s);
+    const float botH = 82.0f * s;
+    const float botX = (displaySize.x - botW) * 0.5f;
+    const float botY = displaySize.y - botH - 18.0f * s;
+    draw->AddRectFilled(ImVec2(botX, botY), ImVec2(botX + botW, botY + botH), kPanelBg, 10.0f * s);
+    draw->AddRect(ImVec2(botX, botY), ImVec2(botX + botW, botY + botH), kPanelBorder, 10.0f * s, 0, 1.2f * s);
+
+    const float sliderL = botX + 185.0f * s;
+    const float sliderR = botX + botW - 28.0f * s;
+    char sBuf[64]{};
+    std::snprintf(sBuf, sizeof(sBuf), "Ukuran: %d%%", static_cast<int>(sel.sizeScale * 100.0f + 0.5f));
+    draw->AddText(font, 15.0f * s, ImVec2(botX + 20.0f * s, botY + 14.0f * s), kTextPrimary, sBuf);
+    DrawSliderControl(draw, sliderL, sliderR, botY + 23.0f * s, (sel.sizeScale - 0.5f) / 1.0f, s);
+
+    std::snprintf(sBuf, sizeof(sBuf), "Opasitas: %d%%", static_cast<int>(sel.opacity * 100.0f + 0.5f));
+    draw->AddText(font, 15.0f * s, ImVec2(botX + 20.0f * s, botY + 48.0f * s), kTextPrimary, sBuf);
+    DrawSliderControl(draw, sliderL, sliderR, botY + 57.0f * s, (sel.opacity - 0.25f) / 0.75f, s);
+}
+
+bool NativeSettingsMenu::OnHudEditorTouch(int type, float fx, float fy) {
+    const float s = std::clamp(m_lastDisplaySize.y / 1080.0f, 0.65f, 1.45f);
+    const int count = (m_editorPage == EditorOnFoot) ? static_cast<int>(m_onFootItems.size()) : static_cast<int>(m_vehicleItems.size());
+    HudControlItem* items = (m_editorPage == EditorOnFoot) ? m_onFootItems.data() : m_vehicleItems.data();
+    m_selectedItemIdx = std::clamp(m_selectedItemIdx, 0, count - 1);
+    HudControlItem& sel = items[m_selectedItemIdx];
+
+    const float botW = std::min(m_lastDisplaySize.x - 40.0f * s, 680.0f * s);
+    const float botH = 82.0f * s;
+    const float botX = (m_lastDisplaySize.x - botW) * 0.5f;
+    const float botY = m_lastDisplaySize.y - botH - 18.0f * s;
+    const float sliderL = botX + 185.0f * s;
+    const float sliderR = botX + botW - 28.0f * s;
+
+    if (m_editorSliderDrag >= 0) {
+        const float frac = std::clamp((fx - sliderL) / std::max(1.0f, sliderR - sliderL), 0.0f, 1.0f);
+        if (m_editorSliderDrag == 0) {
+            sel.sizeScale = 0.5f + frac * 1.0f;
+        } else {
+            sel.opacity = 0.25f + frac * 0.75f;
+        }
+        if (type == kTouchPop) {
+            m_editorSliderDrag = -1;
+        }
+        return true;
+    }
+
+    if (m_draggingItem) {
+        if (type == kTouchMove || type == kTouchPush) {
+            sel.normX = std::clamp(fx / std::max(1.0f, m_lastDisplaySize.x), 0.06f, 0.94f);
+            sel.normY = std::clamp(fy / std::max(1.0f, m_lastDisplaySize.y), 0.14f, 0.84f);
+        }
+        if (type == kTouchPop) {
+            m_draggingItem = false;
+        }
+        return true;
+    }
+
+    if (type != kTouchPush) return true;
+
+    // Toolbar atas
+    const float barH = 54.0f * s;
+    const float barW = std::min(m_lastDisplaySize.x - 40.0f * s, 720.0f * s);
+    const float barX = (m_lastDisplaySize.x - barW) * 0.5f;
+    const float barY = 18.0f * s;
+    if (fy >= barY && fy <= barY + barH && fx >= barX && fx <= barX + barW) {
+        const int idx = std::clamp(static_cast<int>((fx - barX) / (barW * 0.25f)), 0, 3);
+        if (idx == 0) {
+            m_editorPage = EditorOnFoot;
+            m_selectedItemIdx = 0;
+        } else if (idx == 1) {
+            m_editorPage = EditorVehicle;
+            m_selectedItemIdx = 0;
+        } else if (idx == 2) {
+            ResetHudEditorPage(m_editorPage);
+        } else if (idx == 3) {
+            SaveHudEditorLayout();
+            m_editorPage = EditorNone;
+        }
+        return true;
+    }
+
+    // Bottom slider bar
+    if (fy >= botY && fy <= botY + botH && fx >= botX && fx <= botX + botW) {
+        if (fx >= sliderL - 20.0f * s && fx <= sliderR + 20.0f * s) {
+            const float frac = std::clamp((fx - sliderL) / std::max(1.0f, sliderR - sliderL), 0.0f, 1.0f);
+            if (fy < botY + botH * 0.5f) {
+                m_editorSliderDrag = 0;
+                sel.sizeScale = 0.5f + frac * 1.0f;
+            } else {
+                m_editorSliderDrag = 1;
+                sel.opacity = 0.25f + frac * 0.75f;
+            }
+        }
+        return true;
+    }
+
+    // Pilih & seret kontrol HUD
+    for (int i = count - 1; i >= 0; --i) {
+        const float cx = items[i].normX * m_lastDisplaySize.x;
+        const float cy = items[i].normY * m_lastDisplaySize.y;
+        const float r = 48.0f * s * items[i].sizeScale;
+        const float dx = fx - cx;
+        const float dy = fy - cy;
+        if (dx * dx + dy * dy <= r * r) {
+            m_selectedItemIdx = i;
+            m_draggingItem = true;
+            return true;
+        }
+    }
+    return true;
+}
+
 void NativeSettingsMenu::Render(ImDrawList* draw, const ImVec2& displaySize,
                                 NativeRadarCrosshair& radar, NativeChatBox& chat, NativeScoreboard&) {
     if (!m_open || !draw) return;
@@ -325,18 +593,21 @@ void NativeSettingsMenu::Render(ImDrawList* draw, const ImVec2& displaySize,
 
     m_lastDisplaySize = displaySize;
     m_hasLayout = true;
+
+    if (m_editorPage != EditorNone) {
+        RenderHudEditor(draw, displaySize);
+        return;
+    }
+
     const Layout layout = ComputeLayout(displaySize);
     const float s = layout.scale;
 
-    // Latar redup tipis di belakang panel agar tampilan tetap terlihat jelas seperti contoh
     draw->AddRectFilled(ImVec2(0.0f, 0.0f), displaySize, kBackdropDim);
 
-    // Judul kiri atas
     const float titleFontSize = 26.0f * s;
     draw->AddText(font, titleFontSize, ImVec2(layout.panelMin.x + 2.0f * s, layout.panelMin.y + 8.0f * s),
                   kTextPrimary, "Xyron Roleplay");
 
-    // Tombol tutup (X) kanan atas
     draw->AddRectFilled(layout.closeMin, layout.closeMax, IM_COL32(18, 24, 34, 210), 8.0f * s);
     draw->AddRect(layout.closeMin, layout.closeMax, IM_COL32(255, 255, 255, 70), 8.0f * s, 0, 1.2f * s);
     const float padX = 11.0f * s;
@@ -347,7 +618,6 @@ void NativeSettingsMenu::Render(ImDrawList* draw, const ImVec2& displaySize,
                   ImVec2(layout.closeMin.x + padX, layout.closeMax.y - padX),
                   kTextPrimary, 2.0f * s);
 
-    // Tab bar horizontal (aktif = putih solid seperti screenshot referensi)
     draw->AddRectFilled(ImVec2(layout.panelMin.x, layout.tabTop),
                         ImVec2(layout.panelMax.x, layout.tabBottom),
                         kTabBarBg, 4.0f * s);
@@ -366,13 +636,11 @@ void NativeSettingsMenu::Render(ImDrawList* draw, const ImVec2& displaySize,
                       isActive ? kTabActiveText : kTabText, label);
     }
 
-    // Panel isi pengaturan
     const ImVec2 bodyMin(layout.panelMin.x, layout.bodyTop);
     const ImVec2 bodyMax(layout.panelMax.x, layout.panelMax.y);
     draw->AddRectFilled(bodyMin, bodyMax, kPanelBg, 4.0f * s);
     draw->AddRect(bodyMin, bodyMax, kPanelBorder, 4.0f * s, 0, 1.0f * s);
 
-    // Kolom kategori kiri (kotak putih bersih seperti screenshot referensi)
     const float sectionH = 44.0f * s;
     draw->AddRectFilled(bodyMin, ImVec2(layout.rowLeft, bodyMin.y + sectionH), IM_COL32(246, 248, 252, 235));
     const float sectionFontSize = 17.0f * s;
@@ -450,17 +718,19 @@ void NativeSettingsMenu::Render(ImDrawList* draw, const ImVec2& displaySize,
     switch (m_activeTab) {
         case TabMap:
             drawRow(0, "Tampilkan Minimap", OnOffLabel(g_bHudMapEnabled));
-            drawRow(1, "Buka Peta Penuh", "Buka Peta", true);
+            drawRow(1, "Buka Peta Penuh (GPS)", "Buka Peta", true);
             drawRow(2, "Rotasi Peta", radar.IsNorthUp() ? "Utara Tetap" : "Ikuti Kamera");
             drawRow(3, "Zoom Minimap", ZoomLabel(radar.GetZoomMode()));
-            drawRow(4, "Tanda Waypoint", radar.HasWaypoint() ? "Hapus Tanda" : "Belum Ada", radar.HasWaypoint());
+            drawRow(4, "Rute GPS / Waypoint", radar.HasWaypoint() ? "Hapus Rute" : "Belum Ada", radar.HasWaypoint());
             break;
 
         case TabControls:
-            drawRow(0, "Auto Aim", OnOffLabel(pSettings ? pSettings->Get().bAutoAim : false));
-            drawRow(1, "Tampilkan Kotak Chat", OnOffLabel(chat.IsVisible()));
-            drawRow(2, "Ukuran Teks Chat", ChatSizeLabel(chat.GetFontScaleMode()));
-            drawRow(3, "Ketik Pesan Chat", "Buka Keyboard", true);
+            drawRow(0, "Atur HUD On-Foot (Tembak / Scope / Lari)", "Buka Editor", true);
+            drawRow(1, "Atur HUD Kendaraan", "Buka Editor", true);
+            drawRow(2, "Auto Aim", OnOffLabel(pSettings ? pSettings->Get().bAutoAim : false));
+            drawRow(3, "Tampilkan Kotak Chat", OnOffLabel(chat.IsVisible()));
+            drawRow(4, "Ukuran Teks Chat", ChatSizeLabel(chat.GetFontScaleMode()));
+            drawRow(5, "Ketik Pesan Chat", "Buka Keyboard", true);
             break;
 
         case TabGame:
@@ -502,6 +772,11 @@ bool NativeSettingsMenu::OnTouchEvent(int type, int posX, int posY,
 
     const float fx = static_cast<float>(posX);
     const float fy = static_cast<float>(posY);
+
+    if (m_editorPage != EditorNone) {
+        return OnHudEditorTouch(type, fx, fy);
+    }
+
     const Layout layout = ComputeLayout(m_lastDisplaySize);
     const float s = layout.scale;
 
@@ -518,18 +793,14 @@ bool NativeSettingsMenu::OnTouchEvent(int type, int posX, int posY,
         }
     }
 
-    if (type != kTouchPush) {
-        return true;
-    }
+    if (type != kTouchPush) return true;
 
-    // Close button (X)
     if (PointInRect(fx, fy, ImVec2(layout.closeMin.x - 8.0f * s, layout.closeMin.y - 8.0f * s),
                     ImVec2(layout.closeMax.x + 8.0f * s, layout.closeMax.y + 8.0f * s))) {
         SetOpen(false);
         return true;
     }
 
-    // Tab strip
     if (fy >= layout.tabTop && fy <= layout.tabBottom &&
         fx >= layout.panelMin.x && fx <= layout.panelMax.x) {
         const int tabIdx = std::clamp(static_cast<int>((fx - layout.panelMin.x) / layout.tabWidth), 0, TabCount - 1);
@@ -538,13 +809,11 @@ bool NativeSettingsMenu::OnTouchEvent(int type, int posX, int posY,
         return true;
     }
 
-    // Tap outside panel closes menu
     if (!PointInRect(fx, fy, layout.panelMin, layout.panelMax)) {
         SetOpen(false);
         return true;
     }
 
-    // Exit confirmation buttons
     if (m_activeTab == TabExit) {
         const float cx = (layout.rowLeft + layout.rowRight) * 0.5f;
         const float btnW = 190.0f * s;
@@ -558,7 +827,6 @@ bool NativeSettingsMenu::OnTouchEvent(int type, int posX, int posY,
         return true;
     }
 
-    // Rows in right column
     const int rowCount = GetRowCount(m_activeTab);
     if (fx >= layout.rowLeft && fx <= layout.rowRight) {
         const float relY = fy - (layout.bodyTop + 8.0f * s);

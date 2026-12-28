@@ -1,4115 +1,818 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Phone RP</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smartphone</title>
     <style>
-        @font-face {
-            font-family: "HelveticaMedium";
-            src: url("../../Fonts/HELVETICANEUELTCOM-MD.TTF") format("truetype");
-        }
-
-        @font-face {
-            font-family: "PriceDown";
-            src: url("../../Fonts/PRICEDOWNGTAVINT.TTF") format("truetype");
-        }
-
-        :root {
-            --page-bg: radial-gradient(circle at 50% 18%, #20262d 0%, #101317 48%, #050608 100%);
-            --phone-edge: linear-gradient(135deg, #101216 0%, #2a2d31 10%, #08090c 27%, #262a2f 48%, #07080b 70%, #1c1f24 88%, #08090b 100%);
-            --screen-bg: radial-gradient(circle at 50% 18%, rgba(60, 89, 148, 0.16), transparent 28%), linear-gradient(180deg, #0b0c10 0%, #050608 100%);
-            --text: #f6f7fb;
-            --muted: rgba(246, 247, 251, 0.88);
-            --shadow: 0 24px 50px rgba(0, 0, 0, 0.5);
-            --nav-bg: rgba(0, 0, 0, 0.74);
-            --nav-line: rgba(255, 255, 255, 0.08);
-            --wa-green: #25d366;
-            --wa-green-dark: #0e7b59;
-            --ig-border: rgba(15, 15, 16, 0.08);
-            --bank-red: #f1424c;
-            --bank-dark: #101114;
-            --stage-scale: 1;
-        }
-
         * {
             box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            -webkit-tap-highlight-color: transparent;
             user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
-
-        html,
-        body {
+        html, body {
+            margin: 0;
             width: 100%;
             height: 100%;
             overflow: hidden;
             background: transparent;
-            color: var(--text);
-            font-family: "HelveticaMedium", Arial, sans-serif;
-        }
-
-        body {
-            display: grid;
-            place-items: center;
-        }
-
-        input,
-        textarea {
-            user-select: text;
-            -webkit-user-select: text;
-        }
-
-        button,
-        input {
-            font: inherit;
-            color: inherit;
-            border: 0;
-            background: transparent;
-            touch-action: manipulation;
-        }
-
-        body.preview {
-            padding: 18px;
-            background: var(--page-bg);
-        }
-
-        .screen,
-        .app-window,
-        .recents-overlay,
-        .runtime-hub {
-            contain: paint style;
-        }
-
-        .app-viewport,
-        .home-shell,
-        .recents-overlay {
-            will-change: transform;
-        }
-
-        .app-body,
-        .wa-thread,
-        .wa-quick-row,
-        .ig-stories,
-        .ig-chip-row,
-        .bank-shell,
-        .utility-shell,
-        .recents-overlay {
-            -webkit-overflow-scrolling: touch;
-            overscroll-behavior: contain;
-        }
-
-        body.runtime-app .phone {
-            box-shadow: 0 14px 28px rgba(0, 0, 0, 0.34);
-        }
-
-        body.runtime-app .recents-overlay,
-        body.runtime-app .runtime-hub {
-            backdrop-filter: none;
-        }
-
-        body.runtime-app .recent-card,
-        body.runtime-app .preview-toast,
-        body.runtime-app .voice-fab,
-        body.runtime-app .bank-card {
-            box-shadow: none;
-        }
-
-        body.runtime-app .nav-glyph,
-        body.runtime-app .preview-toast {
-            transition: none;
-        }
-
-        body.runtime-lite .runtime-hub {
-            background: rgba(7, 10, 15, 0.9);
-        }
-
-        body.runtime-lite .screen::before {
-            opacity: 0.72;
-        }
-
-        .stage {
-            width: 224px;
-            height: 376px;
-            transform: scale(var(--stage-scale));
-            transform-origin: center center;
-        }
-
-        body.preview .stage {
-            width: min(224px, 100%);
-            aspect-ratio: 224 / 376;
-            height: auto;
-            transform: none;
-        }
-
-        .phone {
-            position: relative;
-            width: 100%;
-            height: 100%;
-            padding: 7px;
-            border-radius: 35px;
-            background: var(--phone-edge);
-            box-shadow: var(--shadow);
-            overflow: hidden;
-        }
-
-        .phone::before {
-            content: "";
-            position: absolute;
-            inset: 2px;
-            border-radius: 33px;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            pointer-events: none;
-        }
-
-        .phone::after {
-            content: "";
-            position: absolute;
-            inset: 10px;
-            border-radius: 29px;
-            border: 1px solid rgba(255, 255, 255, 0.03);
-            pointer-events: none;
-        }
-
-        .screen {
-            position: relative;
-            width: 100%;
-            height: 100%;
-            border-radius: 29px;
-            overflow: hidden;
-            background: var(--screen-bg);
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.025);
-        }
-
-        .screen::before {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background:
-                linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 14%),
-                radial-gradient(circle at 50% 94%, rgba(61, 98, 193, 0.22), transparent 24%);
-            pointer-events: none;
-        }
-
-        .dynamic-island {
-            position: absolute;
-            top: 9px;
-            left: 50%;
-            z-index: 10;
-            width: 72px;
-            height: 15px;
-            transform: translateX(-50%);
-            border-radius: 999px;
-            background: linear-gradient(180deg, #090a0d, #010204);
-            box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.025);
-        }
-
-        .dynamic-island::before {
-            content: "";
-            position: absolute;
-            left: 18px;
-            top: 5px;
-            width: 20px;
-            height: 5px;
-            border-radius: 999px;
-            background: rgba(16, 18, 23, 0.95);
-        }
-
-        .dynamic-island::after {
-            content: "";
-            position: absolute;
-            right: 18px;
-            top: 4px;
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: radial-gradient(circle at 35% 35%, #324f8d, #0c152f 78%);
-            opacity: 0.9;
-        }
-
-        .statusbar {
-            position: absolute;
-            top: 16px;
-            left: 15px;
-            right: 15px;
-            z-index: 12;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 8px;
-            font-weight: 600;
-            line-height: 1;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-        }
-
-        .status-icons {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .status-mark {
-            width: 5px;
-            height: 5px;
-            border-radius: 1px;
-            background: rgba(255, 255, 255, 0.96);
-        }
-
-        .battery {
-            position: relative;
-            width: 14px;
-            height: 7px;
-            border-radius: 2px;
-            border: 1px solid rgba(255, 255, 255, 0.82);
-        }
-
-        .battery::before {
-            content: "";
-            position: absolute;
-            top: 1px;
-            right: -2px;
-            width: 2px;
-            height: 3px;
-            border-radius: 0 2px 2px 0;
-            background: rgba(255, 255, 255, 0.82);
-        }
-
-        .battery::after {
-            content: "";
-            position: absolute;
-            inset: 1px;
-            width: 75%;
-            border-radius: 1px;
-            background: #9bff7a;
-        }
-
-        .home-shell,
-        .app-viewport,
-        .recents-overlay {
-            position: absolute;
-            left: 0;
-            right: 0;
-            top: 34px;
-            bottom: 32px;
-        }
-
-        .home-shell.hidden,
-        .app-viewport.hidden,
-        .recents-overlay.hidden {
-            display: none;
-        }
-
-        .apps-grid {
-            position: absolute;
-            top: 12px;
-            left: 17px;
-            right: 17px;
-            z-index: 3;
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            column-gap: 8px;
-            row-gap: 10px;
-        }
-
-        .app,
-        .single-app {
-            appearance: none;
-            display: grid;
-            justify-items: center;
-            gap: 3px;
-            padding: 0;
-        }
-
-        .icon-tile {
-            width: 33px;
-            height: 33px;
-            border-radius: 8px;
-            display: grid;
-            place-items: center;
-            box-shadow:
-                inset 0 0 0 1px rgba(255, 255, 255, 0.05),
-                0 6px 10px rgba(0, 0, 0, 0.22);
-        }
-
-        .icon-tile svg {
-            width: 69%;
-            height: 69%;
-            display: block;
-        }
-
-        .app-label {
-            font-size: 5px;
-            line-height: 1.05;
-            color: var(--muted);
-            white-space: nowrap;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
-        }
-
-        .single-app {
-            position: absolute;
-            left: 17px;
-            bottom: 40px;
-            z-index: 3;
-        }
-
-        .brand {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 30px;
-            z-index: 1;
-            display: grid;
-            justify-items: center;
-            pointer-events: none;
-            opacity: 0.15;
-        }
-
-        .brand-word {
-            font-family: "PriceDown", sans-serif;
-            font-size: 12px;
-            line-height: 0.88;
-            letter-spacing: 0.16em;
-            color: #1b2544;
-            text-shadow: 0 0 12px rgba(9, 14, 24, 0.92);
-        }
-
-        .pager {
-            display: flex;
-            align-items: center;
-            gap: 3px;
-            margin-top: 3px;
-        }
-
-        .pager span {
-            width: 3px;
-            height: 3px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.24);
-        }
-
-        .pager span.active {
-            background: rgba(255, 255, 255, 0.72);
-        }
-
-        .app:active .icon-tile,
-        .single-app:active .icon-tile,
-        .nav-button:active .nav-glyph,
-        .surface-button:active,
-        .mini-action:active,
-        .ig-icon:active,
-        .wa-chat-row:active {
-            transform: scale(0.95);
-        }
-
-        .app-window {
-            position: absolute;
-            inset: 0;
-            overflow: hidden;
-            background: #090a0d;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
             color: #fff;
         }
-
-        .app-body {
-            position: absolute;
+        .phone-stage {
+            position: fixed;
             inset: 0;
-            overflow: auto;
-        }
-
-        .app-body::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-        }
-
-        .app-topbar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 10px 12px 9px;
-        }
-
-        .app-title {
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 0.04em;
-        }
-
-        .app-subtitle {
-            font-size: 6px;
-            opacity: 0.72;
-            margin-top: 2px;
-        }
-
-        .app-tools {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            font-size: 8px;
-        }
-
-        .mini-dot {
-            width: 4px;
-            height: 4px;
-            border-radius: 50%;
-            background: currentColor;
-        }
-
-        .mini-line {
-            width: 10px;
-            height: 2px;
-            border-radius: 999px;
-            background: currentColor;
-        }
-
-        .whatsapp-window {
-            background: #0b141a;
-        }
-
-        .whatsapp-topbar {
-            background: linear-gradient(180deg, #233138, #1c272d);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .whatsapp-title {
-            font-size: 11px;
-            font-weight: 700;
-        }
-
-        .wa-tabs {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            padding: 0 8px;
-            height: 22px;
-            align-items: center;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-            color: rgba(255, 255, 255, 0.6);
-            font-size: 5px;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-        }
-
-        .wa-tabs span.active {
-            color: #dff7ef;
-        }
-
-        .wa-list {
-            padding: 3px 0 10px;
-        }
-
-        .wa-chat-row {
-            width: 100%;
-            display: grid;
-            grid-template-columns: 34px 1fr auto;
-            gap: 8px;
-            padding: 8px 10px;
-            align-items: center;
-            color: #f7fbfd;
-            text-align: left;
-            cursor: pointer;
-        }
-
-        .wa-chat-row + .wa-chat-row {
-            border-top: 1px solid rgba(255, 255, 255, 0.04);
-        }
-
-        .wa-avatar {
-            width: 34px;
-            height: 34px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            font-size: 11px;
-            font-weight: 700;
-            color: #fff;
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-        }
-
-        .wa-avatar.green { background: linear-gradient(180deg, #28d365, #167d42); }
-        .wa-avatar.pink { background: linear-gradient(180deg, #ff6b98, #dc4572); }
-        .wa-avatar.blue { background: linear-gradient(180deg, #59b7ff, #246ae3); }
-        .wa-avatar.red { background: linear-gradient(180deg, #ff6c73, #d94550); }
-
-        .wa-main {
-            min-width: 0;
-        }
-
-        .wa-name {
-            font-size: 8px;
-            font-weight: 700;
-            color: #f4f7fa;
-        }
-
-        .wa-preview {
-            margin-top: 2px;
-            font-size: 6px;
-            color: rgba(255, 255, 255, 0.62);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .wa-meta {
-            display: grid;
-            justify-items: end;
-            gap: 4px;
-        }
-
-        .wa-time {
-            font-size: 5.5px;
-            color: rgba(255, 255, 255, 0.54);
-        }
-
-        .wa-badge {
-            min-width: 11px;
-            height: 11px;
-            padding: 0 3px;
-            border-radius: 999px;
-            display: grid;
-            place-items: center;
-            background: var(--wa-green);
-            color: #081510;
-            font-size: 5px;
-            font-weight: 700;
-        }
-
-        .wa-chat-screen {
-            display: grid;
-            grid-template-rows: auto 1fr auto;
-            height: 100%;
-        }
-
-        .wa-chat-top {
-            background: linear-gradient(180deg, #1f2c34, #1a252b);
-            padding: 9px 10px;
-            display: grid;
-            grid-template-columns: 30px 1fr auto;
-            gap: 7px;
-            align-items: center;
-        }
-
-        .surface-button {
-            min-height: 24px;
-            border-radius: 7px;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.04);
-            cursor: pointer;
-        }
-
-        .surface-button.slim {
-            min-height: 22px;
-            padding: 0 8px;
-            font-size: 6px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-        }
-
-        .wa-thread {
-            padding: 10px;
-            overflow: auto;
-            display: grid;
-            align-content: start;
-            gap: 6px;
-            background:
-                radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.04), transparent 18%),
-                radial-gradient(circle at 82% 12%, rgba(255, 255, 255, 0.03), transparent 16%),
-                linear-gradient(180deg, rgba(0, 0, 0, 0.06), transparent 14%),
-                #0b141a;
-        }
-
-        .wa-thread::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-        }
-
-        .wa-message {
-            max-width: 82%;
-            padding: 7px 8px 8px;
-            border-radius: 10px;
-            font-size: 6.5px;
-            line-height: 1.45;
-            letter-spacing: 0.01em;
-            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.12);
-        }
-
-        .wa-message.them {
-            justify-self: start;
-            background: #202c33;
-            border-top-left-radius: 4px;
-        }
-
-        .wa-message.me {
-            justify-self: end;
-            background: #134d37;
-            border-top-right-radius: 4px;
-        }
-
-        .wa-message small {
-            display: block;
-            margin-top: 4px;
-            font-size: 5px;
-            opacity: 0.6;
-            text-align: right;
-        }
-
-        .wa-quick-row {
-            display: flex;
-            gap: 5px;
-            overflow: auto;
-            padding: 0 10px 6px;
-            background: #0b141a;
-        }
-
-        .wa-quick-row::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-        }
-
-        .mini-action {
-            flex: none;
-            min-height: 18px;
-            padding: 0 8px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.07);
-            font-size: 5.5px;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            border: 1px solid rgba(255, 255, 255, 0.04);
-            cursor: pointer;
-        }
-
-        .wa-composer {
-            padding: 7px 10px 9px;
-            background: #111b21;
-            display: grid;
-            grid-template-columns: 1fr 24px;
-            gap: 6px;
-            align-items: center;
-        }
-
-        .wa-input {
-            min-height: 24px;
-            padding: 0 9px;
-            border-radius: 999px;
-            background: #202c33;
-            color: #fff;
-            font-size: 6px;
-            border: 1px solid rgba(255, 255, 255, 0.03);
-        }
-
-        .wa-input::placeholder {
-            color: rgba(255, 255, 255, 0.45);
-        }
-
-        .wa-send {
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            background: var(--wa-green);
-            color: #0b2017;
-            font-size: 7px;
-            font-weight: 700;
-            cursor: pointer;
-        }
-
-        .instagram-window {
-            background: #ffffff;
-            color: #0f1012;
-        }
-
-        .ig-topbar {
-            border-bottom: 1px solid var(--ig-border);
-            background: #ffffff;
-        }
-
-        .ig-logo {
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.01em;
-        }
-
-        .ig-stories {
-            display: flex;
-            gap: 8px;
-            padding: 9px 9px 8px;
-            overflow: auto;
-            border-bottom: 1px solid var(--ig-border);
-        }
-
-        .ig-stories::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-        }
-
-        .ig-story {
-            width: 40px;
-            flex: none;
-            display: grid;
-            justify-items: center;
-            gap: 4px;
-            cursor: pointer;
-        }
-
-        .ig-ring {
-            width: 40px;
-            height: 40px;
-            padding: 2px;
-            border-radius: 50%;
-            background: conic-gradient(from 200deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75);
-        }
-
-        .ig-ring-inner {
-            width: 100%;
-            height: 100%;
-            border-radius: 50%;
-            padding: 2px;
-            background: #fff;
-        }
-
-        .ig-avatar {
-            width: 100%;
-            height: 100%;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            font-size: 10px;
-            font-weight: 700;
-            color: #fff;
-        }
-
-        .ig-story span {
-            font-size: 5px;
-            white-space: nowrap;
-            color: #25272c;
-        }
-
-        .ig-feed {
-            padding-bottom: 16px;
-        }
-
-        .ig-post {
-            border-bottom: 1px solid var(--ig-border);
-        }
-
-        .ig-post-head {
-            display: grid;
-            grid-template-columns: 24px 1fr auto;
-            align-items: center;
-            gap: 7px;
-            padding: 8px 9px;
-        }
-
-        .ig-post-head strong {
-            font-size: 7px;
-        }
-
-        .ig-post-head small {
-            display: block;
-            margin-top: 1px;
-            font-size: 5px;
-            color: rgba(15, 16, 18, 0.54);
-        }
-
-        .ig-post-media {
-            aspect-ratio: 1 / 1;
-            background-size: cover;
-            background-position: center;
-            position: relative;
-        }
-
-        .ig-post-media::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.08) 100%);
-        }
-
-        .ig-media-badge {
-            position: absolute;
-            left: 10px;
-            bottom: 10px;
-            z-index: 1;
-            padding: 4px 7px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.88);
-            color: #131418;
-            font-size: 5px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-        }
-
-        .ig-post-actions {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 8px 9px 6px;
-        }
-
-        .ig-action-left {
-            display: flex;
-            gap: 8px;
-        }
-
-        .ig-icon {
-            cursor: pointer;
-            font-size: 8px;
-            font-weight: 700;
-        }
-
-        .ig-icon.liked {
-            color: #e53357;
-        }
-
-        .ig-copy {
-            padding: 0 9px 8px;
-        }
-
-        .ig-likes {
-            font-size: 6px;
-            font-weight: 700;
-        }
-
-        .ig-caption {
-            margin-top: 4px;
-            font-size: 6px;
-            line-height: 1.45;
-            color: #1a1c20;
-        }
-
-        .ig-caption strong {
-            margin-right: 4px;
-        }
-
-        .ig-chip-row {
-            display: flex;
-            gap: 6px;
-            margin-top: 7px;
-            overflow: auto;
-        }
-
-        .ig-chip-row::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-        }
-
-        .ig-chip {
-            flex: none;
-            min-height: 18px;
-            padding: 0 8px;
-            border-radius: 999px;
-            background: #f2f3f6;
-            color: #111216;
-            font-size: 5.5px;
-            text-transform: uppercase;
-            letter-spacing: 0.12em;
-            cursor: pointer;
-        }
-
-        .ig-bottom-nav {
-            position: sticky;
-            bottom: 0;
-            display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            padding: 7px 0;
-            border-top: 1px solid var(--ig-border);
-            background: rgba(255, 255, 255, 0.96);
-            font-size: 8px;
-            text-align: center;
-            color: #17181b;
-        }
-
-        .bank-window {
-            background:
-                radial-gradient(circle at top right, rgba(241, 66, 76, 0.22), transparent 30%),
-                linear-gradient(180deg, #101115 0%, #0a0b0d 100%);
-        }
-
-        .bank-topbar {
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent);
-        }
-
-        .bank-mark {
-            width: 18px;
-            height: 18px;
-            border-radius: 6px;
-            background: linear-gradient(180deg, #ff525f, #c81b29);
-            display: grid;
-            place-items: center;
-            font-size: 8px;
-            font-weight: 700;
-        }
-
-        .bank-shell {
-            padding: 10px;
-            overflow: auto;
-            display: grid;
-            gap: 9px;
-        }
-
-        .bank-shell::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-        }
-
-        .bank-tabs {
-            display: flex;
-            gap: 6px;
-        }
-
-        .bank-tab {
-            min-height: 19px;
-            padding: 0 8px;
-            border-radius: 999px;
-            font-size: 5.5px;
-            letter-spacing: 0.15em;
-            text-transform: uppercase;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            cursor: pointer;
-        }
-
-        .bank-tab.active {
-            background: rgba(241, 66, 76, 0.16);
-            border-color: rgba(241, 66, 76, 0.3);
-        }
-
-        .bank-card {
-            padding: 11px;
-            border-radius: 18px;
-            background: linear-gradient(135deg, rgba(252, 76, 85, 0.94), rgba(150, 16, 23, 0.96));
-            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
-        }
-
-        .bank-card small {
-            display: block;
-            font-size: 5px;
-            letter-spacing: 0.18em;
-            text-transform: uppercase;
-            opacity: 0.75;
-        }
-
-        .bank-balance-row {
-            margin-top: 7px;
             display: flex;
             align-items: flex-end;
-            justify-content: space-between;
-            gap: 8px;
+            justify-content: flex-end;
+            padding: 18px 28px 18px 18px;
+            pointer-events: none;
         }
-
-        .bank-balance {
-            font-size: 12px;
-            font-weight: 700;
-            line-height: 1;
+        .phone-frame {
+            pointer-events: auto;
+            position: relative;
+            width: min(296px, 34vw);
+            height: min(602px, 90vh);
+            border-radius: 42px;
+            background: linear-gradient(145deg, #636773 0%, #2b2e36 30%, #4b4f5a 70%, #22252b 100%);
+            padding: 6px;
+            box-shadow: 0 24px 55px rgba(0, 0, 0, 0.58), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+            display: flex;
         }
-
-        .bank-toggle {
-            min-height: 18px;
-            padding: 0 8px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.16);
-            font-size: 5px;
-            letter-spacing: 0.14em;
-            text-transform: uppercase;
-            cursor: pointer;
+        .phone-screen {
+            position: relative;
+            flex: 1;
+            border-radius: 36px;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 20% 20%, rgba(120, 175, 255, 0.22), transparent 48%),
+                radial-gradient(circle at 80% 75%, rgba(255, 220, 165, 0.14), transparent 52%),
+                rgba(18, 22, 30, 0.72);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            display: flex;
+            flex-direction: column;
         }
-
-        .bank-row {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 6px;
+        .phone-screen.wa-mode {
+            background: #0b141a;
+            backdrop-filter: none;
         }
-
-        .bank-mini-card,
-        .bank-action-card {
-            border-radius: 13px;
-            padding: 9px 8px;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .bank-mini-card small,
-        .bank-action-card small {
-            display: block;
-            font-size: 5px;
-            letter-spacing: 0.14em;
-            text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.56);
-        }
-
-        .bank-mini-card strong,
-        .bank-action-card strong {
-            display: block;
-            margin-top: 4px;
-            font-size: 7px;
-            line-height: 1.35;
-        }
-
-        .bank-action-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 6px;
-        }
-
-        .bank-command {
-            width: 100%;
-            text-align: left;
-            cursor: pointer;
-        }
-
-        .bank-primary {
-            min-height: 24px;
-            border-radius: 999px;
-            background: linear-gradient(180deg, #ff525f, #d72e3a);
-            color: #fff;
-            font-size: 6px;
-            letter-spacing: 0.18em;
-            text-transform: uppercase;
-            cursor: pointer;
-        }
-
-        .bank-list {
-            display: grid;
-            gap: 6px;
-        }
-
-        .bank-item {
-            display: grid;
-            grid-template-columns: auto 1fr auto;
-            gap: 7px;
-            align-items: center;
-            padding: 8px;
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.04);
-        }
-
-        .bank-item-icon {
-            width: 22px;
-            height: 22px;
-            border-radius: 7px;
-            display: grid;
-            place-items: center;
-            background: rgba(255, 255, 255, 0.08);
-            font-size: 7px;
-        }
-
-        .bank-item strong {
-            font-size: 6.5px;
-        }
-
-        .bank-item small {
-            display: block;
-            margin-top: 2px;
-            font-size: 5px;
-            color: rgba(255, 255, 255, 0.56);
-        }
-
-        .bank-item-value {
-            font-size: 6.5px;
-            font-weight: 700;
-        }
-
-        .bank-window {
-            background: linear-gradient(180deg, #f7f2fb 0%, #efe7f7 100%);
-            color: #1a1520;
-        }
-
-        .bank-topbar {
-            padding: 12px 12px 15px;
-            display: grid;
-            gap: 10px;
-            background: linear-gradient(180deg, #8a05be 0%, #7a01b5 100%);
-        }
-
-        .bank-header-row {
+        /* Dynamic Island & statusbar */
+        .statusbar {
+            position: relative;
+            height: 36px;
+            padding: 8px 20px 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 8px;
-        }
-
-        .bank-mark {
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.18);
-            display: grid;
-            place-items: center;
-            color: #ffffff;
-            font-size: 6.5px;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-        }
-
-        .bank-mark span {
-            transform: translateY(-0.2px);
-        }
-
-        .bank-toolset {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .bank-tool {
-            width: 16px;
-            height: 16px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            background: rgba(255, 255, 255, 0.16);
-            color: #fff;
-            font-size: 6px;
-            font-weight: 700;
-        }
-
-        .bank-topbar .app-title {
             font-size: 11px;
             font-weight: 700;
-            color: #fff;
+            z-index: 20;
+            flex-shrink: 0;
         }
-
-        .bank-topbar .app-subtitle {
-            color: rgba(255, 255, 255, 0.82);
+        .dynamic-island {
+            position: absolute;
+            top: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 82px;
+            height: 22px;
+            border-radius: 999px;
+            background: #050608;
         }
-
-        .bank-shell {
-            padding: 10px 10px 14px;
-            gap: 8px;
-        }
-
-        .bank-tab {
-            min-height: 20px;
-            padding: 0 9px;
-            background: rgba(138, 5, 190, 0.08);
-            border: 1px solid rgba(138, 5, 190, 0.12);
-            color: #791da2;
-            letter-spacing: 0.09em;
-        }
-
-        .bank-tab.active {
-            background: #820ad1;
-            border-color: #820ad1;
-            color: #fff;
-            box-shadow: 0 10px 16px rgba(130, 10, 209, 0.18);
-        }
-
-        .bank-card {
-            padding: 12px;
-            border-radius: 18px;
-            background: linear-gradient(180deg, #8a05be 0%, #6f03a9 100%);
-            color: #fff;
-            box-shadow: 0 14px 30px rgba(96, 13, 144, 0.22);
-        }
-
-        .bank-card small {
-            color: rgba(255, 255, 255, 0.74);
-        }
-
-        .bank-toggle {
-            color: #fff;
-        }
-
-        .bank-caption {
-            margin-top: 5px;
-            font-size: 5.2px;
-            color: rgba(255, 255, 255, 0.72);
-        }
-
-        .bank-mini-card,
-        .bank-action-card,
-        .bank-item {
-            background: rgba(255, 255, 255, 0.96);
-            border: 1px solid rgba(130, 10, 209, 0.08);
-            box-shadow: 0 8px 18px rgba(62, 27, 81, 0.06);
-            color: #17131d;
-        }
-
-        .bank-mini-card small,
-        .bank-action-card small {
-            color: rgba(122, 1, 181, 0.76);
-        }
-
-        .bank-primary {
-            background: linear-gradient(180deg, #8a05be, #6f03a9);
-            box-shadow: 0 12px 22px rgba(113, 20, 161, 0.18);
-        }
-
-        .bank-item-icon {
-            background: linear-gradient(180deg, #8a05be, #6f03a9);
-            color: #fff;
-            font-size: 6.5px;
-            font-weight: 700;
-        }
-
-        .bank-item strong {
-            color: #16111c;
-        }
-
-        .bank-item small {
-            color: rgba(26, 21, 32, 0.56);
-        }
-
-        .bank-item-value {
-            color: #7114a1;
-        }
-
-        .recents-overlay {
-            z-index: 14;
-            padding: 18px 10px 10px;
-            background: rgba(0, 0, 0, 0.5);
-            backdrop-filter: blur(6px);
-            overflow: auto;
-        }
-
-        .recents-overlay::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-        }
-
-        .recents-title {
-            font-size: 6px;
-            letter-spacing: 0.22em;
-            text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.62);
-            margin-bottom: 8px;
-            text-align: center;
-        }
-
-        .recent-card {
-            width: 100%;
-            padding: 10px;
-            border-radius: 16px;
-            background: rgba(18, 19, 24, 0.92);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            cursor: pointer;
-        }
-
-        .recent-card + .recent-card {
-            margin-top: 8px;
-        }
-
-        .recent-chip {
-            display: inline-flex;
+        .status-right {
+            display: flex;
             align-items: center;
             gap: 5px;
-            padding: 4px 7px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.07);
-            font-size: 5px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
         }
-
-        .recent-card strong {
-            display: block;
-            margin-top: 8px;
-            font-size: 8px;
-        }
-
-        .recent-card p {
-            margin-top: 4px;
-            font-size: 6px;
-            line-height: 1.5;
-            color: rgba(255, 255, 255, 0.68);
-        }
-
-        .recents-empty {
-            margin-top: 30px;
-            text-align: center;
-            font-size: 6px;
-            line-height: 1.5;
-            color: rgba(255, 255, 255, 0.58);
-        }
-
-        .system-nav {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            height: 32px;
-            z-index: 16;
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            align-items: center;
-            padding: 0 18px 2px;
-            background:
-                linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 40%),
-                var(--nav-bg);
-            border-top: 1px solid var(--nav-line);
-        }
-
-        .nav-button {
-            display: grid;
-            place-items: center;
-            height: 100%;
-            cursor: pointer;
-        }
-
-        .nav-glyph {
-            position: relative;
-            width: 14px;
-            height: 14px;
-            opacity: 0.86;
-            transition: transform 120ms ease;
-        }
-
-        .glyph-triangle::before {
-            content: "";
-            position: absolute;
-            left: 0;
-            top: 2px;
-            border-top: 5px solid transparent;
-            border-bottom: 5px solid transparent;
-            border-right: 8px solid rgba(244, 246, 249, 0.92);
-        }
-
-        .glyph-circle {
-            border-radius: 50%;
-            border: 2px solid rgba(244, 246, 249, 0.92);
-        }
-
-        .glyph-square {
-            border: 2px solid rgba(244, 246, 249, 0.92);
-            border-radius: 3px;
-            width: 12px;
-            height: 12px;
-        }
-
-        .preview-toast {
-            position: absolute;
-            left: 50%;
-            bottom: 40px;
-            transform: translateX(-50%);
-            min-width: 120px;
-            max-width: calc(100% - 22px);
-            padding: 7px 10px;
-            border-radius: 999px;
-            background: rgba(9, 10, 13, 0.92);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            text-align: center;
-            font-size: 5.7px;
-            letter-spacing: 0.14em;
-            text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.92);
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 160ms ease, transform 160ms ease;
-            z-index: 18;
-        }
-
-        .preview-toast.visible {
-            opacity: 1;
-            transform: translateX(-50%) translateY(-2px);
-        }
-
-        .wa { background: linear-gradient(180deg, #27d85c, #16a53c); }
-        .maps { background: linear-gradient(180deg, #7bd6ff, #238dff); }
-        .globe { background: linear-gradient(180deg, #14071c, #08040c); }
-        .insta { background: radial-gradient(circle at 68% 15%, #ffd978 0 14%, #ff9a44 24%, #f44f70 48%, #954cff 75%, #4958ff 100%); }
-        .threads { background: linear-gradient(180deg, #111216, #040506); }
-        .bank { background: linear-gradient(180deg, #9c1be8, #6d03a7); }
-        .music { background: linear-gradient(180deg, #ff6e8d, #ff2f57); }
-        .paypal { background: linear-gradient(180deg, #173a9a, #0a1f5c); }
-        .olx { background: linear-gradient(180deg, #7c2cff, #5a1bd4); }
-        .tinder { background: linear-gradient(180deg, #ff8b93, #ff5b5b); }
-        .note { background: linear-gradient(180deg, #ffda33, #f6b700); }
-        .ifood { background: linear-gradient(180deg, #ff4d57, #d40f1f); }
-        .uber { background: linear-gradient(180deg, #1b1d20, #070708); }
-        .news { background: linear-gradient(180deg, #4587f2, #2d5fca); }
-        .diamond { background: linear-gradient(180deg, #1b1e22, #08090b); }
-        .calc { background: linear-gradient(180deg, #f2f2f2, #d3d3d3); }
-        .memo { background: linear-gradient(180deg, #fff5d7, #ffd44f); }
-        .compass { background: linear-gradient(180deg, #ff362f, #db1b11); }
-        .taco { background: linear-gradient(180deg, #17181c, #070708); }
-
-        .runtime-hub {
-            position: absolute;
-            left: 15px;
-            right: 15px;
-            bottom: 42px;
-            z-index: 7;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 8px 10px;
-            border-radius: 16px;
-            background: rgba(7, 10, 15, 0.74);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            backdrop-filter: blur(16px);
-        }
-
-        .runtime-status {
+        .bat-pill {
             display: inline-flex;
             align-items: center;
-            gap: 7px;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.9);
+            color: #0b0d12;
             font-size: 8px;
-            font-weight: 700;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: rgba(246, 247, 251, 0.9);
+            font-weight: 800;
+            padding: 1px 4px;
+            border-radius: 4px;
         }
-
-        .runtime-status::before {
-            content: "";
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: #ff5b5b;
-            box-shadow: 0 0 10px rgba(255, 91, 91, 0.34);
-        }
-
-        html[data-xyron-live="connected"] .runtime-status::before {
-            background: #4ade80;
-            box-shadow: 0 0 10px rgba(74, 222, 128, 0.34);
-        }
-
-        .runtime-copy {
-            min-width: 0;
-            font-size: 7px;
-            color: rgba(246, 247, 251, 0.64);
-            overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-        }
-
-        .voice-fab {
-            position: absolute;
-            right: 16px;
-            bottom: 86px;
-            z-index: 8;
-            width: 42px;
-            height: 42px;
-            border-radius: 50%;
-            background: linear-gradient(180deg, #6a7dff, #3d54ff);
-            box-shadow: 0 16px 28px rgba(61, 84, 255, 0.28);
-            display: grid;
-            place-items: center;
-        }
-
-        .voice-fab svg {
-            width: 18px;
-            height: 18px;
-        }
-
-        body.compact-runtime .runtime-hub {
-            opacity: 0;
-            transform: translateY(10px);
-            pointer-events: none;
-        }
-
-        body.compact-runtime .voice-fab {
-            right: 14px;
-            bottom: 38px;
-            width: 36px;
-            height: 36px;
-        }
-
-        .map-live-shell,
-        .audio-live-shell,
-        .ops-live-shell {
-            height: 100%;
-            display: grid;
-            grid-template-rows: auto 1fr;
-            background: linear-gradient(180deg, rgba(7, 9, 14, 0.98), rgba(4, 5, 8, 0.98));
-        }
-
-        .live-screen-topbar {
-            padding: 14px 14px 10px;
+        /* Home screen */
+        .home-body {
+            flex: 1;
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .live-screen-topbar strong {
-            font-size: 12px;
-            letter-spacing: 0.02em;
-        }
-
-        .live-screen-topbar span {
-            display: block;
-            margin-top: 2px;
-            font-size: 8px;
-            color: rgba(246, 247, 251, 0.62);
-        }
-
-        .live-screen-pill {
-            padding: 6px 9px;
-            border-radius: 999px;
-            background: rgba(94, 133, 255, 0.16);
-            color: #dbeafe;
-            font-size: 8px;
-            letter-spacing: 0.1em;
-            text-transform: uppercase;
-        }
-
-        .map-live-body {
-            padding: 12px 12px 14px;
-            display: grid;
-            grid-template-rows: 1fr auto;
-            gap: 10px;
-        }
-
-        .map-live-canvas {
-            position: relative;
+            flex-direction: column;
+            padding: 12px 14px 10px;
+            gap: 12px;
             min-height: 0;
-            border-radius: 20px;
             overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            background: linear-gradient(180deg, rgba(7, 10, 16, 0.94), rgba(3, 4, 7, 0.94));
         }
-
-        .map-live-actions,
-        .ops-actions {
+        .widgets-row {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 8px;
-        }
-
-        .live-card-button {
-            min-height: 38px;
-            padding: 10px 8px;
-            border-radius: 14px;
-            background: rgba(10, 13, 20, 0.92);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            font-size: 8px;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-        }
-
-        .audio-live-body,
-        .ops-live-body {
-            padding: 12px;
-            display: grid;
+            grid-template-columns: 1fr 1fr;
             gap: 10px;
-            align-content: start;
         }
-
-        .audio-hero {
-            padding: 12px;
+        .widget {
             border-radius: 18px;
-            background: linear-gradient(145deg, rgba(55, 18, 122, 0.96), rgba(20, 23, 59, 0.96));
-            border: 1px solid rgba(255, 255, 255, 0.06);
+            padding: 10px 11px;
+            min-height: 106px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+        .widget-weather {
+            background: linear-gradient(180deg, #1b6ff0 0%, #4da1ff 100%);
+        }
+        .widget-calendar {
+            background: rgba(26, 28, 36, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .w-city { font-size: 10px; font-weight: 700; opacity: 0.95; }
+        .w-temp { font-size: 26px; font-weight: 300; line-height: 1; margin: 2px 0; }
+        .w-cond { font-size: 9px; font-weight: 600; opacity: 0.92; }
+        .w-day { font-size: 9px; font-weight: 800; color: #ff453a; text-transform: uppercase; letter-spacing: 0.04em; }
+        .w-date { font-size: 26px; font-weight: 300; line-height: 1; }
+        .w-event { font-size: 9px; color: rgba(235, 235, 245, 0.65); }
+        .app-grid {
             display: grid;
-            gap: 8px;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px 8px;
+            padding: 2px 2px 0;
         }
-
-        .audio-hero strong {
-            font-size: 13px;
-        }
-
-        .audio-hero p {
-            font-size: 8px;
-            color: rgba(246, 247, 251, 0.72);
-            line-height: 1.45;
-        }
-
-        .audio-meter {
-            height: 8px;
-            border-radius: 999px;
-            overflow: hidden;
-            background: rgba(255, 255, 255, 0.08);
-        }
-
-        .audio-meter-fill {
-            width: 18%;
-            height: 100%;
-            border-radius: inherit;
-            background: linear-gradient(90deg, #5eead4, #60a5fa, #a78bfa);
-        }
-
-        .audio-grid,
-        .ops-stack {
-            display: grid;
-            gap: 8px;
-        }
-
-        .audio-row,
-        .ops-card {
-            padding: 11px 12px;
-            border-radius: 16px;
-            background: rgba(9, 12, 18, 0.94);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .audio-row strong,
-        .ops-card strong {
-            display: block;
-            font-size: 10px;
-            margin-bottom: 3px;
-        }
-
-        .audio-row span,
-        .ops-card span {
-            display: block;
-            font-size: 8px;
-            color: rgba(246, 247, 251, 0.68);
-            line-height: 1.45;
-        }
-
-        .utility-window {
-            background:
-                radial-gradient(circle at top right, rgba(255, 255, 255, 0.08), transparent 26%),
-                linear-gradient(180deg, var(--utility-bg, #101217), var(--utility-bg-deep, #07080b));
-        }
-
-        .utility-topbar {
-            padding-bottom: 10px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .utility-topbar .app-title {
-            color: #ffffff;
-        }
-
-        .utility-topbar .app-subtitle {
-            color: rgba(255, 255, 255, 0.68);
-        }
-
-        .utility-pulse {
-            width: 18px;
-            height: 18px;
-            border-radius: 50%;
-            background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.4), transparent 36%), var(--utility-accent, #4f8cff);
-            box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
-        }
-
-        .utility-shell {
-            padding: 11px 11px 14px;
-            overflow: auto;
-            display: grid;
-            gap: 9px;
-            align-content: start;
-        }
-
-        .utility-shell::-webkit-scrollbar {
-            width: 0;
-            height: 0;
-        }
-
-        .utility-hero {
-            padding: 12px;
-            border-radius: 18px;
-            background: linear-gradient(145deg, var(--utility-accent, #4f8cff), var(--utility-accent-deep, #16398f));
-            box-shadow: 0 16px 28px rgba(0, 0, 0, 0.22);
-        }
-
-        .utility-eyebrow {
-            display: inline-flex;
-            align-items: center;
-            min-height: 18px;
-            padding: 0 8px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.16);
-            font-size: 5px;
-            letter-spacing: 0.18em;
-            text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.82);
-        }
-
-        .utility-hero strong {
-            display: block;
-            margin-top: 8px;
-            font-size: 12px;
-            line-height: 1.25;
-        }
-
-        .utility-hero p {
-            margin-top: 5px;
-            font-size: 7px;
-            line-height: 1.5;
-            color: rgba(255, 255, 255, 0.8);
-        }
-
-        .utility-stat-grid {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 7px;
-        }
-
-        .utility-stat {
-            padding: 9px 8px;
-            border-radius: 14px;
-            background: var(--utility-surface, rgba(255, 255, 255, 0.06));
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .utility-stat strong {
-            display: block;
-            font-size: 8px;
+        .app-tile {
+            border: none;
+            background: transparent;
             color: #fff;
-        }
-
-        .utility-stat span {
-            display: block;
-            margin-top: 3px;
-            font-size: 5px;
-            letter-spacing: 0.14em;
-            text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.56);
-        }
-
-        .utility-card-grid {
-            display: grid;
-            gap: 7px;
-        }
-
-        .utility-card {
-            padding: 10px;
-            border-radius: 15px;
-            background: var(--utility-surface-strong, rgba(7, 10, 15, 0.94));
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .utility-card small {
-            display: block;
-            font-size: 5px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.48);
-        }
-
-        .utility-card strong {
-            display: block;
-            margin-top: 4px;
-            font-size: 8px;
-            color: #ffffff;
-        }
-
-        .utility-card p {
-            margin-top: 4px;
-            font-size: 6px;
-            line-height: 1.55;
-            color: rgba(255, 255, 255, 0.66);
-        }
-
-        .utility-card.inline {
-            display: grid;
-            grid-template-columns: auto 1fr auto;
-            gap: 8px;
+            display: flex;
+            flex-direction: column;
             align-items: center;
-        }
-
-        .utility-avatar {
-            width: 26px;
-            height: 26px;
-            border-radius: 9px;
-            display: grid;
-            place-items: center;
-            background: rgba(255, 255, 255, 0.08);
-            font-size: 8px;
-            font-weight: 700;
-            color: #ffffff;
-        }
-
-        .utility-meta {
-            font-size: 6px;
-            color: rgba(255, 255, 255, 0.58);
-        }
-
-        .utility-actions {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 7px;
-        }
-
-        .utility-button {
-            min-height: 34px;
-            padding: 9px 8px;
-            border-radius: 14px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            color: #ffffff;
-            font-size: 6px;
-            letter-spacing: 0.14em;
-            text-transform: uppercase;
+            gap: 4px;
+            padding: 0;
             cursor: pointer;
         }
-
-        .utility-button.primary {
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.12));
+        .app-tile:active .icon-box {
+            transform: scale(0.92);
         }
-
-        .utility-banner {
-            padding: 10px 11px;
-            border-radius: 15px;
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            font-size: 6px;
-            line-height: 1.55;
-            color: rgba(255, 255, 255, 0.74);
+        .icon-box {
+            width: 48px;
+            height: 48px;
+            border-radius: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.30);
+            transition: transform 0.1s ease;
         }
-
-        .map-chip-row {
+        .icon-box svg { width: 26px; height: 26px; }
+        .app-name {
+            font-size: 9.5px;
+            font-weight: 600;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+            white-space: nowrap;
+        }
+        .search-pill {
+            margin: auto auto 4px;
+            padding: 5px 16px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.22);
+            backdrop-filter: blur(8px);
+            font-size: 10.5px;
+            font-weight: 600;
+            color: #fff;
+            border: none;
+        }
+        .dock {
+            background: rgba(255, 255, 255, 0.22);
+            backdrop-filter: blur(14px);
+            border-radius: 24px;
+            padding: 9px 12px;
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 7px;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            justify-items: center;
         }
-
-        .map-chip {
-            min-height: 32px;
-            padding: 6px 7px;
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            color: rgba(255, 255, 255, 0.88);
-            font-size: 5.7px;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
+        .dock .icon-box { width: 46px; height: 46px; }
+        /* Close home indicator */
+        .home-indicator-wrap {
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+        .home-indicator {
+            width: 96px;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.72);
+        }
+        /* WhatsApp dark teal theme matching Screenshot 6 */
+        .app-screen {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
+        }
+        .wa-header {
+            padding: 6px 14px 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        .wa-action-btn {
+            border: none;
+            background: transparent;
+            color: #25d366;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 4px;
+        }
+        .wa-title {
+            font-size: 16px;
+            font-weight: 800;
+            color: #e9edef;
+        }
+        .wa-search-wrap {
+            padding: 0 12px 10px;
+            flex-shrink: 0;
+        }
+        .wa-search {
+            width: 100%;
+            height: 30px;
+            border: none;
+            border-radius: 9px;
+            background: #1f2c34;
+            color: #e9edef;
+            padding: 0 12px;
+            font-size: 12px;
+            outline: none;
+        }
+        .wa-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 8px 8px;
+        }
+        .wa-row {
+            width: 100%;
+            border: none;
+            background: transparent;
+            color: #e9edef;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
             text-align: left;
             cursor: pointer;
         }
-
-        .map-chip strong {
-            display: block;
-            font-size: 7px;
-            letter-spacing: 0;
-            text-transform: none;
-            margin-top: 2px;
+        .wa-row:active { background: rgba(255, 255, 255, 0.06); }
+        .wa-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: 800;
+            color: #fff;
+            flex-shrink: 0;
         }
-
-        .music-station-grid {
+        .wa-avatar.ring {
+            box-shadow: 0 0 0 2px #0b141a, 0 0 0 4px #25d366;
+        }
+        .wa-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .wa-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wa-preview { font-size: 11px; color: #8696a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wa-meta {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .wa-time { font-size: 9.5px; color: #8696a0; }
+        .wa-badge {
+            min-width: 17px;
+            height: 17px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: #25d366;
+            color: #0b141a;
+            font-size: 10px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* WhatsApp bottom 5-tab bar (Status RIGHT IN THE CENTER!) */
+        .wa-bottom-nav {
+            height: 52px;
+            background: #111b21;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
             display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: repeat(5, 1fr);
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .wa-nav-btn {
+            border: none;
+            background: transparent;
+            color: #8696a0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            font-size: 9px;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 4px 0;
+        }
+        .wa-nav-btn.active { color: #25d366; }
+        .wa-nav-btn svg { width: 19px; height: 19px; }
+        /* Chat thread */
+        .wa-msgs {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
             gap: 7px;
         }
-
-        .music-station {
+        .msg-bubble {
+            max-width: 82%;
+            padding: 7px 10px;
+            border-radius: 12px;
+            font-size: 11.5px;
+            line-height: 1.3;
+        }
+        .msg-them { align-self: flex-start; background: #202c33; color: #e9edef; }
+        .msg-me { align-self: flex-end; background: #005c4b; color: #e9edef; }
+        .wa-compose {
+            padding: 8px;
+            background: #111b21;
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .wa-compose input {
+            flex: 1;
+            height: 32px;
+            border: none;
+            border-radius: 16px;
+            background: #2a3942;
+            color: #fff;
+            padding: 0 12px;
+            font-size: 11.5px;
+            outline: none;
+        }
+        .wa-send {
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: #25d366;
+            color: #0b141a;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        /* Status composer */
+        .status-card {
+            background: #1f2c34;
+            border-radius: 12px;
             padding: 10px;
-            border-radius: 15px;
-            background: rgba(255, 255, 255, 0.07);
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            margin: 8px 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
         }
-
-        .music-station strong {
-            display: block;
-            font-size: 7px;
+        .status-card input {
+            height: 30px;
+            border: none;
+            border-radius: 8px;
+            background: #111b21;
+            color: #fff;
+            padding: 0 10px;
+            font-size: 11px;
+            outline: none;
         }
-
-        .music-station span {
-            display: block;
-            margin-top: 4px;
-            font-size: 5.4px;
-            color: rgba(255, 255, 255, 0.64);
+        .status-card button {
+            height: 28px;
+            border: none;
+            border-radius: 8px;
+            background: #25d366;
+            color: #0b141a;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
         }
-
-        .calc-window {
-            background:
-                radial-gradient(circle at top center, rgba(255, 255, 255, 0.08), transparent 28%),
-                linear-gradient(180deg, #101216 0%, #08090b 100%);
-        }
-
-        .calc-shell {
+        .generic-app {
+            flex: 1;
+            background: #0f172a;
+            display: flex;
+            flex-direction: column;
             padding: 12px;
-            display: grid;
-            gap: 9px;
-            align-content: start;
+            gap: 10px;
         }
-
-        .calc-display {
-            min-height: 78px;
-            padding: 14px 12px;
-            border-radius: 20px;
-            background: linear-gradient(180deg, rgba(242, 245, 252, 0.12), rgba(242, 245, 252, 0.04));
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            display: grid;
-            align-content: end;
-            justify-items: end;
+        .generic-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
         }
-
-        .calc-display small {
-            font-size: 5px;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.5);
-        }
-
-        .calc-display strong {
-            display: block;
-            margin-top: 5px;
-            font-size: 16px;
-            line-height: 1;
-            color: #ffffff;
-            word-break: break-all;
-        }
-
-        .calc-keypad {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 8px;
-        }
-
-        .calc-key {
-            min-height: 34px;
-            border-radius: 15px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            color: #ffffff;
-            font-size: 8px;
+        .generic-back {
+            border: none;
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 11px;
             font-weight: 700;
             cursor: pointer;
         }
-
-        .calc-key.operator {
-            background: linear-gradient(180deg, #ff8c3a, #ff5f2b);
+        .generic-card {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 12px;
+            font-size: 12px;
+            line-height: 1.45;
         }
-
-        .calc-key.function {
-            background: rgba(255, 255, 255, 0.16);
+        .generic-btn {
+            width: 100%;
+            height: 36px;
+            border: none;
+            border-radius: 10px;
+            background: #2563eb;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 8px;
         }
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
-<main class="stage">
-    <section class="phone">
-        <section class="screen">
+<div class="phone-stage">
+    <div class="phone-frame">
+        <div class="phone-screen" id="phoneScreen">
             <div class="dynamic-island"></div>
-
             <header class="statusbar">
-                <span id="clockLabel">01:27</span>
-                <div class="status-icons">
-                    <div class="status-mark"></div>
-                    <div class="battery"></div>
+                <span id="clockLabel">01:22</span>
+                <div class="status-right">
+                    <span>•••</span>
+                    <span class="bat-pill">85</span>
                 </div>
             </header>
 
-            <section class="home-shell" id="homeShell">
-                <section class="apps-grid" id="appsGrid"></section>
-                <div class="single-app" id="singleApp"></div>
-                <section class="brand" aria-hidden="true">
-                    <div class="brand-word">NIZIN</div>
-                    <div class="pager">
-                        <span></span>
-                        <span></span>
-                        <span></span>
-                        <span class="active"></span>
-                        <span></span>
-                        <span></span>
-                        <span></span>
-                        <span></span>
+            <!-- HOME SCREEN -->
+            <section class="home-body" id="homeScreen">
+                <div class="widgets-row">
+                    <div class="widget widget-weather">
+                        <div class="w-city">Xyron City</div>
+                        <div class="w-temp">25°</div>
+                        <div class="w-cond">Cerah Berawan</div>
                     </div>
-                </section>
+                    <div class="widget widget-calendar">
+                        <div class="w-day" id="calDay">SABTU</div>
+                        <div class="w-date" id="calDate">5</div>
+                        <div class="w-event">Tidak ada agenda</div>
+                    </div>
+                </div>
+
+                <div class="app-grid" id="appsGrid"></div>
+                <button class="search-pill" type="button" id="searchBtn">Cari</button>
+                <div class="dock" id="dockGrid"></div>
             </section>
 
-            <section class="app-viewport hidden" id="appViewport"></section>
-            <section class="recents-overlay hidden" id="recentsOverlay"></section>
-            <div class="preview-toast" id="previewToast"></div>
-            <div class="runtime-hub" id="runtimeHub">
-                <div class="runtime-status" id="runtimeStatus">Live Sync</div>
-                <div class="runtime-copy" id="runtimeCopy">WebSocket, suara, GPS, dan audio 3D aktif</div>
-            </div>
-            <button class="voice-fab" id="voiceFab" type="button" aria-label="Perintah suara">
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 1 1-6 0V7a3 3 0 0 1 3-3Z" fill="#FFFFFF"/>
-                    <path d="M7 11.5a5 5 0 0 0 10 0M12 16.5v3M9 19.5h6" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
-                </svg>
-            </button>
+            <!-- ACTIVE APP VIEWPORT -->
+            <section class="app-screen hidden" id="appViewport"></section>
 
-            <footer class="system-nav">
-                <button class="nav-button" type="button" aria-label="Kembali" data-nav="back">
-                    <span class="nav-glyph glyph-triangle"></span>
-                </button>
-                <button class="nav-button" type="button" aria-label="Beranda" data-nav="home">
-                    <span class="nav-glyph glyph-circle"></span>
-                </button>
-                <button class="nav-button" type="button" aria-label="Terbaru" data-nav="recent">
-                    <span class="nav-glyph glyph-square"></span>
-                </button>
-            </footer>
-        </section>
-    </section>
-</main>
+            <!-- Home indicator bar (klik untuk ke Home / tutup HP) -->
+            <div class="home-indicator-wrap" id="homeBar" title="Kembali / Tutup">
+                <div class="home-indicator"></div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script src="../shared/xyron-runtime.js"></script>
-<script src="../shared/xyron-experiences.js"></script>
 <script>
     const bridge = window.Android || null;
     const isPreview = !bridge;
-    const stageBase = { width: 224, height: 376 };
-    const runtime = window.XyronRuntime.boot({
-        page: "phone",
-        bridge,
-        preview: isPreview
-    });
-    const runtimeLowRamMode = !!(runtime.config && runtime.config.performance && runtime.config.performance.lowRam);
-    document.body.classList.toggle("preview", isPreview);
-    document.body.classList.toggle("runtime-app", !isPreview);
-    document.body.classList.toggle("runtime-lite", !isPreview && runtimeLowRamMode);
-
-    const iconLibrary = {
-        whatsapp: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M32 12c-10.5 0-19 8.2-19 18.4 0 3.7 1.1 7.2 3.1 10.1L13 52l12.2-2.9c2 1 4.3 1.5 6.8 1.5 10.5 0 19-18.3 19-18.3C51 20.2 42.5 12 32 12Z" stroke="#FFFFFF" stroke-width="4.2" stroke-linejoin="round"/>
-                <path d="M26.2 24.6c-.8 1-.7 2.3-.2 3.7 1.2 2.8 4.2 6.3 7.5 8.3 1.8 1 3.4 1.1 4.6.2l1.8-1.4c.5-.4 1.1-.4 1.6-.1l3 1.7c.8.4 1 1.3.5 1.9-1.6 2.2-4.2 3.1-6.9 2.2-5.2-1.7-11.6-8.4-13.3-13.5-.9-2.7.1-5.4 2.2-7 .6-.5 1.5-.3 1.9.4l1.7 3c.3.5.3 1.1-.1 1.6l-1.3 1.9Z" fill="#FFFFFF"/>
-            </svg>`,
-        globe: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <circle cx="32" cy="32" r="20" stroke="#A36AFF" stroke-width="4"/>
-                <path d="M12 32h40M32 12c6 6.1 9 12.9 9 20s-3 14-9 20c-6-6-9-12.8-9-20s3-13.9 9-20Z" stroke="#A36AFF" stroke-width="3.4"/>
-                <path d="M18.5 22c4.3 1.5 8.8 2.2 13.5 2.2 4.7 0 9.2-.7 13.5-2.2M18.5 42c4.3-1.5 8.8-2.2 13.5-2.2 4.7 0 9.2.7 13.5 2.2" stroke="#A36AFF" stroke-width="2.8"/>
-            </svg>`,
-        mapapp: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M15 18.5 26.5 14l11 4 11.5-4v31.5L37.5 50l-11-4L15 50V18.5Z" fill="#F4FAFF"/>
-                <path d="M26.5 14v32M37.5 18v32" stroke="#7CC4FF" stroke-width="3"/>
-                <path d="M32 21c4.7 0 8.2 3.4 8.2 7.9 0 5.7-6.8 13.1-8.2 14.5-1.4-1.4-8.2-8.8-8.2-14.5 0-4.5 3.5-7.9 8.2-7.9Z" fill="#34C759"/>
-                <circle cx="32" cy="28.8" r="3.2" fill="#FFFFFF"/>
-            </svg>`,
-        instagram: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <rect x="14" y="14" width="36" height="36" rx="11" stroke="#FFF5FF" stroke-width="4"/>
-                <circle cx="32" cy="32" r="9" stroke="#FFF5FF" stroke-width="4"/>
-                <circle cx="42.5" cy="21.5" r="2.8" fill="#FFF5FF"/>
-            </svg>`,
-        threads: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M39.5 24.5c-1.2-6-5.9-9.7-12.2-9.7-7.7 0-13.4 5.8-13.4 13.6 0 9 6.7 18 18.5 18 9.8 0 16-5.5 16-13.5 0-7.2-5.1-11.9-12.5-11.9-3.5 0-6.8 1.1-9.1 3.2" stroke="#F3F3F4" stroke-width="4.1" stroke-linecap="round"/>
-                <path d="M27.2 31.5c1.7-1.7 4-2.5 6.3-2.5 4.2 0 7 2.2 7 5.5s-2.5 5.3-6.3 5.3c-3.5 0-5.8-1.6-5.8-4.1 0-2.1 1.6-3.5 4.1-3.5 5.9 0 10.8 2.6 10.8 9.2" stroke="#F3F3F4" stroke-width="3.8"/>
-            </svg>`,
-        bank: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M18 42V24c0-5.2 7-6.6 8.8-1.8 1.7-3.7 6.7-4.5 9.5-1.7 1.6-1.9 4.2-2.9 6.7-2.4 3.4.6 5.6 3.5 5.6 7v17" stroke="#FFFFFF" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M26.8 24v15.8c0 4.8 6.6 6.5 8.7 2.2l.1-.2V22.8" stroke="#FFFFFF" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>`,
-        music: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M42 16v22.5a6.5 6.5 0 1 1-4-6V24.8l-14 3.1v16.6a6.5 6.5 0 1 1-4-6.1V22l22-6Z" fill="#FFFFFF"/>
-            </svg>`,
-        paypal: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M24 15h10.3c6.8 0 11.7 4.2 11.7 9.8 0 5.6-4 10.1-11.2 10.1h-7L24 49h-8l8-34Z" fill="#FFFFFF"/>
-                <path d="M30 19h8.2c4.4 0 7.4 2.6 7.4 6.2 0 4.2-3.1 7.5-8.4 7.5h-5.8L30 41h-6.9l5.7-22Z" fill="#D7EAFF" fill-opacity=".7"/>
-            </svg>`,
-        olx: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M19 21h7c4.7 0 7.5 2.7 7.5 6.7 0 4.1-2.8 6.8-7.5 6.8h-7V21Zm17 0 6 6.3 6.1-6.3h4.5l-8.1 8.3 8.2 8.6H48l-6-6.3-6 6.3h-4.6l8.2-8.5-8.1-8.4H36Z" fill="#FFFFFF"/>
-            </svg>`,
-        tinder: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M37.8 12.4c1.1 7.5-2.3 11.6-6.8 15.5 4.7-1.5 9-.7 12.7 2.9 4.8 4.8 4.5 12.5-.4 17.4-5.4 5.4-13.5 5.8-19.2.2-6-6-5.6-16 1.1-22.2 2.8-2.7 7-4.8 12.6-13.8Z" fill="#FFFFFF"/>
-            </svg>`,
-        note: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <rect x="12" y="11" width="40" height="42" rx="8" fill="#2B1C00"/>
-                <path d="M21 22h20M21 30h22M21 38h18" stroke="#FFF8E0" stroke-width="3.4" stroke-linecap="round"/>
-            </svg>`,
-        ifood: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M19 22.5h8v19h-8v-19Zm11.5 0H38v6h-7.5v3h6.7v5.8h-6.7v4.2h-8V22.5Zm13-.2c6.2 0 10.5 3.8 10.5 9.6 0 6.1-4.4 9.8-10.9 9.8H39V22.3h4.5Z" fill="#FFFFFF"/>
-            </svg>`,
-        uber: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <text x="32" y="38" fill="#FFFFFF" font-size="18" font-family="Arial, sans-serif" font-weight="700" text-anchor="middle">Uber</text>
-            </svg>`,
-        news: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <rect x="10" y="13" width="44" height="38" rx="7" fill="#F5F7FF"/>
-                <rect x="14" y="18" width="12" height="28" rx="2" fill="#2C67E6"/>
-                <path d="M31 22h18M31 28h16M31 34h18M31 40h11" stroke="#59627B" stroke-width="3" stroke-linecap="round"/>
-            </svg>`,
-        diamond: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <rect x="19" y="18" width="26" height="26" rx="3" fill="#F32048"/>
-                <path d="M24 44h16" stroke="#AAB4C8" stroke-width="3" stroke-linecap="round" opacity=".9"/>
-            </svg>`,
-        calculator: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <rect x="14" y="11" width="36" height="42" rx="7" fill="#EFEFEF" stroke="#2D2D2D" stroke-width="4"/>
-                <rect x="21" y="18" width="22" height="8" rx="2" fill="#6B6B6B"/>
-                <g fill="#575757">
-                    <rect x="21" y="31" width="6" height="6" rx="1.5"/>
-                    <rect x="29" y="31" width="6" height="6" rx="1.5"/>
-                    <rect x="37" y="31" width="6" height="6" rx="1.5"/>
-                    <rect x="21" y="39" width="6" height="6" rx="1.5"/>
-                    <rect x="29" y="39" width="6" height="6" rx="1.5"/>
-                    <rect x="37" y="39" width="6" height="6" rx="1.5"/>
-                </g>
-            </svg>`,
-        memo: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <rect x="12" y="11" width="40" height="42" rx="8" fill="#FFF6DD"/>
-                <rect x="12" y="11" width="40" height="10" rx="8" fill="#F6C42C"/>
-                <path d="M20 29h24M20 36h20M20 43h24" stroke="#7A7156" stroke-width="3.2" stroke-linecap="round"/>
-            </svg>`,
-        compass: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <circle cx="32" cy="32" r="16" stroke="#FFFFFF" stroke-width="4"/>
-                <circle cx="32" cy="32" r="3.3" fill="#FFFFFF"/>
-                <path d="M32 22v11" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round"/>
-                <path d="M32 32 39 27" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
-            </svg>`,
-        taco: `
-            <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <path d="M22 33c0-5.8 4.4-10 10-10 5.6 0 10 4.2 10 10 0 6.3-4.5 11-10 11s-10-4.7-10-11Z" fill="#FF2F34"/>
-                <path d="M17 35c0-7.5 6.3-13 15-13 8.8 0 15 5.5 15 13 0 1.7-.3 3.2-.8 4.6H17.8c-.5-1.4-.8-2.9-.8-4.6Z" fill="#E4001E"/>
-                <path d="M25 42h14" stroke="#F1C8A8" stroke-width="3.2" stroke-linecap="round"/>
-            </svg>`
-    };
-
-    const homeApps = [
-        { key: "whatsapp", label: "Zap", icon: "whatsapp", className: "wa", screen: "whatsapp-list" },
-        { key: "maps", label: "Maps", icon: "mapapp", className: "maps", screen: "maps-home" },
-        { key: "instagram", label: "Instagram", icon: "instagram", className: "insta", screen: "instagram-feed" },
-        { key: "threads", label: "Threads", icon: "threads", className: "threads", screen: "threads-home" },
-        { key: "bank", label: "Nubank", icon: "bank", className: "bank", screen: "bank-home" },
-        { key: "music", label: "Music", icon: "music", className: "music", screen: "music-home" },
-        { key: "olx", label: "OLX", icon: "olx", className: "olx", screen: "olx-home" },
-        { key: "tinder", label: "Tinder", icon: "tinder", className: "tinder", screen: "tinder-home" },
-        { key: "notas", label: "Catatan", icon: "note", className: "note", screen: "notas-home" },
-        { key: "ifood", label: "iFood", icon: "ifood", className: "ifood", screen: "ifood-home" },
-        { key: "uber", label: "Uber", icon: "uber", className: "uber", screen: "uber-home" },
-        { key: "news", label: "News", icon: "news", className: "news", screen: "news-home" },
-        { key: "bitco", label: "Bitco", icon: "diamond", className: "diamond", screen: "bitco-home" },
-        { key: "calc", label: "Calc", icon: "calculator", className: "calc", screen: "calc-home" },
-        { key: "memo", label: "Memo", icon: "memo", className: "memo", screen: "memo-home" },
-        { key: "campo", label: "Ranjau", icon: "compass", className: "compass", screen: "campo-home" }
-    ];
-
-    const singleApp = { key: "taco", label: "Taco", icon: "taco", className: "taco", screen: "taco-home" };
-
-    const whatsappChats = [
-        { id: "mafe", name: "Mafe", preview: "Aku lihat story-mu, nanti mampir ke Nu ya.", time: "00:58", unread: 2, tone: "green" },
-        { id: "suporte", name: "Bantuan RP", preview: "Instagram baru sudah ada di HP.", time: "00:43", unread: 1, tone: "blue" },
-        { id: "bruna", name: "Bruna", preview: "Kirim lokasi kalau sudah jalan.", time: "Kemarin", unread: 0, tone: "pink" },
-        { id: "bank", name: "Nubank", preview: "Saldo kamu berbunga 100% CDI.", time: "Kemarin", unread: 0, tone: "red" }
-    ];
-
-    const whatsappMessages = {
-        mafe: [
-            { from: "them", text: "HP-nya sekarang keren banget.", time: "00:51" },
-            { from: "me", text: "Lagi kubuat mirip aslinya, sebentar lagi beres.", time: "00:53" },
-            { from: "them", text: "Mantap. Nanti cek Nu lalu posting di insta.", time: "00:58" }
-        ],
-        suporte: [
-            { from: "them", text: "WhatsApp, Instagram, dan Nubank sudah tersambung di launcher.", time: "00:39" },
-            { from: "me", text: "Sip, aku coba semua di HP.", time: "00:43" }
-        ],
-        bruna: [
-            { from: "them", text: "Kalau sudah jalan, kirim lokasi di Zap.", time: "Kemarin" }
-        ],
-        bank: [
-            { from: "them", text: "Bunga harian sudah masuk rekening.", time: "Kemarin" }
-        ]
-    };
-
-    const instagramStories = [
-        { name: "nizin", initials: "N", colors: ["#ff9966", "#ff5e62"] },
-        { name: "mafe", initials: "M", colors: ["#9b5cff", "#5d6dff"] },
-        { name: "nubank", initials: "Nu", colors: ["#b03cff", "#7b10cf"] },
-        { name: "taco", initials: "T", colors: ["#28d365", "#16914b"] },
-        { name: "vip", initials: "V", colors: ["#ffbf5a", "#ff7a18"] }
-    ];
-
-    const instagramPosts = [
-        {
-            id: "post-1",
-            user: "nizin.ofc",
-            place: "Pusat Los Santos",
-            likes: 1284,
-            caption: "Tampilan baru HP RP. Semua terbuka di dalam, mirip app asli.",
-            badge: "Atualizacao",
-            media: "linear-gradient(145deg, #1b2439 0%, #45558d 28%, #ff6f61 100%)"
-        },
-        {
-            id: "post-2",
-            user: "nubank.rp",
-            place: "Rekening digital",
-            likes: 812,
-            caption: "Rekening ungu siap. Pix, kartu, dan saldo dalam satu app.",
-            badge: "Rekening ungu",
-            media: "linear-gradient(145deg, #2a0e47 0%, #7b10cf 48%, #cb8cff 100%)"
-        }
-    ];
-
-    const bankTransactions = [
-        { icon: "NU", title: "Saldo berbunga di rekening", subtitle: "Hari ini, 01:12", value: "+ R$ 12,74" },
-        { icon: "PX", title: "Pix terkirim ke Mafe", subtitle: "Hari ini, 00:46", value: "- R$ 850,00" },
-        { icon: "CC", title: "Tagihan kartu diperbarui", subtitle: "Kemarin", value: "R$ 1.842,39" }
-    ];
-
-    const utilityApps = {
-        threads: {
-            title: "Threads",
-            subtitle: "Obrolan singkat kota",
-            pill: "Social",
-            accent: "#1f2937",
-            accentDeep: "#05070b",
-            bg: "#0f1217",
-            bgDeep: "#050608",
-            hero: {
-                eyebrow: "Sekarang",
-                title: "Utas komunitas dan kabar RP",
-                text: "Ikuti pengumuman, tren kota, dan postingan tengah malam langsung dari HP."
-            },
-            stats: [
-                { value: "1.2k", label: "postingan" },
-                { value: "84", label: "online" },
-                { value: "7", label: "disematkan" }
-            ],
-            cards: [
-                { eyebrow: "nizin.ofc", title: "HP baru sudah aktif", text: "WhatsApp, Maps, Music, dan Nubank kini tersusun per app." },
-                { eyebrow: "mod", title: "Pengumuman kilat", text: "Pakai app News untuk menerima event dan tema langsung dari server." }
-            ],
-            actions: [
-                { label: "Utas baru", command: "/doc", primary: true },
-                { label: "Aturan", command: "/ajuda" }
-            ]
-        },
-        olx: {
-            title: "OLX RP",
-            subtitle: "Iklan baris kota",
-            pill: "Mercado",
-            accent: "#8b5cf6",
-            accentDeep: "#4c1d95",
-            bg: "#120a22",
-            bgDeep: "#07040e",
-            hero: {
-                eyebrow: "Unggulan",
-                title: "Jual beli tanpa turun dari mobil",
-                text: "Iklan kendaraan, rumah, dan barang langka dengan akses cepat ke penjual."
-            },
-            stats: [
-                { value: "143", label: "iklan" },
-                { value: "12", label: "baru" },
-                { value: "24h", label: "bantuan" }
-            ],
-            cards: [
-                { eyebrow: "Kendaraan", title: "Sultan 2.0", text: "R$ 89.000 | hubungi Joao di Pusat Kota" },
-                { eyebrow: "Properti", title: "Rumah di Vinewood", text: "Garasi ganda, gerbang, dan pemandangan danau." }
-            ],
-            actions: [
-                { label: "Buka toko", command: "/loja", primary: true },
-                { label: "Ambil rute", command: "/gps" }
-            ]
-        },
-        tinder: {
-            title: "Tinder",
-            subtitle: "Profil di sekitar",
-            pill: "Match",
-            accent: "#fb7185",
-            accentDeep: "#be123c",
-            bg: "#19070b",
-            bgDeep: "#090304",
-            hero: {
-                eyebrow: "Malam",
-                title: "Match, like, dan ajakan tengah malam",
-                text: "Lihat siapa di sekitar, atur rute, dan kirim lokasi lewat Zap."
-            },
-            stats: [
-                { value: "12", label: "profil" },
-                { value: "3", label: "likes" },
-                { value: "2", label: "matches" }
-            ],
-            cards: [
-                { eyebrow: "Mafe, 21", title: "Pusat LS", text: "Suka roleplay, balapan, dan swafoto di spion." },
-                { eyebrow: "Bianca, 24", title: "Pantai", text: "Mau ketemu di restoran Taco setelah main?" }
-            ],
-            actions: [
-                { label: "Kirim lokasi", command: "/gps", primary: true },
-                { label: "Buka chat", screen: "whatsapp-list" }
-            ]
-        },
-        notas: {
-            title: "Catatan",
-            subtitle: "Daftar tugas hari ini",
-            pill: "Planner",
-            accent: "#f59e0b",
-            accentDeep: "#b45309",
-            bg: "#1b1404",
-            bgDeep: "#090602",
-            hero: {
-                eyebrow: "Hari ini",
-                title: "Hal penting sebelum ke kota",
-                text: "Simpan uang di Nu, kirim rute di Maps, dan balas grup bantuan."
-            },
-            stats: [
-                { value: "05", label: "tugas" },
-                { value: "02", label: "mendesak" },
-                { value: "sync", label: "lokal" }
-            ],
-            cards: [
-                { eyebrow: "01", title: "Mampir ke bank", text: "Sisihkan saldo untuk bensin dan belanja malam." },
-                { eyebrow: "02", title: "Cek tas", text: "Cek HP, kunci, dokumen, dan lockpick." }
-            ],
-            actions: [
-                { label: "Buka dokumen", command: "/doc", primary: true },
-                { label: "Tas", action: "inventory" }
-            ]
-        },
-        ifood: {
-            title: "iFood",
-            subtitle: "Antar cepat",
-            pill: "Delivery",
-            accent: "#ef4444",
-            accentDeep: "#991b1b",
-            bg: "#1a0909",
-            bgDeep: "#090303",
-            hero: {
-                eyebrow: "Promo",
-                title: "Burger, pizza, dan paket tengah malam",
-                text: "Pesan dari HP dan pantau antaran lengkap dengan waktu, kupon, dan rute."
-            },
-            stats: [
-                { value: "18m", label: "waktu" },
-                { value: "R$15", label: "kupon" },
-                { value: "23", label: "toko" }
-            ],
-            cards: [
-                { eyebrow: "Burger House", title: "Paket dobel + soda", text: "Tiba 18 menit | gratis ongkir" },
-                { eyebrow: "Taco Express", title: "Paket tengah malam", text: "2 taco, kentang, dan saus spesial." }
-            ],
-            actions: [
-                { label: "Lacak", command: "/gps", primary: true },
-                { label: "Pesan", command: "/atm" }
-            ]
-        },
-        uber: {
-            title: "Uber",
-            subtitle: "Perjalanan dan rute",
-            pill: "Ride",
-            accent: "#111827",
-            accentDeep: "#020617",
-            bg: "#0b0d12",
-            bgDeep: "#030406",
-            hero: {
-                eyebrow: "Kedatangan",
-                title: "Sopir kamu 4 menit lagi",
-                text: "Rute ke Pusat Kota siap, lengkap dengan estimasi, tarif, dan pelat."
-            },
-            stats: [
-                { value: "4 min", label: "eta" },
-                { value: "R$21", label: "tarif" },
-                { value: "LS-9021", label: "pelat" }
-            ],
-            cards: [
-                { eyebrow: "Sopir", title: "Carlos | Prisma hitam", text: "4.98 bintang | datang lewat jalan utama." },
-                { eyebrow: "Perhentian", title: "Kantor Polisi Pusat", text: "Rute cepat aktif, sedikit memutar di Pusat Kota." }
-            ],
-            actions: [
-                { label: "Panggil", command: "/casa", primary: true },
-                { label: "Ambil rute", command: "/gps" }
-            ]
-        },
-        news: {
-            title: "News",
-            subtitle: "Panel resmi server",
-            pill: "Live",
-            accent: "#3b82f6",
-            accentDeep: "#1d4ed8",
-            bg: "#08101f",
-            bgDeep: "#02050b",
-            hero: {
-                eyebrow: "Sekarang",
-                title: "Pengumuman, event, dan tema langsung",
-                text: "Pantau langsung tanpa keluar dari HP atau masuk ulang ke server."
-            },
-            stats: [
-                { value: "04", label: "event" },
-                { value: "WS", label: "sync" },
-                { value: "CDN", label: "aktif" }
-            ],
-            cards: [
-                { eyebrow: "Jaringan", title: "Status live sync", text: "Pesan global muncul di sini dan di beranda HP." },
-                { eyebrow: "Event", title: "Malam premium", text: "Tema dan pengumuman bisa berubah langsung." }
-            ],
-            actions: [
-                { label: "Tema biru", liveTheme: "blue", primary: true },
-                { label: "Tema amber", liveTheme: "amber" },
-                { label: "Umumkan", liveAnnounce: true }
-            ]
-        },
-        bitco: {
-            title: "Bitco",
-            subtitle: "Dompet digital",
-            pill: "Crypto",
-            accent: "#e11d48",
-            accentDeep: "#7f1d1d",
-            bg: "#14070b",
-            bgDeep: "#060304",
-            hero: {
-                eyebrow: "Wallet",
-                title: "Saldo, pergerakan, dan order cepat",
-                text: "Pantau dompet kota dan kirim dana ke rekening utama."
-            },
-            stats: [
-                { value: "0.482", label: "btc" },
-                { value: "+8.2%", label: "24h" },
-                { value: "R$ 182k", label: "saldo" }
-            ],
-            cards: [
-                { eyebrow: "Pasar", title: "Naik dalam beberapa jam terakhir", text: "Pergerakan kuat sejak tengah malam." },
-                { eyebrow: "Transfer", title: "Kirim ke Nubank", text: "Tukar saldo dan pindahkan ke rekening ungu kapan saja." }
-            ],
-            actions: [
-                { label: "Beli", command: "/loja", primary: true },
-                { label: "Jual", command: "/atm" }
-            ]
-        },
-        memo: {
-            title: "Catatan",
-            subtitle: "Catatan cepat",
-            pill: "Memo",
-            accent: "#facc15",
-            accentDeep: "#ca8a04",
-            bg: "#1b1608",
-            bgDeep: "#090703",
-            hero: {
-                eyebrow: "Disematkan",
-                title: "Info yang sering kamu cek",
-                text: "Kode, alamat, julukan, dan pengingat dalam satu tempat."
-            },
-            stats: [
-                { value: "03", label: "catatan" },
-                { value: "12", label: "baris" },
-                { value: "lokal", label: "sync" }
-            ],
-            cards: [
-                { eyebrow: "Garasi", title: "Elegy perak", text: "Pelat LSX-1124 | parkir no. 14 gedung." },
-                { eyebrow: "Kontak", title: "Bantuan RP", text: "Hubungi lewat Zap sebelum update besar." }
-            ],
-            actions: [
-                { label: "Simpan dokumen", command: "/doc", primary: true },
-                { label: "Salin rute", command: "/gps" }
-            ]
-        },
-        campo: {
-            title: "Ranjau",
-            subtitle: "Radar bahaya",
-            pill: "Tatico",
-            accent: "#ef4444",
-            accentDeep: "#991b1b",
-            bg: "#170809",
-            bgDeep: "#090304",
-            hero: {
-                eyebrow: "Arena",
-                title: "Pelajari medan sebelum masuk zona rawan",
-                text: "Ringkasan bahaya, jalur aman, dan bantuan terdekat."
-            },
-            stats: [
-                { value: "24", label: "zona" },
-                { value: "03", label: "aman" },
-                { value: "x4.2", label: "bonus" }
-            ],
-            cards: [
-                { eyebrow: "Bahaya", title: "Pusat Kota siaga sedang", text: "Sedang ramai, ambil rute pendek dan siapkan jalan keluar." },
-                { eyebrow: "Bantuan", title: "Pos taktis aktif", text: "Tim siaga di wilayah sebelah." }
-            ],
-            actions: [
-                { label: "Buka bantuan", command: "/ajuda", primary: true },
-                { label: "Ambil rute", command: "/gps" }
-            ]
-        },
-        taco: {
-            title: "Taco",
-            subtitle: "Kedai resmi",
-            pill: "Food",
-            accent: "#dc2626",
-            accentDeep: "#991b1b",
-            bg: "#190808",
-            bgDeep: "#070202",
-            hero: {
-                eyebrow: "Antar",
-                title: "Paket favoritmu langsung dari HP",
-                text: "Pesan taco, pantau antaran, dan jalankan animasi makan dari beranda."
-            },
-            stats: [
-                { value: "12m", label: "antar" },
-                { value: "4.9", label: "rating" },
-                { value: "24h", label: "buka" }
-            ],
-            cards: [
-                { eyebrow: "Combo", title: "2 taco + kentang", text: "Menu terlaris tengah malam di server." },
-                { eyebrow: "Ambil sendiri", title: "Toko Pusat Kota", text: "Ambil di kasir atau kirim rute ke sopir." }
-            ],
-            actions: [
-                { label: "Animasi", command: "/anim", primary: true },
-                { label: "Lihat rute", command: "/gps" }
-            ]
-        }
-    };
-
-    const recentMeta = {
-        whatsapp: { label: "WhatsApp", preview: "Percakapan, chat, dan balasan lokal." },
-        maps: { label: "Maps", preview: "Peta game, rute, zoom, dan pintasan." },
-        instagram: { label: "Instagram", preview: "Story, feed, like, dan akses VIP." },
-        threads: { label: "Threads", preview: "Utas pendek warga kota." },
-        bank: { label: "Nubank", preview: "Rekening ungu, pix, kartu, dan pintasan." },
-        music: { label: "Music", preview: "Radio audio 3D dengan beberapa ruang." },
-        olx: { label: "OLX", preview: "Iklan, penjualan, dan rute ke penjual." },
-        tinder: { label: "Tinder", preview: "Profil, like, dan lokasi cepat." },
-        notas: { label: "Catatan", preview: "Daftar tugas harian." },
-        ifood: { label: "iFood", preview: "Pesanan dan pelacakan antaran." },
-        uber: { label: "Uber", preview: "Perjalanan aktif dengan ETA dan rute." },
-        news: { label: "News", preview: "Pengumuman, tema, dan live sync." },
-        bitco: { label: "Bitco", preview: "Dompet digital dan pergerakan tengah malam." },
-        calc: { label: "Calc", preview: "Kalkulator di dalam HP." },
-        memo: { label: "Catatan", preview: "Catatan dan pengingat tersemat." },
-        campo: { label: "Ranjau", preview: "Panel taktis bahaya dan bantuan." },
-        taco: { label: "Taco", preview: "Kedai dengan rute dan animasi." }
-    };
-
-    const topLevelScreens = {
-        "whatsapp-list": "whatsapp",
-        "whatsapp-chat": "whatsapp",
-        "instagram-feed": "instagram",
-        "bank-home": "bank",
-        "maps-home": "maps",
-        "music-home": "music",
-        "threads-home": "threads",
-        "olx-home": "olx",
-        "tinder-home": "tinder",
-        "notas-home": "notas",
-        "ifood-home": "ifood",
-        "uber-home": "uber",
-        "news-home": "news",
-        "bitco-home": "bitco",
-        "calc-home": "calc",
-        "memo-home": "memo",
-        "campo-home": "campo",
-        "taco-home": "taco"
-    };
-
-    const topLevelEntryScreen = {
-        whatsapp: "whatsapp-list",
-        maps: "maps-home",
-        instagram: "instagram-feed",
-        threads: "threads-home",
-        bank: "bank-home",
-        music: "music-home",
-        olx: "olx-home",
-        tinder: "tinder-home",
-        notas: "notas-home",
-        ifood: "ifood-home",
-        uber: "uber-home",
-        news: "news-home",
-        bitco: "bitco-home",
-        calc: "calc-home",
-        memo: "memo-home",
-        campo: "campo-home",
-        taco: "taco-home"
-    };
-
-    const state = {
-        history: ["home"],
-        recentsVisible: false,
-        recentApps: [],
-        activeChatId: "mafe",
-        likedPosts: new Set(),
-        bankTab: "overview",
-        bankBalanceVisible: true,
-        liveAnnouncement: "Maps di HP, audio aktif, dan sync langsung",
-        mapZoom: 1.08,
-        calcDisplay: "0",
-        calcStoredValue: null,
-        calcOperator: null,
-        calcReplaceDisplay: false
-    };
-
-    let toastTimer = null;
-    let phoneMapController = null;
-    let phoneAudioStudio = null;
-    let audioMeterTimer = null;
-    let overlayVisible = true;
-    let runtimeHudCacheKey = "";
-    let recentsCacheKey = "";
-    let lastClockValue = "";
-    let musicShouldResume = false;
-
-    function currentScreen() {
-        return state.history[state.history.length - 1];
+    if (window.XyronRuntime && typeof window.XyronRuntime.boot === "function") {
+        window.XyronRuntime.boot({ page: "phone", bridge, preview: isPreview });
     }
 
     function callBridge(method, ...args) {
-        if (!bridge || typeof bridge[method] !== "function") {
-            return null;
-        }
-        try {
-            return bridge[method](...args);
-        } catch (error) {
-            return null;
-        }
+        if (!bridge || typeof bridge[method] !== "function") return null;
+        try { return bridge[method](...args); } catch (_) { return null; }
     }
+    function sendCmd(cmd) { callBridge("sendCommand", cmd); }
+    function closePhone() { callBridge("closePhone"); }
 
-    function showPreviewToast(text) {
-        const toast = document.getElementById("previewToast");
-        toast.textContent = text;
-        toast.classList.add("visible");
-        if (toastTimer) {
-            clearTimeout(toastTimer);
-        }
-        toastTimer = setTimeout(() => {
-            toast.classList.remove("visible");
-        }, 1300);
+    const phoneScreen = document.getElementById("phoneScreen");
+    const homeScreen = document.getElementById("homeScreen");
+    const appViewport = document.getElementById("appViewport");
+
+    const icons = {
+        airdrop: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5.6 18.4a9 9 0 1 1 12.8 0"/><path d="M8.5 15.5a5 5 0 1 1 7 0"/><circle cx="12" cy="12" r="1.5" fill="#fff"/></svg>`,
+        bank: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 10h18L12 4 3 10ZM5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/></svg>`,
+        spotify: `<svg viewBox="0 0 24 24" fill="none" stroke="#0b141a" stroke-width="2.2"><path d="M6 9c4-1.2 8.2-1 12 .8"/><path d="M7 13c3.4-.9 6.8-.7 10 .7"/><path d="M8 16.5c2.6-.7 5.2-.5 7.6.5"/></svg>`,
+        gps: `<svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" fill="#ef4444"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></svg>`,
+        uber: `<svg viewBox="0 0 24 24"><text x="12" y="15.5" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800" font-family="sans-serif">Uber</text></svg>`,
+        yellow: `<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2"><path d="M20 12v7a1 1 0 0 1-1 1h-7l-8-8 8-8h7a1 1 0 0 1 1 1v7Z"/><circle cx="15" cy="9" r="1.4" fill="#111"/></svg>`,
+        kontak: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"/></svg>`,
+        x: `<svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" fill="#fff" font-size="16" font-weight="800" font-family="sans-serif">𝕏</text></svg>`,
+        market: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/><path d="M3 4h2l2.4 10.5h10.8L20 7H6"/></svg>`,
+        kamera: `<svg viewBox="0 0 24 24" fill="#1f2937"><rect x="3" y="7" width="18" height="12" rx="3"/><circle cx="12" cy="13" r="3.4" fill="#9ca3af"/><path d="M8 7l1.5-2h5L16 7"/></svg>`,
+        galeri: `<svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="3" fill="#f97316"/><circle cx="17" cy="10" r="3" fill="#eab308"/><circle cx="16" cy="16" r="3" fill="#22c55e"/><circle cx="9" cy="16" r="3" fill="#3b82f6"/><circle cx="7" cy="10" r="3" fill="#ec4899"/></svg>`,
+        settings: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>`,
+        call: `<svg viewBox="0 0 24 24" fill="#fff"><path d="M6.6 10.8a15.3 15.3 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.37 2.3.57 3.6.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.6 21 3 13.4 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1l-2.2 2.23Z"/></svg>`,
+        car: `<svg viewBox="0 0 24 24" fill="#fff"><path d="M5 11l1.8-5h10.4L19 11v6h-2v-1.5H7V17H5v-6Zm3.2 2.5a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Zm7.6 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Z"/></svg>`,
+        wa: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L4 20l1.1-4.3A8.5 8.5 0 1 1 21 11.5Z"/></svg>`,
+        yt: `<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="4" fill="#ef4444"/><polygon points="10,9.5 16,12 10,14.5" fill="#fff"/></svg>`
+    };
+
+    const HOME_APPS = [
+        { key: "airdrop", label: "AirDrop", bg: "#38bdf8", icon: "airdrop", cmd: "/airdrop" },
+        { key: "bank", label: "Bank", bg: "#1d4ed8", icon: "bank", cmd: "/bank" },
+        { key: "spotify", label: "Spotify", bg: "#1db954", icon: "spotify", cmd: "/radio" },
+        { key: "gps", label: "GPS", bg: "#f3f4f6", icon: "gps", cmd: "/gps" },
+        { key: "uber", label: "Uber", bg: "#090a0c", icon: "uber", cmd: "/taxi" },
+        { key: "yellow", label: "Yellow", bg: "#facc15", icon: "yellow", cmd: "/iklan" },
+        { key: "kontak", label: "Kontak", bg: "#64748b", icon: "kontak", cmd: "/contacts" },
+        { key: "x", label: "X", bg: "#090a0c", icon: "x", cmd: "/twt" },
+        { key: "market", label: "Marketplace", bg: "#f97316", icon: "market", cmd: "/shop" },
+        { key: "kamera", label: "Kamera", bg: "#d1d5db", icon: "kamera", cmd: "/cam" },
+        { key: "galeri", label: "Galeri", bg: "#ffffff", icon: "galeri", cmd: "" },
+        { key: "settings", label: "Pengaturan", bg: "#6b7280", icon: "settings", cmd: "" }
+    ];
+
+    const DOCK_APPS = [
+        { key: "call", label: "", bg: "#22c55e", icon: "call", cmd: "/call" },
+        { key: "car", label: "", bg: "#334155", icon: "car", cmd: "/mv" },
+        { key: "wa", label: "", bg: "#25d366", icon: "wa", screen: "wa" },
+        { key: "yt", label: "", bg: "#ffffff", icon: "yt", cmd: "" }
+    ];
+
+    const waChats = [
+        { id: "david", name: "David_Renaldy", preview: "Gas kumpul di pantai Santa Maria", time: "01:22", unread: 1, color: "#475569" },
+        { id: "admin", name: "Warga Xyron", preview: "Info server & event malam ini", time: "00:48", unread: 3, color: "#0284c7" },
+        { id: "mekanik", name: "Bengkel Kota", preview: "Mobil kamu sudah siap diambil", time: "Kemarin", unread: 0, color: "#ea580c" }
+    ];
+    const waMessages = {
+        david: [
+            { from: "them", text: "Bro posisi dimana?", time: "01:20" },
+            { from: "me", text: "Baru selesai spawn, bentar otw", time: "01:21" },
+            { from: "them", text: "Gas kumpul di pantai Santa Maria", time: "01:22" }
+        ],
+        admin: [{ from: "them", text: "Selamat datang di Xyron Roleplay!", time: "00:48" }],
+        mekanik: [{ from: "them", text: "Mobil kamu sudah siap diambil.", time: "Kemarin" }]
+    };
+    const waStatuses = [
+        { name: "Status Saya", text: "Sedang aktif di Xyron City", time: "Baru saja", color: "#25d366", mine: true },
+        { name: "David_Renaldy", text: "Sore santai di dermaga", time: "12 menit lalu", color: "#475569" },
+        { name: "Polisi Kota", text: "Patroli rutin jalur kota aktif", time: "28 menit lalu", color: "#2563eb" }
+    ];
+
+    let activeView = "home"; // home | wa | wa-chat | app
+    let waTab = "chat";      // chat | grup | status | panggilan | setelan
+    let activeChatId = "david";
+
+    function updateClock() {
+        const now = new Date();
+        document.getElementById("clockLabel").textContent =
+            `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        const days = ["MINGGU", "SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU"];
+        document.getElementById("calDay").textContent = days[now.getDay()];
+        document.getElementById("calDate").textContent = String(now.getDate());
     }
+    updateClock();
+    setInterval(updateClock, 30000);
 
-    function dispatchCommand(command, label) {
-        if (command) {
-            callBridge("runCommand", command);
-        }
-        if (isPreview) {
-            showPreviewToast(label || command || "Comando executado");
-        }
-    }
-
-    function openInventory() {
-        callBridge("openInventory");
-        if (isPreview) {
-            showPreviewToast("Tas dibuka");
-        }
-    }
-
-    function closePhone() {
-        callBridge("closePhone");
-        if (isPreview) {
-            showPreviewToast("Tutup HP");
-        }
-    }
-
-    function rememberRecent(screen) {
-        const appKey = topLevelScreens[screen];
-        if (!appKey) {
-            return;
-        }
-        state.recentApps = [appKey, ...state.recentApps.filter((item) => item !== appKey)].slice(0, 4);
-    }
-
-    function goHome() {
-        state.history = ["home"];
-        state.recentsVisible = false;
-        render();
-    }
-
-    function openScreen(screen) {
-        if (currentScreen() === screen) {
-            return;
-        }
-        state.history.push(screen);
-        state.recentsVisible = false;
-        rememberRecent(screen);
-        render();
-    }
-
-    function goBack() {
-        if (state.recentsVisible) {
-            state.recentsVisible = false;
-            render();
-            return;
-        }
-
-        if (state.history.length > 1) {
-            state.history.pop();
-            render();
-            return;
-        }
-
-        closePhone();
-    }
-
-    function toggleRecents() {
-        state.recentsVisible = !state.recentsVisible;
-        renderRecents();
-    }
-
-    function activateApp(config) {
-        if (config.screen) {
-            openScreen(config.screen);
-            return;
-        }
-        if (config.mode === "inventory") {
-            openInventory();
-            return;
-        }
-        if (config.command) {
-            dispatchCommand(config.command, `${config.label || "App"} acionado`);
-        }
-    }
-
-    function buildHomeButton(config, className) {
-        const button = document.createElement("button");
-        button.className = className;
-        button.type = "button";
-        button.dataset.appKey = config.key;
-        button.setAttribute("aria-label", config.label || "Atalho");
-        button.innerHTML = `
-            <div class="icon-tile ${config.className}">${iconLibrary[config.icon] || ""}</div>
-            ${config.label ? `<span class="app-label">${config.label}</span>` : ""}
-        `;
-        return button;
+    function makeTile(app) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "app-tile";
+        btn.innerHTML = `<div class="icon-box" style="background:${app.bg}">${icons[app.icon]}</div>${app.label ? `<span class="app-name">${app.label}</span>` : ""}`;
+        btn.addEventListener("click", () => {
+            if (app.screen === "wa") {
+                waTab = "chat";
+                showWhatsApp();
+            } else {
+                showGenericApp(app);
+            }
+        });
+        return btn;
     }
 
     function renderHome() {
-        const grid = document.getElementById("appsGrid");
-        const single = document.getElementById("singleApp");
-        grid.innerHTML = "";
-        single.innerHTML = "";
-
-        homeApps.forEach((app) => grid.appendChild(buildHomeButton(app, "app")));
-        single.appendChild(buildHomeButton(singleApp, "app"));
+        const g = document.getElementById("appsGrid");
+        const d = document.getElementById("dockGrid");
+        g.innerHTML = "";
+        d.innerHTML = "";
+        HOME_APPS.forEach((a) => g.appendChild(makeTile(a)));
+        DOCK_APPS.forEach((a) => d.appendChild(makeTile(a)));
     }
 
-    function getChatData() {
-        return whatsappChats.find((chat) => chat.id === state.activeChatId) || whatsappChats[0];
-    }
-
-    function renderWhatsAppList() {
-        return `
-            <section class="app-window whatsapp-window">
-                <div class="app-body">
-                    <header class="app-topbar whatsapp-topbar">
-                        <div>
-                            <div class="whatsapp-title">WhatsApp</div>
-                            <div class="app-subtitle">Tersambung ke HP RP</div>
-                        </div>
-                        <div class="app-tools">
-                            <span class="mini-line"></span>
-                            <span class="mini-dot"></span>
-                            <span class="mini-dot"></span>
-                        </div>
-                    </header>
-                    <div class="wa-tabs">
-                        <span class="active">Chat</span>
-                        <span>Status</span>
-                        <span>Panggilan</span>
-                        <span>Info</span>
-                    </div>
-                    <div class="wa-list">
-                        ${whatsappChats.map((chat) => `
-                            <button class="wa-chat-row" type="button" data-chat-id="${chat.id}">
-                                <span class="wa-avatar ${chat.tone}">${chat.name.slice(0, 1)}</span>
-                                <span class="wa-main">
-                                    <strong class="wa-name">${chat.name}</strong>
-                                    <span class="wa-preview">${chat.preview}</span>
-                                </span>
-                                <span class="wa-meta">
-                                    <span class="wa-time">${chat.time}</span>
-                                    ${chat.unread ? `<span class="wa-badge">${chat.unread}</span>` : `<span></span>`}
-                                </span>
-                            </button>
-                        `).join("")}
-                    </div>
-                </div>
-            </section>
-        `;
-    }
-
-    function renderWhatsAppChat() {
-        const chat = getChatData();
-        const messages = whatsappMessages[chat.id] || [];
-        return `
-            <section class="app-window whatsapp-window">
-                <section class="wa-chat-screen">
-                    <header class="wa-chat-top">
-                        <button class="surface-button" type="button" data-nav="back">‹</button>
-                        <div>
-                            <div class="whatsapp-title">${chat.name}</div>
-                            <div class="app-subtitle">sedang online</div>
-                        </div>
-                        <div class="app-tools">
-                            <span class="mini-dot"></span>
-                            <span class="mini-dot"></span>
-                        </div>
-                    </header>
-                    <div class="wa-thread">
-                        ${messages.map((message) => `
-                            <div class="wa-message ${message.from}">
-                                ${message.text}
-                                <small>${message.time}</small>
-                            </div>
-                        `).join("")}
-                    </div>
-                    <div>
-                        <div class="wa-quick-row">
-                            <button class="mini-action" type="button" data-quick-reply="Meluncur ke Nu sekarang.">Nu</button>
-                            <button class="mini-action" type="button" data-quick-reply="Kukirim di insta sekarang.">Insta</button>
-                            <button class="mini-action" type="button" data-command="/gps">Local</button>
-                        </div>
-                        <form class="wa-composer" data-chat-form>
-                            <input class="wa-input" id="waDraft" type="text" placeholder="Ketik pesan..." autocomplete="off">
-                            <button class="wa-send" type="submit">OK</button>
-                        </form>
-                    </div>
-                </section>
-            </section>
-        `;
-    }
-
-    function renderInstagram() {
-        return `
-            <section class="app-window instagram-window">
-                <div class="app-body">
-                    <header class="app-topbar ig-topbar">
-                        <div class="ig-logo">Instagram</div>
-                        <div class="app-tools" style="color:#141519;">
-                            <span class="mini-dot"></span>
-                            <span class="mini-line"></span>
-                            <span class="mini-dot"></span>
-                        </div>
-                    </header>
-                    <div class="ig-stories">
-                        ${instagramStories.map((story) => `
-                            <button class="ig-story" type="button" data-command="/loja">
-                                <span class="ig-ring">
-                                    <span class="ig-ring-inner">
-                                        <span class="ig-avatar" style="background:linear-gradient(135deg, ${story.colors[0]}, ${story.colors[1]});">${story.initials}</span>
-                                    </span>
-                                </span>
-                                <span>${story.name}</span>
-                            </button>
-                        `).join("")}
-                    </div>
-                    <div class="ig-feed">
-                        ${instagramPosts.map((post) => {
-                            const liked = state.likedPosts.has(post.id);
-                            const likes = liked ? post.likes + 1 : post.likes;
-                            return `
-                                <article class="ig-post">
-                                    <header class="ig-post-head">
-                                        <span class="wa-avatar pink" style="width:24px;height:24px;font-size:7px;">${post.user.slice(0, 1).toUpperCase()}</span>
-                                        <div>
-                                            <strong>${post.user}</strong>
-                                            <small>${post.place}</small>
-                                        </div>
-                                        <span class="ig-icon">•••</span>
-                                    </header>
-                                    <div class="ig-post-media" style="background:${post.media};">
-                                        <span class="ig-media-badge">${post.badge}</span>
-                                    </div>
-                                    <div class="ig-post-actions">
-                                        <div class="ig-action-left">
-                                            <button class="ig-icon ${liked ? "liked" : ""}" type="button" data-like-post="${post.id}">♥</button>
-                                            <button class="ig-icon" type="button">◦</button>
-                                            <button class="ig-icon" type="button">↗</button>
-                                        </div>
-                                        <button class="ig-icon" type="button">⌑</button>
-                                    </div>
-                                    <div class="ig-copy">
-                                        <div class="ig-likes">${likes.toLocaleString("id-ID")} suka</div>
-                                        <div class="ig-caption"><strong>${post.user}</strong>${post.caption}</div>
-                                        <div class="ig-chip-row">
-                                            <button class="ig-chip" type="button" data-command="/loja">Toko VIP</button>
-                                            <button class="ig-chip" type="button" data-command="/gps">Local</button>
-                                            <button class="ig-chip" type="button" data-command="/doc">Profil RP</button>
-                                        </div>
-                                    </div>
-                                </article>
-                            `;
-                        }).join("")}
-                    </div>
-                    <footer class="ig-bottom-nav">
-                        <span>⌂</span>
-                        <span>⌕</span>
-                        <span>＋</span>
-                        <span>♥</span>
-                        <span>◎</span>
-                    </footer>
-                </div>
-            </section>
-        `;
-    }
-
-    function renderBank() {
-        const hiddenBalance = "R$ •••••";
-        const balance = state.bankBalanceVisible ? "R$ 28.540,90" : hiddenBalance;
-        const content = state.bankTab === "pix"
-            ? `
-                <div class="bank-action-grid">
-                    <button class="bank-action-card bank-command" type="button" data-command="/atm">
-                        <small>Pix</small>
-                        <strong>Transfer sekarang</strong>
-                    </button>
-                    <button class="bank-action-card bank-command" type="button" data-command="/doc">
-                        <small>Docs</small>
-                        <strong>Identitas bank</strong>
-                    </button>
-                    <button class="bank-action-card bank-command" type="button" data-command="/gps">
-                        <small>Peta</small>
-                        <strong>Cabang terdekat</strong>
-                    </button>
-                    <button class="bank-action-card bank-command" type="button" data-command="/casa">
-                        <small>Rumah</small>
-                        <strong>Bayar properti</strong>
-                    </button>
-                </div>
-                <button class="bank-primary" type="button" data-command="/atm">Buka ATM</button>
-            `
-            : state.bankTab === "cards"
-                ? `
-                    <div class="bank-row">
-                        <div class="bank-mini-card">
-                            <small>Kartu</small>
-                            <strong>Akhiran 0931</strong>
-                        </div>
-                        <div class="bank-mini-card">
-                            <small>Limit</small>
-                            <strong>R$ 12.000</strong>
-                        </div>
-                        <div class="bank-mini-card">
-                            <small>Tagihan</small>
-                            <strong>R$ 1.842</strong>
-                        </div>
-                    </div>
-                    <div class="bank-list">
-                        <div class="bank-item">
-                            <span class="bank-item-icon">CR</span>
-                            <div><strong>Kredit tersedia</strong><small>Baru diperbarui</small></div>
-                            <span class="bank-item-value">R$ 10.158</span>
-                        </div>
-                        <div class="bank-item">
-                            <span class="bank-item-icon">PT</span>
-                            <div><strong>Cicilan berjalan</strong><small>2 aktif</small></div>
-                            <span class="bank-item-value">R$ 620</span>
-                        </div>
-                    </div>
-                    <button class="bank-primary" type="button" data-command="/atm">Kelola rekening</button>
-                `
-                : `
-                    <div class="bank-row">
-                        <div class="bank-mini-card">
-                            <small>Pix</small>
-                            <strong>Tersedia</strong>
-                        </div>
-                        <div class="bank-mini-card">
-                            <small>Limit</small>
-                            <strong>R$ 12.000</strong>
-                        </div>
-                        <div class="bank-mini-card">
-                            <small>Rekening</small>
-                            <strong>Premium</strong>
-                        </div>
-                    </div>
-                    <div class="bank-action-grid">
-                        <button class="bank-action-card bank-command" type="button" data-command="/atm">
-                            <small>Pintasan</small>
-                            <strong>Akses ATM</strong>
-                        </button>
-                        <button class="bank-action-card bank-command" type="button" data-command="/loja">
-                            <small>VIP</small>
-                            <strong>Toko bank</strong>
-                        </button>
-                        <button class="bank-action-card bank-command" type="button" data-command="/doc">
-                            <small>Docs</small>
-                            <strong>Mutasi singkat</strong>
-                        </button>
-                        <button class="bank-action-card bank-command" type="button" data-command="/casa">
-                            <small>Rumah</small>
-                            <strong>Pembayaran</strong>
-                        </button>
-                    </div>
-                    <div class="bank-list">
-                        ${bankTransactions.map((item) => `
-                            <div class="bank-item">
-                                <span class="bank-item-icon">${item.icon}</span>
-                                <div>
-                                    <strong>${item.title}</strong>
-                                    <small>${item.subtitle}</small>
-                                </div>
-                                <span class="bank-item-value">${item.value}</span>
-                            </div>
-                        `).join("")}
-                    </div>
-                    <button class="bank-primary" type="button" data-command="/atm">Masuk ke Bank</button>
-                `;
-
-        return `
-            <section class="app-window bank-window">
-                <div class="app-body">
-                    <header class="app-topbar bank-topbar">
-                        <div style="display:flex;align-items:center;gap:7px;">
-                            <span class="bank-mark">B</span>
-                            <div>
-                                <div class="app-title">BANK</div>
-                                <div class="app-subtitle">Rekening utama tersambung</div>
-                            </div>
-                        </div>
-                        <div class="app-tools">
-                            <span class="mini-dot"></span>
-                            <span class="mini-line"></span>
-                            <span class="mini-dot"></span>
-                        </div>
-                    </header>
-                    <div class="bank-shell">
-                        <div class="bank-tabs">
-                            <button class="bank-tab ${state.bankTab === "overview" ? "active" : ""}" type="button" data-bank-tab="overview">Ringkasan</button>
-                            <button class="bank-tab ${state.bankTab === "pix" ? "active" : ""}" type="button" data-bank-tab="pix">Pix</button>
-                            <button class="bank-tab ${state.bankTab === "cards" ? "active" : ""}" type="button" data-bank-tab="cards">Kartu</button>
-                        </div>
-                        <section class="bank-card">
-                            <small>Saldo tersedia</small>
-                            <div class="bank-balance-row">
-                                <div class="bank-balance">${balance}</div>
-                                <button class="bank-toggle" type="button" data-bank-toggle="balance">${state.bankBalanceVisible ? "Ocultar" : "Mostrar"}</button>
-                            </div>
-                        </section>
-                        ${content}
-                    </div>
-                </div>
-            </section>
-        `;
-    }
-
-    function renderNubank() {
-        const hiddenBalance = "R$ •••••";
-        const balance = state.bankBalanceVisible ? "R$ 28.540,90" : hiddenBalance;
-        const content = state.bankTab === "pix"
-            ? `
-                <div class="bank-row">
-                    <div class="bank-mini-card">
-                        <small>Kunci</small>
-                        <strong>cpf dan telepon aktif</strong>
-                    </div>
-                    <div class="bank-mini-card">
-                        <small>Tagih</small>
-                        <strong>buat kode QR langsung</strong>
-                    </div>
-                    <div class="bank-mini-card">
-                        <small>Mutasi</small>
-                        <strong>pix terakhir tersimpan</strong>
-                    </div>
-                </div>
-                <div class="bank-action-grid">
-                    <button class="bank-action-card bank-command" type="button" data-command="/atm">
-                        <small>Menu Pix</small>
-                        <strong>transfer sekarang</strong>
-                    </button>
-                    <button class="bank-action-card bank-command" type="button" data-command="/doc">
-                        <small>Salin tempel</small>
-                        <strong>tempel kode pix</strong>
-                    </button>
-                    <button class="bank-action-card bank-command" type="button" data-command="/gps">
-                        <small>Terima</small>
-                        <strong>tampilkan kode QR</strong>
-                    </button>
-                    <button class="bank-action-card bank-command" type="button" data-command="/casa">
-                        <small>Setor</small>
-                        <strong>pindahkan uang</strong>
-                    </button>
-                </div>
-                <button class="bank-primary" type="button" data-command="/atm">Ke menu Pix</button>
-            `
-            : state.bankTab === "cards"
-                ? `
-                    <div class="bank-row">
-                        <div class="bank-mini-card">
-                            <small>Kartu</small>
-                            <strong>akhiran 0931</strong>
-                        </div>
-                        <div class="bank-mini-card">
-                            <small>Limit</small>
-                            <strong>R$ 12.000,00</strong>
-                        </div>
-                        <div class="bank-mini-card">
-                            <small>Tagihan</small>
-                            <strong>R$ 1.842,39</strong>
-                        </div>
-                    </div>
-                    <div class="bank-list">
-                        <div class="bank-item">
-                            <span class="bank-item-icon">CV</span>
-                            <div><strong>Kartu virtual aktif</strong><small>siap belanja online</small></div>
-                            <span class="bank-item-value">ok</span>
-                        </div>
-                        <div class="bank-item">
-                            <span class="bank-item-icon">FT</span>
-                            <div><strong>Penutupan tagihan</strong><small>jatuh tempo 7 hari lagi</small></div>
-                            <span class="bank-item-value">R$ 620,13</span>
-                        </div>
-                    </div>
-                    <button class="bank-primary" type="button" data-command="/atm">Lihat kartuku</button>
-                `
-                : `
-                    <div class="bank-row">
-                        <div class="bank-mini-card">
-                            <small>Tabungan</small>
-                            <strong>target liburan aktif</strong>
-                        </div>
-                        <div class="bank-mini-card">
-                            <small>Kartu</small>
-                            <strong>limit R$ 12.000</strong>
-                        </div>
-                        <div class="bank-mini-card">
-                            <small>Pix</small>
-                            <strong>tersedia 24 jam</strong>
-                        </div>
-                    </div>
-                    <div class="bank-action-grid">
-                        <button class="bank-action-card bank-command" type="button" data-command="/atm">
-                            <small>Rekening</small>
-                            <strong>pantau saldo</strong>
-                        </button>
-                        <button class="bank-action-card bank-command" type="button" data-command="/loja">
-                            <small>Kartu</small>
-                            <strong>atur limit</strong>
-                        </button>
-                        <button class="bank-action-card bank-command" type="button" data-command="/doc">
-                            <small>Pix</small>
-                            <strong>transfer atau tagih</strong>
-                        </button>
-                        <button class="bank-action-card bank-command" type="button" data-command="/casa">
-                            <small>Jelajahi</small>
-                            <strong>fitur ungu baru</strong>
-                        </button>
-                    </div>
-                    <div class="bank-list">
-                        ${bankTransactions.map((item) => `
-                            <div class="bank-item">
-                                <span class="bank-item-icon">${item.icon}</span>
-                                <div>
-                                    <strong>${item.title}</strong>
-                                    <small>${item.subtitle}</small>
-                                </div>
-                                <span class="bank-item-value">${item.value}</span>
-                            </div>
-                        `).join("")}
-                    </div>
-                    <button class="bank-primary" type="button" data-command="/atm">Akses rekeningku</button>
-                `;
-
-        return `
-            <section class="app-window bank-window">
-                <div class="app-body">
-                    <header class="app-topbar bank-topbar">
-                        <div class="bank-header-row">
-                            <span class="bank-mark"><span>Nu</span></span>
-                            <div class="bank-toolset">
-                                <span class="bank-tool">?</span>
-                                <span class="bank-tool">$</span>
-                                <span class="bank-tool">+</span>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="app-title">Halo, Diogo</div>
-                            <div class="app-subtitle">Rekening Nubank tersambung di HP RP</div>
-                        </div>
-                    </header>
-                    <div class="bank-shell">
-                        <div class="bank-tabs">
-                            <button class="bank-tab ${state.bankTab === "overview" ? "active" : ""}" type="button" data-bank-tab="overview">Rekening</button>
-                            <button class="bank-tab ${state.bankTab === "pix" ? "active" : ""}" type="button" data-bank-tab="pix">Pix</button>
-                            <button class="bank-tab ${state.bankTab === "cards" ? "active" : ""}" type="button" data-bank-tab="cards">Kartu</button>
-                        </div>
-                        <section class="bank-card">
-                            <small>Rekening</small>
-                            <div class="bank-balance-row">
-                                <div class="bank-balance">${balance}</div>
-                                <button class="bank-toggle" type="button" data-bank-toggle="balance">${state.bankBalanceVisible ? "Ocultar" : "Mostrar"}</button>
-                            </div>
-                            <div class="bank-caption">Saldo yang bisa dipakai sekarang</div>
-                        </section>
-                        ${content}
-                    </div>
-                </div>
-            </section>
-        `;
-    }
-
-    function renderActionAttributes(action) {
-        const attrs = [];
-        if (action.command) {
-            attrs.push(`data-command="${action.command}"`);
-        }
-        if (action.screen) {
-            attrs.push(`data-open-screen="${action.screen}"`);
-        }
-        if (action.action === "inventory") {
-            attrs.push("data-open-inventory=\"true\"");
-        }
-        if (action.liveTheme) {
-            attrs.push(`data-live-theme="${action.liveTheme}"`);
-        }
-        if (action.liveAnnounce) {
-            attrs.push("data-live-announce=\"true\"");
-        }
-        return attrs.join(" ");
-    }
-
-    function renderUtilityApp(appKey) {
-        const config = utilityApps[appKey];
-        if (!config) {
-            return "";
-        }
-
-        const cards = config.cards.map((card) => `
-            <article class="utility-card">
-                <small>${card.eyebrow}</small>
-                <strong>${card.title}</strong>
-                <p>${card.text}</p>
-            </article>
-        `).join("");
-
-        const actions = config.actions.map((action) => `
-            <button class="utility-button ${action.primary ? "primary" : ""}" type="button" ${renderActionAttributes(action)}>${action.label}</button>
-        `).join("");
-
-        const newsBanner = appKey === "news"
-            ? `
-                <div class="utility-banner">
-                    <strong style="display:block;font-size:8px;margin-bottom:4px;color:#fff;">Status langsung</strong>
-                    <span id="opsStatusCopy">${state.liveAnnouncement}</span>
-                </div>
-            `
-            : "";
-
-        return `
-            <section
-                class="app-window utility-window"
-                style="--utility-accent:${config.accent};--utility-accent-deep:${config.accentDeep};--utility-bg:${config.bg};--utility-bg-deep:${config.bgDeep};"
-            >
-                <div class="app-body">
-                    <header class="app-topbar utility-topbar">
-                        <div style="display:flex;align-items:center;gap:8px;">
-                            <span class="utility-pulse"></span>
-                            <div>
-                                <div class="app-title">${config.title}</div>
-                                <div class="app-subtitle">${config.subtitle}</div>
-                            </div>
-                        </div>
-                        <div class="live-screen-pill">${config.pill}</div>
-                    </header>
-                    <div class="utility-shell">
-                        <section class="utility-hero">
-                            <span class="utility-eyebrow">${config.hero.eyebrow}</span>
-                            <strong>${config.hero.title}</strong>
-                            <p>${config.hero.text}</p>
-                        </section>
-                        <section class="utility-stat-grid">
-                            ${config.stats.map((item) => `
-                                <article class="utility-stat">
-                                    <strong>${item.value}</strong>
-                                    <span>${item.label}</span>
-                                </article>
-                            `).join("")}
-                        </section>
-                        ${newsBanner}
-                        <section class="utility-card-grid">${cards}</section>
-                        <section class="utility-actions">${actions}</section>
-                    </div>
-                </div>
-            </section>
-        `;
-    }
-
-    function renderMapsHome() {
-        return `
-            <section
-                class="app-window utility-window"
-                style="--utility-accent:#34c759;--utility-accent-deep:#167b41;--utility-bg:#081118;--utility-bg-deep:#02060a;"
-            >
-                <div class="app-body">
-                    <header class="app-topbar utility-topbar">
-                        <div style="display:flex;align-items:center;gap:8px;">
-                            <span class="utility-pulse" style="background:radial-gradient(circle at 35% 30%, rgba(255,255,255,0.4), transparent 36%), #34c759;"></span>
-                            <div>
-                                <div class="app-title">Maps</div>
-                                <div class="app-subtitle">Peta game, rute, dan zoom di HP</div>
-                            </div>
-                        </div>
-                        <div class="live-screen-pill">GPS</div>
-                    </header>
-                    <div class="utility-shell">
-                        <section class="utility-hero">
-                            <span class="utility-eyebrow">Rute aktif</span>
-                            <strong>Pusat Los Santos ke toko premium</strong>
-                            <p>Peta hanya tampil di dalam HP, lengkap dengan pintasan rute dan kontrol zoom.</p>
-                        </section>
-                        <section class="map-chip-row">
-                            <button class="map-chip" type="button" data-map-route="Rumah"><span>Tujuan</span><strong>Rumah</strong></button>
-                            <button class="map-chip" type="button" data-map-route="Kerja"><span>Tujuan</span><strong>Kerja</strong></button>
-                            <button class="map-chip" type="button" data-map-route="Toko"><span>Tujuan</span><strong>Toko</strong></button>
-                        </section>
-                        <div class="map-live-canvas" id="phoneMapCanvas"></div>
-                        <div class="map-live-actions">
-                            <button class="live-card-button" type="button" data-map-zoom="in">Zoom +</button>
-                            <button class="live-card-button" type="button" data-map-zoom="out">Zoom -</button>
-                            <button class="live-card-button" type="button" data-command="/gps">Kirim rute</button>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        `;
-    }
-
-    function renderMusicHome() {
-        return `
-            <section
-                class="app-window utility-window"
-                style="--utility-accent:#ff5878;--utility-accent-deep:#8e1036;--utility-bg:#15070f;--utility-bg-deep:#060204;"
-            >
-                <div class="app-body">
-                    <header class="app-topbar utility-topbar">
-                        <div style="display:flex;align-items:center;gap:8px;">
-                            <span class="utility-pulse" style="background:radial-gradient(circle at 35% 30%, rgba(255,255,255,0.4), transparent 36%), #ff5878;"></span>
-                            <div>
-                                <div class="app-title">Music</div>
-                                <div class="app-subtitle">Radio kendaraan dengan audio spasial</div>
-                            </div>
-                        </div>
-                        <div class="live-screen-pill">Audio</div>
-                    </header>
-                    <div class="utility-shell">
-                        <section class="utility-hero">
-                            <span class="utility-eyebrow">Now playing</span>
-                            <strong>Night Drive FM</strong>
-                            <p>Audio keluar dari app ini, bisa ganti ruang, bass lebih kuat, dan ada meter langsung.</p>
-                        </section>
-                        <div class="audio-meter"><div class="audio-meter-fill" id="audioMeterFill"></div></div>
-                        <div class="audio-row">
-                            <strong>Ruang aktif</strong>
-                            <span id="audioRoomLabel">Club | suara terpusat di panel</span>
-                        </div>
-                        <section class="music-station-grid">
-                            <article class="music-station">
-                                <strong>Night Drive FM</strong>
-                                <span>Synth lambat, bass kuat, panel tertutup.</span>
-                            </article>
-                            <article class="music-station">
-                                <strong>Garage Bass</strong>
-                                <span>Lebih bergema, treble lembut, suasana garasi.</span>
-                            </article>
-                        </section>
-                        <div class="map-live-actions">
-                            <button class="live-card-button" type="button" data-audio-toggle="true">Play / Pause</button>
-                            <button class="live-card-button" type="button" data-audio-room="club">Club</button>
-                            <button class="live-card-button" type="button" data-audio-room="garage">Garage</button>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        `;
-    }
-
-    function renderCalculator() {
-        return `
-            <section class="app-window calc-window">
-                <div class="app-body">
-                    <header class="app-topbar utility-topbar">
-                        <div style="display:flex;align-items:center;gap:8px;">
-                            <span class="utility-pulse" style="background:radial-gradient(circle at 35% 30%, rgba(255,255,255,0.4), transparent 36%), #f59e0b;"></span>
-                            <div>
-                                <div class="app-title">Calculator</div>
-                                <div class="app-subtitle">Hitung cepat di HP</div>
-                            </div>
-                        </div>
-                        <div class="live-screen-pill">Calc</div>
-                    </header>
-                    <div class="calc-shell">
-                        <section class="calc-display">
-                            <small>Hasil</small>
-                            <strong id="calcDisplay">${state.calcDisplay}</strong>
-                        </section>
-                        <section class="calc-keypad">
-                            <button class="calc-key function" type="button" data-calc-key="clear">AC</button>
-                            <button class="calc-key function" type="button" data-calc-key="delete">DEL</button>
-                            <button class="calc-key operator" type="button" data-calc-key="/">/</button>
-                            <button class="calc-key operator" type="button" data-calc-key="*">x</button>
-                            <button class="calc-key" type="button" data-calc-key="7">7</button>
-                            <button class="calc-key" type="button" data-calc-key="8">8</button>
-                            <button class="calc-key" type="button" data-calc-key="9">9</button>
-                            <button class="calc-key operator" type="button" data-calc-key="-">-</button>
-                            <button class="calc-key" type="button" data-calc-key="4">4</button>
-                            <button class="calc-key" type="button" data-calc-key="5">5</button>
-                            <button class="calc-key" type="button" data-calc-key="6">6</button>
-                            <button class="calc-key operator" type="button" data-calc-key="+">+</button>
-                            <button class="calc-key" type="button" data-calc-key="1">1</button>
-                            <button class="calc-key" type="button" data-calc-key="2">2</button>
-                            <button class="calc-key" type="button" data-calc-key="3">3</button>
-                            <button class="calc-key operator" type="button" data-calc-key="equals">=</button>
-                            <button class="calc-key" type="button" data-calc-key="0">0</button>
-                            <button class="calc-key" type="button" data-calc-key="00">00</button>
-                            <button class="calc-key" type="button" data-calc-key=".">.</button>
-                            <button class="calc-key function" type="button" data-open-inventory="true">INV</button>
-                        </section>
-                    </div>
-                </div>
-            </section>
-        `;
-    }
-
-    function mountRouteMap() {
-        const canvasHost = document.getElementById("phoneMapCanvas");
-        if (!canvasHost) {
-            if (phoneMapController) {
-                phoneMapController.destroy();
-                phoneMapController = null;
-            }
-            return;
-        }
-
-        phoneMapController = window.XyronExperiences.createRouteMap(canvasHost, {
-            runtime,
-            auto: !runtimeLowRamMode,
-            zoom: state.mapZoom,
-            progress: 0.22
-        });
-    }
-
-    function mountAudioStudio(autoplay) {
-        const meter = document.getElementById("audioMeterFill");
-        const roomLabel = document.getElementById("audioRoomLabel");
-        if (!meter || !roomLabel) {
-            if (audioMeterTimer) {
-                window.clearInterval(audioMeterTimer);
-                audioMeterTimer = null;
-            }
-            return;
-        }
-
-        if (!phoneAudioStudio) {
-            phoneAudioStudio = window.XyronExperiences.createSpatialStudio({});
-            phoneAudioStudio.setRoomPreset("club");
-        }
-
-        if (autoplay && phoneAudioStudio.resume) {
-            phoneAudioStudio.resume();
-        }
-        if (autoplay && phoneAudioStudio.setPlaying) {
-            phoneAudioStudio.setPlaying(true);
-        }
-
-        if (audioMeterTimer) {
-            window.clearInterval(audioMeterTimer);
-        }
-
-        audioMeterTimer = window.setInterval(() => {
-            if (!phoneAudioStudio) {
-                return;
-            }
-            const level = phoneAudioStudio.getMeterLevel();
-            meter.style.width = `${Math.max(12, Math.round(level * 100))}%`;
-            const room = phoneAudioStudio.getRoomName ? phoneAudioStudio.getRoomName() : "Club";
-            roomLabel.textContent = phoneAudioStudio.isPlaying()
-                ? `${room} | sumber aktif di panel`
-                : `${room} | menunggu`;
-        }, runtimeLowRamMode ? 260 : 180);
-    }
-
-    function teardownRuntimeExperiences(nextScreen) {
-        if (nextScreen !== "maps-home" && phoneMapController) {
-            phoneMapController.destroy();
-            phoneMapController = null;
-        }
-        if (nextScreen !== "music-home" && audioMeterTimer) {
-            window.clearInterval(audioMeterTimer);
-            audioMeterTimer = null;
-        }
-        if (nextScreen !== "music-home" && phoneAudioStudio && phoneAudioStudio.setPlaying) {
-            musicShouldResume = false;
-            phoneAudioStudio.setPlaying(false);
-        }
-    }
-
-    function formatCalculatorValue(value) {
-        if (!Number.isFinite(value)) {
-            return "Erro";
-        }
-        if (Math.abs(value) >= 1e9 || (Math.abs(value) > 0 && Math.abs(value) < 1e-6)) {
-            return value.toExponential(4);
-        }
-        return String(Number(value.toFixed(6)));
-    }
-
-    function readCalculatorNumber() {
-        const parsed = Number(state.calcDisplay);
-        return Number.isFinite(parsed) ? parsed : 0;
-    }
-
-    function applyCalculatorOperation(left, right, operator) {
-        if (operator === "+") {
-            return left + right;
-        }
-        if (operator === "-") {
-            return left - right;
-        }
-        if (operator === "*") {
-            return left * right;
-        }
-        if (operator === "/") {
-            return right === 0 ? Number.NaN : left / right;
-        }
-        return right;
-    }
-
-    function handleCalculatorInput(key) {
-        if (state.calcDisplay === "Erro" && key !== "clear") {
-            state.calcDisplay = "0";
-            state.calcStoredValue = null;
-            state.calcOperator = null;
-            state.calcReplaceDisplay = false;
-        }
-
-        if (key === "clear") {
-            state.calcDisplay = "0";
-            state.calcStoredValue = null;
-            state.calcOperator = null;
-            state.calcReplaceDisplay = false;
-            renderCurrentScreen();
-            return;
-        }
-
-        if (key === "delete") {
-            if (state.calcReplaceDisplay) {
-                state.calcDisplay = "0";
-                state.calcReplaceDisplay = false;
-            } else {
-                state.calcDisplay = state.calcDisplay.length > 1 ? state.calcDisplay.slice(0, -1) : "0";
-            }
-            renderCurrentScreen();
-            return;
-        }
-
-        if (["+", "-", "*", "/"].includes(key)) {
-            const currentValue = readCalculatorNumber();
-            if (state.calcStoredValue !== null && state.calcOperator && !state.calcReplaceDisplay) {
-                const result = applyCalculatorOperation(state.calcStoredValue, currentValue, state.calcOperator);
-                state.calcDisplay = formatCalculatorValue(result);
-                state.calcStoredValue = Number.isFinite(result) ? result : null;
-            } else {
-                state.calcStoredValue = currentValue;
-            }
-            state.calcOperator = key;
-            state.calcReplaceDisplay = true;
-            renderCurrentScreen();
-            return;
-        }
-
-        if (key === "equals") {
-            if (state.calcOperator && state.calcStoredValue !== null) {
-                const result = applyCalculatorOperation(state.calcStoredValue, readCalculatorNumber(), state.calcOperator);
-                state.calcDisplay = formatCalculatorValue(result);
-                state.calcStoredValue = null;
-                state.calcOperator = null;
-                state.calcReplaceDisplay = true;
-                renderCurrentScreen();
-            }
-            return;
-        }
-
-        if (key === ".") {
-            if (state.calcReplaceDisplay) {
-                state.calcDisplay = "0.";
-                state.calcReplaceDisplay = false;
-            } else if (!state.calcDisplay.includes(".")) {
-                state.calcDisplay += ".";
-            }
-            renderCurrentScreen();
-            return;
-        }
-
-        if (/^\d+$/.test(key)) {
-            if (state.calcReplaceDisplay || state.calcDisplay === "0") {
-                state.calcDisplay = key;
-            } else {
-                state.calcDisplay += key;
-            }
-            state.calcReplaceDisplay = false;
-            renderCurrentScreen();
-        }
-    }
-
-    function renderCurrentScreen(force = false) {
-        const screen = currentScreen();
-        const appViewport = document.getElementById("appViewport");
-        const homeShell = document.getElementById("homeShell");
-        teardownRuntimeExperiences(screen);
-
-        if (screen === "home") {
-            homeShell.classList.remove("hidden");
-            appViewport.classList.add("hidden");
-            if (force || appViewport.innerHTML) {
-                appViewport.innerHTML = "";
-            }
-            return;
-        }
-
-        homeShell.classList.add("hidden");
-        appViewport.classList.remove("hidden");
-
-        if (screen === "whatsapp-list") {
-            appViewport.innerHTML = renderWhatsAppList();
-            return;
-        }
-        if (screen === "whatsapp-chat") {
-            appViewport.innerHTML = renderWhatsAppChat();
-            return;
-        }
-        if (screen === "instagram-feed") {
-            appViewport.innerHTML = renderInstagram();
-            return;
-        }
-        if (screen === "bank-home") {
-            appViewport.innerHTML = renderNubank();
-            return;
-        }
-        if (screen === "maps-home") {
-            appViewport.innerHTML = renderMapsHome();
-            mountRouteMap();
-            return;
-        }
-        if (screen === "music-home") {
-            appViewport.innerHTML = renderMusicHome();
-            mountAudioStudio(true);
-            return;
-        }
-        if (screen === "calc-home") {
-            appViewport.innerHTML = renderCalculator();
-            return;
-        }
-        if (utilityApps[topLevelScreens[screen]]) {
-            appViewport.innerHTML = renderUtilityApp(topLevelScreens[screen]);
-            return;
-        }
-
+    function showHome() {
+        activeView = "home";
+        phoneScreen.classList.remove("wa-mode");
+        homeScreen.classList.remove("hidden");
+        appViewport.classList.add("hidden");
         appViewport.innerHTML = "";
     }
 
-    function renderRecents(force = false) {
-        const overlay = document.getElementById("recentsOverlay");
-        const nextKey = state.recentsVisible
-            ? `1:${state.recentApps.join("|")}`
-            : "0";
-        if (!force && recentsCacheKey === nextKey) {
-            return;
-        }
-        recentsCacheKey = nextKey;
-        if (!state.recentsVisible) {
-            overlay.classList.add("hidden");
-            overlay.innerHTML = "";
-            return;
-        }
-
-        overlay.classList.remove("hidden");
-        overlay.innerHTML = `
-            <div class="recents-title">App terbaru</div>
-            ${state.recentApps.length ? state.recentApps.map((appKey) => `
-                <button class="recent-card" type="button" data-recent-app="${appKey}">
-                    <span class="recent-chip">${recentMeta[appKey].label}</span>
-                    <strong>${recentMeta[appKey].label}</strong>
-                    <p>${recentMeta[appKey].preview}</p>
-                </button>
-            `).join("") : `<div class="recents-empty">Buka beberapa app agar muncul di daftar terbaru.</div>`}
+    function showGenericApp(app) {
+        activeView = "app";
+        phoneScreen.classList.remove("wa-mode");
+        homeScreen.classList.add("hidden");
+        appViewport.classList.remove("hidden");
+        appViewport.innerHTML = `
+            <div class="generic-app">
+                <div class="generic-top">
+                    <button class="generic-back" id="genBack">‹ Beranda</button>
+                    <strong>${app.label || app.key.toUpperCase()}</strong>
+                    <span></span>
+                </div>
+                <div class="generic-card">
+                    <div>Aplikasi <b>${app.label || app.key}</b> terhubung ke server Xyron Roleplay.</div>
+                    ${app.cmd ? `<button class="generic-btn" id="genRun">Jalankan (${app.cmd})</button>` : ""}
+                </div>
+            </div>
         `;
+        document.getElementById("genBack").addEventListener("click", showHome);
+        const runBtn = document.getElementById("genRun");
+        if (runBtn) runBtn.addEventListener("click", () => { sendCmd(app.cmd); closePhone(); });
     }
 
-    function render() {
-        renderCurrentScreen();
-        renderRecents();
-        syncRuntimeHud();
-        refreshClock();
+    function waBottomNavHtml() {
+        const navItems = [
+            { id: "chat", label: "Chat", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L4 20l1.1-4.3A8.5 8.5 0 1 1 21 11.5Z"/></svg>` },
+            { id: "grup", label: "Grup", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5M14 19c0-2 1.8-3.6 4-3.6 1.5 0 2.8.8 3.4 2.1"/></svg>` },
+            { id: "status", label: "Status", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8" stroke-dasharray="6 3"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>` },
+            { id: "panggilan", label: "Panggilan", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2-2c.3-.3.8-.4 1.2-.2 1.1.4 2.3.6 3.6.6a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.6 21 3 13.4 3 4a1 1 0 0 1 1-1h3.2a1 1 0 0 1 1 1c0 1.2.2 2.4.6 3.5.1.4 0 .9-.3 1.2l-1.9 2.1Z"/></svg>` },
+            { id: "setelan", label: "Setelan", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M4.9 4.9 6.3 6.3M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>` }
+        ];
+        return `<nav class="wa-bottom-nav">${navItems.map((it) => `
+            <button class="wa-nav-btn ${waTab === it.id ? "active" : ""}" data-watab="${it.id}">
+                ${it.svg}<span>${it.label}</span>
+            </button>`).join("")}</nav>`;
     }
 
-    function syncRuntimeHud(force = false) {
-        const status = document.getElementById("runtimeStatus");
-        const copy = document.getElementById("runtimeCopy");
-        const nextKey = `${currentScreen()}|${runtime.state.wsConnected ? "1" : "0"}|${state.liveAnnouncement}`;
-        if (!force && runtimeHudCacheKey === nextKey) {
-            return;
-        }
-        runtimeHudCacheKey = nextKey;
-        document.body.classList.toggle("compact-runtime", currentScreen() !== "home");
-        if (status) {
-            status.textContent = runtime.state.wsConnected ? "Live Sync" : "Live Off";
-        }
-        if (copy) {
-            copy.textContent = state.liveAnnouncement;
-        }
-    }
+    function showWhatsApp() {
+        activeView = "wa";
+        phoneScreen.classList.add("wa-mode");
+        homeScreen.classList.add("hidden");
+        appViewport.classList.remove("hidden");
 
-    function refreshClock(force = false) {
-        const clockLabel = document.getElementById("clockLabel");
-        if (!clockLabel) {
-            return;
+        let title = "Chat";
+        let bodyHtml = "";
+
+        if (waTab === "chat") {
+            title = "Chat";
+            bodyHtml = waChats.map((c) => `
+                <button class="wa-row" data-chat="${c.id}">
+                    <div class="wa-avatar" style="background:${c.color}">${c.name[0]}</div>
+                    <div class="wa-main">
+                        <span class="wa-name">${c.name}</span>
+                        <span class="wa-preview">${c.preview}</span>
+                    </div>
+                    <div class="wa-meta">
+                        <span class="wa-time">${c.time}</span>
+                        ${c.unread ? `<span class="wa-badge">${c.unread}</span>` : ""}
+                    </div>
+                </button>`).join("");
+        } else if (waTab === "status") {
+            title = "Status";
+            bodyHtml = `
+                <div class="status-card">
+                    <div style="font-size:11px;font-weight:700;color:#25d366;">Perbarui Status Saya</div>
+                    <input id="statusInput" type="text" placeholder="Tulis status terbaru...">
+                    <button id="statusPostBtn" type="button">Bagikan Status</button>
+                </div>
+                ${waStatuses.map((st) => `
+                    <div class="wa-row" style="cursor:default;">
+                        <div class="wa-avatar ${st.mine ? "" : "ring"}" style="background:${st.color}">${st.name[0]}</div>
+                        <div class="wa-main">
+                            <span class="wa-name">${st.name}</span>
+                            <span class="wa-preview">${st.text}</span>
+                        </div>
+                        <div class="wa-meta"><span class="wa-time">${st.time}</span></div>
+                    </div>`).join("")}
+            `;
+        } else if (waTab === "grup") {
+            title = "Grup";
+            bodyHtml = `<div class="wa-row"><div class="wa-avatar" style="background:#0ea5e9">X</div><div class="wa-main"><span class="wa-name">Komunitas Xyron RP</span><span class="wa-preview">Grup warga resmi</span></div></div>`;
+        } else if (waTab === "panggilan") {
+            title = "Panggilan";
+            bodyHtml = `<div class="wa-row"><div class="wa-avatar" style="background:#475569">D</div><div class="wa-main"><span class="wa-name">David_Renaldy</span><span class="wa-preview">Panggilan keluar · Kemarin</span></div></div>`;
+        } else {
+            title = "Setelan";
+            bodyHtml = `<div class="status-card"><div style="font-size:12px;font-weight:700;">WhatsApp Xyron</div><div style="font-size:11px;color:#8696a0;">Versi RP Modern · Tab tengah Status aktif</div></div>`;
         }
-        if (isPreview) {
-            if (force || lastClockValue !== "01:27") {
-                lastClockValue = "01:27";
-                clockLabel.textContent = "01:27";
-            }
-            return;
-        }
-        const now = new Date();
-        const value = now.toLocaleTimeString("id-ID", {
-            hour: "2-digit",
-            minute: "2-digit"
+
+        appViewport.innerHTML = `
+            <div class="wa-header">
+                <button class="wa-action-btn" id="waEditBtn">Edit</button>
+                <div class="wa-title">${title}</div>
+                <button class="wa-action-btn" id="waHomeBtn">Beranda</button>
+            </div>
+            <div class="wa-search-wrap">
+                <input class="wa-search" type="text" placeholder="Cari">
+            </div>
+            <div class="wa-content">${bodyHtml}</div>
+            ${waBottomNavHtml()}
+        `;
+
+        document.getElementById("waHomeBtn").addEventListener("click", showHome);
+        document.getElementById("waEditBtn").addEventListener("click", () => {
+            if (waTab !== "chat") { waTab = "chat"; showWhatsApp(); }
         });
-        if (!force && lastClockValue === value) {
-            return;
-        }
-        lastClockValue = value;
-        clockLabel.textContent = value;
-    }
-
-    function applyStageScale() {
-        if (isPreview) {
-            document.documentElement.style.setProperty("--stage-scale", "1");
-            return 1;
-        }
-
-        const scale = Math.min(
-            window.innerWidth / stageBase.width,
-            window.innerHeight / stageBase.height
-        );
-        const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
-        document.documentElement.style.setProperty("--stage-scale", safeScale.toFixed(4));
-        return safeScale;
-    }
-
-    function handleOverlayVisibilityChange(visible) {
-        overlayVisible = !!visible;
-        if (!overlayVisible) {
-            if (phoneMapController && phoneMapController.pause) {
-                phoneMapController.pause();
-            }
-            if (audioMeterTimer) {
-                window.clearInterval(audioMeterTimer);
-                audioMeterTimer = null;
-            }
-            if (phoneAudioStudio) {
-                musicShouldResume = phoneAudioStudio.isPlaying ? phoneAudioStudio.isPlaying() : false;
-                if (phoneAudioStudio.setPlaying) {
-                    phoneAudioStudio.setPlaying(false);
-                }
-            }
-            return;
-        }
-
-        if (currentScreen() === "maps-home" && phoneMapController && phoneMapController.resume) {
-            phoneMapController.resume();
-        }
-        if (currentScreen() === "music-home" && phoneAudioStudio) {
-            if (musicShouldResume && phoneAudioStudio.resume) {
-                phoneAudioStudio.resume();
-            }
-            if (musicShouldResume && phoneAudioStudio.setPlaying) {
-                phoneAudioStudio.setPlaying(true);
-            }
-            mountAudioStudio(false);
-        }
-        syncRuntimeHud(true);
-    }
-
-    function logRuntimeMetrics(source) {
-        const scale = applyStageScale();
-        const stage = document.querySelector(".stage");
-        const rect = stage ? stage.getBoundingClientRect() : { width: 0, height: 0 };
-        console.log(
-            `[PhoneUI] ${source} preview=${isPreview} window=${Math.round(window.innerWidth)}x${Math.round(window.innerHeight)} stage=${Math.round(rect.width)}x${Math.round(rect.height)} scale=${scale.toFixed(3)} dpr=${window.devicePixelRatio}`
-        );
-    }
-
-    async function enablePreviewHotReload() {
-        if (!isPreview || typeof fetch !== "function") {
-            return;
-        }
-
-        let baselineStamp = null;
-        let checking = false;
-
-        async function readStamp() {
-            const response = await fetch(window.location.href, {
-                method: "HEAD",
-                cache: "no-store"
+        appViewport.querySelectorAll("[data-watab]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                waTab = btn.dataset.watab;
+                showWhatsApp();
             });
-            return response.headers.get("last-modified") || response.headers.get("etag");
+        });
+        appViewport.querySelectorAll("[data-chat]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                activeChatId = btn.dataset.chat;
+                const found = waChats.find((x) => x.id === activeChatId);
+                if (found) found.unread = 0;
+                showWhatsAppChat();
+            });
+        });
+        const postBtn = document.getElementById("statusPostBtn");
+        if (postBtn) {
+            postBtn.addEventListener("click", () => {
+                const inp = document.getElementById("statusInput");
+                const txt = (inp && inp.value || "").trim();
+                if (!txt) return;
+                waStatuses[0].text = txt;
+                waStatuses[0].time = "Baru saja";
+                showWhatsApp();
+            });
         }
-
-        try {
-            baselineStamp = await readStamp();
-        } catch (error) {
-            return;
-        }
-
-        setInterval(async () => {
-            if (checking || document.hidden) {
-                return;
-            }
-
-            checking = true;
-            try {
-                const nextStamp = await readStamp();
-                if (baselineStamp && nextStamp && baselineStamp !== nextStamp) {
-                    window.location.reload();
-                    return;
-                }
-                if (nextStamp) {
-                    baselineStamp = nextStamp;
-                }
-            } catch (error) {
-                // Ignore preview polling failures.
-            } finally {
-                checking = false;
-            }
-        }, 900);
     }
 
-    document.addEventListener("click", (event) => {
-        const navButton = event.target.closest("[data-nav]");
-        if (navButton) {
-            const nav = navButton.dataset.nav;
-            if (nav === "back") {
-                goBack();
-            } else if (nav === "home") {
-                goHome();
-            } else if (nav === "recent") {
-                toggleRecents();
-            }
-            return;
-        }
+    function showWhatsAppChat() {
+        activeView = "wa-chat";
+        const chat = waChats.find((c) => c.id === activeChatId) || waChats[0];
+        const msgs = waMessages[chat.id] || [];
+        appViewport.innerHTML = `
+            <div class="wa-header" style="background:#111b21;">
+                <button class="wa-action-btn" id="waBackList">‹ Chat</button>
+                <div class="wa-title" style="font-size:14px;">${chat.name}</div>
+                <span style="width:32px;"></span>
+            </div>
+            <div class="wa-msgs" id="waMsgs">
+                ${msgs.map((m) => `<div class="msg-bubble ${m.from === "me" ? "msg-me" : "msg-them"}">${m.text}</div>`).join("")}
+            </div>
+            <div class="wa-compose">
+                <input id="waDraft" type="text" placeholder="Ketik pesan...">
+                <button class="wa-send" id="waSendBtn" type="button">➤</button>
+            </div>
+        `;
+        document.getElementById("waBackList").addEventListener("click", showWhatsApp);
+        const send = () => {
+            const inp = document.getElementById("waDraft");
+            const txt = (inp && inp.value || "").trim();
+            if (!txt) return;
+            if (!waMessages[chat.id]) waMessages[chat.id] = [];
+            waMessages[chat.id].push({ from: "me", text: txt, time: "Baru saja" });
+            chat.preview = txt;
+            chat.time = "Baru";
+            showWhatsAppChat();
+        };
+        document.getElementById("waSendBtn").addEventListener("click", send);
+    }
 
-        const appButton = event.target.closest("[data-app-key]");
-        if (appButton) {
-            const config = [...homeApps, singleApp].find((app) => app.key === appButton.dataset.appKey);
-            if (config) {
-                activateApp(config);
-            }
-            return;
-        }
-
-        const chatButton = event.target.closest("[data-chat-id]");
-        if (chatButton) {
-            state.activeChatId = chatButton.dataset.chatId;
-            openScreen("whatsapp-chat");
-            return;
-        }
-
-        const quickReply = event.target.closest("[data-quick-reply]");
-        if (quickReply) {
-            const input = document.getElementById("waDraft");
-            if (input) {
-                input.value = quickReply.dataset.quickReply;
-                input.focus();
-            }
-            return;
-        }
-
-        const recentCard = event.target.closest("[data-recent-app]");
-        if (recentCard) {
-            const targetApp = recentCard.dataset.recentApp;
-            const entryScreen = topLevelEntryScreen[targetApp];
-            if (entryScreen) {
-                state.history = ["home", entryScreen];
-                state.recentsVisible = false;
-                rememberRecent(entryScreen);
-                render();
-            }
-            return;
-        }
-
-        const voiceButton = event.target.closest("#voiceFab");
-        if (voiceButton) {
-            runtime.startVoiceCommand("phone");
-            if (isPreview) {
-                showPreviewToast("Ucapkan: nyalakan mesin, buka tas, Maps, Music, atau Nubank");
-            }
-            return;
-        }
-
-        const openScreenButton = event.target.closest("[data-open-screen]");
-        if (openScreenButton) {
-            openScreen(openScreenButton.dataset.openScreen);
-            return;
-        }
-
-        const openInventoryButton = event.target.closest("[data-open-inventory]");
-        if (openInventoryButton) {
-            openInventory();
-            return;
-        }
-
-        const calculatorButton = event.target.closest("[data-calc-key]");
-        if (calculatorButton) {
-            handleCalculatorInput(calculatorButton.dataset.calcKey);
-            return;
-        }
-
-        const mapRouteButton = event.target.closest("[data-map-route]");
-        if (mapRouteButton) {
-            dispatchCommand("/gps", `Rute ke ${mapRouteButton.dataset.mapRoute}`);
-            return;
-        }
-
-        const mapZoomButton = event.target.closest("[data-map-zoom]");
-        if (mapZoomButton && phoneMapController) {
-            const delta = mapZoomButton.dataset.mapZoom === "in" ? 0.12 : -0.12;
-            state.mapZoom = Math.max(0.75, Math.min(1.9, state.mapZoom + delta));
-            phoneMapController.update({ zoom: state.mapZoom });
-            return;
-        }
-
-        const audioToggle = event.target.closest("[data-audio-toggle]");
-        if (audioToggle) {
-            if (!phoneAudioStudio) {
-                phoneAudioStudio = window.XyronExperiences.createSpatialStudio({});
-            }
-            if (phoneAudioStudio.resume) {
-                phoneAudioStudio.resume();
-            }
-            const playing = phoneAudioStudio.toggle();
-            showPreviewToast(playing ? "Music ligado" : "Music pausado");
-            return;
-        }
-
-        const audioRoom = event.target.closest("[data-audio-room]");
-        if (audioRoom) {
-            if (!phoneAudioStudio) {
-                phoneAudioStudio = window.XyronExperiences.createSpatialStudio({});
-            }
-            phoneAudioStudio.setRoomPreset(audioRoom.dataset.audioRoom);
-            const label = document.getElementById("audioRoomLabel");
-            if (label) {
-                const roomName = phoneAudioStudio.getRoomName ? phoneAudioStudio.getRoomName() : audioRoom.dataset.audioRoom;
-                label.textContent = `${roomName} | suasana diperbarui`;
-            }
-            return;
-        }
-
-        const liveTheme = event.target.closest("[data-live-theme]");
-        if (liveTheme) {
-            if (liveTheme.dataset.liveTheme === "amber") {
-                document.documentElement.style.setProperty("--screen-bg", "radial-gradient(circle at 50% 18%, rgba(201, 132, 44, 0.18), transparent 28%), linear-gradient(180deg, #0b0c10 0%, #050608 100%)");
-            } else {
-                document.documentElement.style.setProperty("--screen-bg", "radial-gradient(circle at 50% 18%, rgba(60, 89, 148, 0.16), transparent 28%), linear-gradient(180deg, #0b0c10 0%, #050608 100%)");
-            }
-            showPreviewToast("Tema diterapkan");
-            return;
-        }
-
-        const liveAnnounce = event.target.closest("[data-live-announce]");
-        if (liveAnnounce) {
-            state.liveAnnouncement = "Anuncio global enviado pela malha live";
-            const copy = document.getElementById("opsStatusCopy");
-            if (copy) {
-                copy.textContent = state.liveAnnouncement;
-            }
-            showPreviewToast("Pengumuman dikirim");
-            return;
-        }
-
-        const commandButton = event.target.closest("[data-command]");
-        if (commandButton) {
-            dispatchCommand(commandButton.dataset.command, "Acao disparada");
-            return;
-        }
-
-        const likeButton = event.target.closest("[data-like-post]");
-        if (likeButton) {
-            const postId = likeButton.dataset.likePost;
-            if (state.likedPosts.has(postId)) {
-                state.likedPosts.delete(postId);
-            } else {
-                state.likedPosts.add(postId);
-            }
-            renderCurrentScreen();
-            renderRecents();
-            return;
-        }
-
-        const bankTabButton = event.target.closest("[data-bank-tab]");
-        if (bankTabButton) {
-            state.bankTab = bankTabButton.dataset.bankTab;
-            renderCurrentScreen();
-            return;
-        }
-
-        const bankToggle = event.target.closest("[data-bank-toggle]");
-        if (bankToggle) {
-            state.bankBalanceVisible = !state.bankBalanceVisible;
-            renderCurrentScreen();
+    document.getElementById("homeBar").addEventListener("click", () => {
+        if (activeView === "home") {
+            closePhone();
+        } else {
+            showHome();
         }
     });
 
-    document.addEventListener("submit", (event) => {
-        const form = event.target.closest("[data-chat-form]");
-        if (!form) {
-            return;
-        }
-
-        event.preventDefault();
-        const input = form.querySelector("input");
-        if (!input) {
-            return;
-        }
-
-        const value = input.value.trim();
-        if (!value) {
-            return;
-        }
-
-        const list = whatsappMessages[state.activeChatId] || [];
-        list.push({ from: "me", text: value, time: "sekarang" });
-        whatsappMessages[state.activeChatId] = list;
-        input.value = "";
-        renderCurrentScreen();
+    window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closePhone();
     });
 
-    window.XyronHydrate = () => {
-        overlayVisible = document.documentElement.dataset.xyronVisible !== "0";
-        refreshClock(true);
-        syncRuntimeHud(true);
-        requestAnimationFrame(() => logRuntimeMetrics("hydrate"));
-    };
-
-    window.addEventListener("resize", () => {
-        applyStageScale();
-        if (!isPreview) {
-            requestAnimationFrame(() => logRuntimeMetrics("resize"));
-        }
-    });
-
-    window.addEventListener("xyron:live-status", (event) => {
-        const connected = !!(event.detail && event.detail.connected);
-        state.liveAnnouncement = connected
-            ? "WebSocket tersambung: pengumuman dan tema langsung"
-            : "Hot-reload menunggu. Polling cadangan aktif.";
-        syncRuntimeHud();
-        const ops = document.getElementById("opsStatusCopy");
-        if (ops) {
-            ops.textContent = state.liveAnnouncement;
-        }
-    });
-
-    window.addEventListener("xyron:announcement", (event) => {
-        const message = (event.detail && event.detail.message) || "Update langsung diterima";
-        state.liveAnnouncement = message;
-        syncRuntimeHud();
-        showPreviewToast(message);
-        const ops = document.getElementById("opsStatusCopy");
-        if (ops) {
-            ops.textContent = message;
-        }
-    });
-
-    window.addEventListener("xyron:voice-result", (event) => {
-        const detail = event.detail || {};
-        const intent = detail.intent || {};
-        const transcript = detail.transcript || "";
-        if (intent.kind === "screen" && intent.value) {
-            openScreen(intent.value);
-        }
-        if (intent.kind === "inventory") {
-            openInventory();
-        }
-        if (transcript) {
-            showPreviewToast(`Suara: ${transcript}`);
-        }
-    });
-
-    window.addEventListener("xyron:voice-error", () => {
-        showPreviewToast("Suara belum tersedia");
-    });
-
-    window.XyronOverlayVisibilityChanged = handleOverlayVisibilityChange;
+    window.XyronHydrate = () => renderHome();
     renderHome();
-    render();
-    applyStageScale();
-    handleOverlayVisibilityChange(document.documentElement.dataset.xyronVisible !== "0");
-    enablePreviewHotReload();
-    setInterval(refreshClock, 30000);
-    requestAnimationFrame(() => logRuntimeMetrics("boot"));
 </script>
 </body>
 </html>

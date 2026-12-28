@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include "imgui.h"
 
 class NativeChatBox;
@@ -16,6 +18,12 @@ public:
         TabSettings,
         TabExit,
         TabCount
+    };
+
+    enum EditorPage {
+        EditorNone = 0,
+        EditorOnFoot,
+        EditorVehicle
     };
 
     bool IsOpen() const { return m_open; }
@@ -46,12 +54,36 @@ private:
         float sliderRight = 0.0f;
     };
 
+    struct HudControlItem {
+        const char* id;
+        const char* label;
+        float normX;
+        float normY;
+        float sizeScale;  // 0.5..1.5
+        float opacity;    // 0.25..1.0
+    };
+
     Layout ComputeLayout(const ImVec2& displaySize) const;
     int GetRowCount(Tab tab) const;
     void ApplySliderValue(Tab tab, int rowIndex, float fraction,
                           NativeRadarCrosshair& radar, NativeChatBox& chat);
     void ActivateRow(Tab tab, int rowIndex,
                      NativeRadarCrosshair& radar, NativeChatBox& chat, NativeScoreboard& scoreboard);
+
+    void EnsureHudEditorDefaultsLoaded();
+    void ResetHudEditorPage(EditorPage page);
+    void SaveHudEditorLayout() const;
+    void RenderHudEditor(ImDrawList* draw, const ImVec2& displaySize);
+    bool OnHudEditorTouch(int type, float fx, float fy);
+
+    std::array<HudControlItem, 6> m_onFootItems{};
+    std::array<HudControlItem, 7> m_vehicleItems{};
+    bool m_hudDefaultsLoaded = false;
+
+    EditorPage m_editorPage = EditorNone;
+    int m_selectedItemIdx = 0;
+    bool m_draggingItem = false;
+    int m_editorSliderDrag = -1;  // 0 = size, 1 = opacity
 
     bool m_open = false;
     Tab m_activeTab = TabControls;
@@ -60,9 +92,8 @@ private:
 
     int m_draggingSliderRow = -1;
 
-    // Runtime-backed values
-    int m_renderDistance = 80;       // 30..160 m
-    int m_audioVolume = 50;          // 0..100 %
+    int m_renderDistance = 80;
+    int m_audioVolume = 50;
     bool m_audioStreamEnabled = true;
     bool m_effectsEnabled = true;
     bool m_hudVisible = true;

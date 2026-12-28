@@ -525,6 +525,7 @@
         android:clickable="true"
         android:focusable="true"
         android:foreground="?android:attr/selectableItemBackgroundBorderless"
+        android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@+id/hud_money_row"
         app:layout_constraintEnd_toStartOf="@+id/hud_money_row"
         app:layout_constraintTop_toTopOf="@+id/hud_money_row" />
