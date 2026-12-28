@@ -5,6 +5,8 @@
 #include "WidgetGta.h"
 #include "main.h"
 #include "game/game.h"
+#include "game/util.h"
+#include "game/Entity/CPedGTA.h"
 #include "game/GTASAEngineApi.h"
 #include "game/GTASAEnginePedInputBindings.h"
 #include "net/netgame.h"
@@ -345,7 +347,8 @@ eWidgetState ProcessFixedWidget(CWidgetGta* pWidget)
 {
     WidgetIDs widgetType = GetWidgetTypeFromWidget(pWidget);
 
-    CPlayerPed *pPlayerPed = pGame->FindPlayerPed();
+    CPlayerPed *pPlayerPed = pGame ? pGame->FindPlayerPed() : nullptr;
+    if (!pPlayerPed) return STATE_NONE;
     switch(widgetType)
     {
         case -1:
@@ -505,6 +508,26 @@ struct LiveDefaultRect {
     float normH = 0.14f;
 };
 
+struct WidgetBaselineSnapshot {
+    bool valid = false;
+    float minX = 0.0f;
+    float maxX = 0.0f;
+    float minY = 0.0f;
+    float maxY = 0.0f;
+    float extraL = 0.0f;
+    float extraR = 0.0f;
+    float extraT = 0.0f;
+    float extraB = 0.0f;
+    uint8_t baseAlpha = 255;
+
+    bool appliedActive = false;
+    float appliedMinX = 0.0f;
+    float appliedMaxX = 0.0f;
+    float appliedMinY = 0.0f;
+    float appliedMaxY = 0.0f;
+    uint8_t appliedAlpha = 255;
+};
+
 struct WidgetOverrideEntry {
     bool customized = false;
     float normX = 0.5f;
@@ -515,9 +538,14 @@ struct WidgetOverrideEntry {
 
 std::mutex g_hudOverrideMutex;
 std::array<LiveDefaultRect, WidgetIDs::NUM_WIDGETS> g_liveDefaultRects{};
+std::array<WidgetBaselineSnapshot, WidgetIDs::NUM_WIDGETS> g_widgetBaselines{};
 std::array<WidgetOverrideEntry, WidgetIDs::NUM_WIDGETS> g_footOverrides{};
 std::array<WidgetOverrideEntry, WidgetIDs::NUM_WIDGETS> g_vehOverrides{};
 bool g_hudDiskLoaded = false;
+
+bool NearlyEqual(float a, float b) {
+    return std::fabs(a - b) <= 0.75f;
+}
 
 int ResolveIniKeyToWidget(const char* id, bool& outInVehicle) {
     if (!id) return -1;
@@ -692,7 +720,7 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
 
     CWidgetButton__Update(thiz);
 
-    if (!thiz || !RsGlobal || RsGlobal->maximumWidth <= 0 || RsGlobal->maximumHeight <= 0) {
+    if (!thiz || !pNetGame || !RsGlobal || RsGlobal->maximumWidth <= 0 || RsGlobal->maximumHeight <= 0) {
         return;
     }
 
@@ -708,29 +736,13 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
 
     const bool screenXNormal = (thiz->m_RectScreen.left <= thiz->m_RectScreen.right);
     const bool screenYNormal = (thiz->m_RectScreen.top <= thiz->m_RectScreen.bottom);
-    const float defMinX = std::min(thiz->m_RectScreen.left, thiz->m_RectScreen.right);
-    const float defMaxX = std::max(thiz->m_RectScreen.left, thiz->m_RectScreen.right);
-    const float defMinY = std::min(thiz->m_RectScreen.top, thiz->m_RectScreen.bottom);
-    const float defMaxY = std::max(thiz->m_RectScreen.top, thiz->m_RectScreen.bottom);
-    const float defW = defMaxX - defMinX;
-    const float defH = defMaxY - defMinY;
-    if (defW <= 2.0f || defH <= 2.0f) {
-        return;
-    }
-
-    CPlayerPed* pPlayerPed = pGame ? pGame->FindPlayerPed() : nullptr;
-    const bool inVehicle = pPlayerPed && (pPlayerPed->IsInVehicle() || pPlayerPed->IsInJetpackMode());
-
-    WidgetOverrideEntry ov{};
-    {
-        std::lock_guard<std::mutex> lock(g_hudOverrideMutex);
-        RecordLiveDefaultRectLocked(wid, (defMinX + defMaxX) * 0.5f / sw,
-                                    (defMinY + defMaxY) * 0.5f / sh, defW / sw, defH / sh);
-        const auto& table = inVehicle ? g_vehOverrides : g_footOverrides;
-        ov = table[wid];
-    }
-
-    if (!ov.customized) {
+    const float curMinX = std::min(thiz->m_RectScreen.left, thiz->m_RectScreen.right);
+    const float curMaxX = std::max(thiz->m_RectScreen.left, thiz->m_RectScreen.right);
+    const float curMinY = std::min(thiz->m_RectScreen.top, thiz->m_RectScreen.bottom);
+    const float curMaxY = std::max(thiz->m_RectScreen.top, thiz->m_RectScreen.bottom);
+    const float curW = curMaxX - curMinX;
+    const float curH = curMaxY - curMinY;
+    if (curW <= 2.0f || curH <= 2.0f) {
         return;
     }
 
@@ -740,11 +752,67 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     const float padMaxX = std::max(thiz->m_RectPaddedScreen.left, thiz->m_RectPaddedScreen.right);
     const float padMinY = std::min(thiz->m_RectPaddedScreen.top, thiz->m_RectPaddedScreen.bottom);
     const float padMaxY = std::max(thiz->m_RectPaddedScreen.top, thiz->m_RectPaddedScreen.bottom);
-    const float extraL = std::max(0.0f, defMinX - padMinX);
-    const float extraR = std::max(0.0f, padMaxX - defMaxX);
-    const float extraT = std::max(0.0f, defMinY - padMinY);
-    const float extraB = std::max(0.0f, padMaxY - defMaxY);
 
+    CPedGTA* rawPed = GamePool_FindPlayerPed();
+    const bool inVehicle = (rawPed != nullptr) && rawPed->IsInVehicle();
+
+    WidgetOverrideEntry ov{};
+    WidgetBaselineSnapshot base{};
+    bool restoreOriginal = false;
+    {
+        std::lock_guard<std::mutex> lock(g_hudOverrideMutex);
+        WidgetBaselineSnapshot& snap = g_widgetBaselines[wid];
+        const bool isSameAsApplied = snap.appliedActive &&
+                NearlyEqual(curMinX, snap.appliedMinX) &&
+                NearlyEqual(curMaxX, snap.appliedMaxX) &&
+                NearlyEqual(curMinY, snap.appliedMinY) &&
+                NearlyEqual(curMaxY, snap.appliedMaxY);
+        if (!snap.valid || !isSameAsApplied) {
+            snap.valid = true;
+            snap.minX = curMinX;
+            snap.maxX = curMaxX;
+            snap.minY = curMinY;
+            snap.maxY = curMaxY;
+            snap.extraL = std::max(0.0f, curMinX - padMinX);
+            snap.extraR = std::max(0.0f, padMaxX - curMaxX);
+            snap.extraT = std::max(0.0f, curMinY - padMinY);
+            snap.extraB = std::max(0.0f, padMaxY - curMaxY);
+            snap.baseAlpha = thiz->m_Color.a > 0 ? thiz->m_Color.a : 255;
+        } else if (thiz->m_Color.a > 0 && (!snap.appliedActive || thiz->m_Color.a != snap.appliedAlpha)) {
+            snap.baseAlpha = thiz->m_Color.a;
+        }
+
+        const float baseW = snap.maxX - snap.minX;
+        const float baseH = snap.maxY - snap.minY;
+        RecordLiveDefaultRectLocked(wid, (snap.minX + snap.maxX) * 0.5f / sw,
+                                    (snap.minY + snap.maxY) * 0.5f / sh, baseW / sw, baseH / sh);
+
+        const auto& table = inVehicle ? g_vehOverrides : g_footOverrides;
+        ov = table[wid];
+        if (!ov.customized && snap.appliedActive) {
+            restoreOriginal = true;
+            snap.appliedActive = false;
+        }
+        base = snap;
+    }
+
+    if (!ov.customized) {
+        if (restoreOriginal && base.valid) {
+            ApplyOrderedRect(thiz->m_RectScreen, base.minX, base.maxX, base.minY, base.maxY,
+                             screenXNormal, screenYNormal);
+            ApplyOrderedRect(thiz->m_RectPaddedScreen,
+                             base.minX - base.extraL, base.maxX + base.extraR,
+                             base.minY - base.extraT, base.maxY + base.extraB,
+                             padXNormal, padYNormal);
+            if (thiz->m_Color.a > 0) {
+                thiz->m_Color.a = base.baseAlpha;
+            }
+        }
+        return;
+    }
+
+    const float defW = base.maxX - base.minX;
+    const float defH = base.maxY - base.minY;
     const float newW = defW * ov.sizeScale;
     const float newH = defH * ov.sizeScale;
     const float newCx = std::clamp(ov.normX * sw, newW * 0.5f, std::max(newW * 0.5f, sw - newW * 0.5f));
@@ -757,15 +825,28 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
 
     ApplyOrderedRect(thiz->m_RectScreen, nMinX, nMaxX, nMinY, nMaxY, screenXNormal, screenYNormal);
     ApplyOrderedRect(thiz->m_RectPaddedScreen,
-                     nMinX - extraL * ov.sizeScale,
-                     nMaxX + extraR * ov.sizeScale,
-                     nMinY - extraT * ov.sizeScale,
-                     nMaxY + extraB * ov.sizeScale,
+                     nMinX - base.extraL * ov.sizeScale,
+                     nMaxX + base.extraR * ov.sizeScale,
+                     nMinY - base.extraT * ov.sizeScale,
+                     nMaxY + base.extraB * ov.sizeScale,
                      padXNormal, padYNormal);
 
+    uint8_t outAlpha = thiz->m_Color.a;
     if (thiz->m_Color.a > 0) {
-        const float scaledA = std::clamp(static_cast<float>(thiz->m_Color.a) * ov.opacity, 20.0f, 255.0f);
-        thiz->m_Color.a = static_cast<uint8_t>(scaledA);
+        const float scaledA = std::clamp(static_cast<float>(base.baseAlpha) * ov.opacity, 20.0f, 255.0f);
+        outAlpha = static_cast<uint8_t>(scaledA);
+        thiz->m_Color.a = outAlpha;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(g_hudOverrideMutex);
+        WidgetBaselineSnapshot& snap = g_widgetBaselines[wid];
+        snap.appliedActive = true;
+        snap.appliedMinX = nMinX;
+        snap.appliedMaxX = nMaxX;
+        snap.appliedMinY = nMinY;
+        snap.appliedMaxY = nMaxY;
+        snap.appliedAlpha = outAlpha;
     }
 }
 

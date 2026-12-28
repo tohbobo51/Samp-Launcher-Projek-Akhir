@@ -1302,7 +1302,18 @@ bool CLocalPlayer::Spawn()
 void CLocalPlayer::HandleClassSelection()
 {
 	m_bClearedToSpawn = false;
+	if (!m_pPlayerPed && pGame) {
+		m_pPlayerPed = pGame->FindPlayerPed();
+	}
 	if (m_pPlayerPed) {
+		if (!m_pPlayerPed->m_pPed) {
+			CPedGTA* livePed = GamePool_FindPlayerPed();
+			if (livePed) {
+				m_pPlayerPed->m_pPed = livePed;
+				m_pPlayerPed->m_dwGTAId = 1;
+				SetPlayerPedPtrRecord(0, livePed);
+			}
+		}
 		m_pPlayerPed->SetInitialState();
 		m_pPlayerPed->SetHealth(100.0f);
 		m_pPlayerPed->TogglePlayerControllable(false);

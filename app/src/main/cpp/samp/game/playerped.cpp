@@ -142,7 +142,7 @@ CPlayerPed::CPlayerPed(int iNum, int iSkin, float fX, float fY, float fZ, float 
 
 CPlayerPed::~CPlayerPed()
 {
-    auto modelId = m_pPed->m_nModelIndex;
+    auto modelId = m_pPed ? m_pPed->m_nModelIndex : 0;
 	FLog("Destroying PlayerPed(%d)", m_bytePlayerNumber);
 
 	memset(&RemotePlayerKeys[m_bytePlayerNumber], 0, sizeof(PAD_KEYS));
@@ -182,7 +182,9 @@ CPlayerPed::~CPlayerPed()
 
 	}
 
-    Xyron::Streaming::RemoveModelIfNoRefs(modelId);
+    if (modelId) {
+        Xyron::Streaming::RemoveModelIfNoRefs(modelId);
+    }
 }
 
 
@@ -304,12 +306,15 @@ void CPlayerPed::RemoveFromVehicleAndPutAt(float fX, float fY, float fZ)
 // 0.3.7
 uint8_t CPlayerPed::GetActionTrigger()
 {
+    if (!m_pPed) return 0;
     return (uint8_t)m_pPed->m_nPedState;
 }
 
 void CPlayerPed::SetActionTrigger(uint8_t action)
 {
-	m_pPed->m_nPedState = (ePedState)action;
+	if (m_pPed) {
+		m_pPed->m_nPedState = (ePedState)action;
+	}
 }
 
 void CPlayerPed::SetDead()
@@ -583,7 +588,9 @@ void CPlayerPed::RemoveWeaponWhenEnteringVehicle()
 // 0.3.7
 void CPlayerPed::SetInitialState()
 {
-    GTASAEngineApi::SetPlayerPedInitialState(m_pPed);
+    if (m_pPed) {
+        GTASAEngineApi::SetPlayerPedInitialState(m_pPed);
+    }
 }
 // 0.3.7
 void CPlayerPed::RestartIfWastedAt(CVector *vecRestart, float fRotation)
@@ -1587,8 +1594,8 @@ bool CPlayerPed::IsInJetpackMode()
 		return GetTaskTypeFromTask(m_pPed->Tasks->pdwJumpJetPack) == 1303;
 	}*/
 
-    if(m_pPed && m_pPed->IsAdded() && !IsInVehicle()) {
-        return m_pPed->GetIntelligence()->GetTaskJetPack();
+    if(m_pPed && m_pPed->IsAdded() && !IsInVehicle() && m_pPed->GetIntelligence()) {
+        return m_pPed->GetIntelligence()->GetTaskJetPack() != nullptr;
     }
     return false;
 }

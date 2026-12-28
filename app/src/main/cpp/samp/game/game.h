@@ -77,6 +77,14 @@ public:
 		if (m_pGamePlayer == nullptr) {
 			m_pGamePlayer = new CPlayerPed();
 		}
+		if (m_pGamePlayer && !m_pGamePlayer->m_pPed) {
+			CPedGTA* livePed = GamePool_FindPlayerPed();
+			if (livePed) {
+				m_pGamePlayer->m_pPed = livePed;
+				m_pGamePlayer->m_dwGTAId = 1;
+				SetPlayerPedPtrRecord(0, livePed);
+			}
+		}
 		return m_pGamePlayer;
 	}
 
