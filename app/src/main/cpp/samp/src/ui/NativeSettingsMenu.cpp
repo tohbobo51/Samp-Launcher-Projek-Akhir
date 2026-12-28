@@ -245,16 +245,13 @@ void NativeSettingsMenu::SaveHudEditorLayout() const {
     std::snprintf(path, sizeof(path), "%sSAMP/hud_layout.ini", g_pszStorage);
     std::FILE* fp = std::fopen(path, "w");
     if (!fp) return;
-    std::fprintf(fp, "# xyron_hud_v2
-");
+    std::fprintf(fp, "# xyron_hud_v2\n");
     for (const auto& item : m_onFootItems) {
-        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f,%d
-",
+        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f,%d\n",
                      item.id, item.normX, item.normY, item.sizeScale, item.opacity, item.customized ? 1 : 0);
     }
     for (const auto& item : m_vehicleItems) {
-        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f,%d
-",
+        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f,%d\n",
                      item.id, item.normX, item.normY, item.sizeScale, item.opacity, item.customized ? 1 : 0);
     }
     std::fclose(fp);
