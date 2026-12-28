@@ -60,8 +60,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStream;
 import android.widget.EditText;
 import android.widget.Button;
 import android.widget.Toast;
@@ -492,12 +494,69 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         });
     }
 
+    private void ensureNexionRadarAssets() {
+        final String assetPath = "nexion_radar/map_minimap.rgba";
+        final long expectedBytes = 1024L * 1024L * 4L;
+        final File externalRoot = getExternalFilesDir(null);
+        if (externalRoot == null) {
+            return;
+        }
+        final File targetFile = new File(externalRoot, "SAMP/" + assetPath);
+        if (targetFile.exists() && targetFile.length() == expectedBytes) {
+            return;
+        }
+        final Thread worker = new Thread(() -> {
+            File parent = targetFile.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                Log.w(TAG, "Unable to create radar directory: " + parent.getAbsolutePath());
+                return;
+            }
+            File tempFile = new File(parent, "map_minimap.rgba.tmp");
+            try (InputStream in = getAssets().open(assetPath);
+                 FileOutputStream out = new FileOutputStream(tempFile)) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, read);
+                }
+                out.flush();
+            } catch (IOException e) {
+                Log.w(TAG, "Failed extracting radar map asset: " + e.getMessage());
+                if (tempFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tempFile.delete();
+                }
+                return;
+            }
+            if (tempFile.length() != expectedBytes) {
+                Log.w(TAG, "Extracted radar map asset has unexpected size: " + tempFile.length());
+                //noinspection ResultOfMethodCallIgnored
+                tempFile.delete();
+                return;
+            }
+            if (targetFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                targetFile.delete();
+            }
+            if (!tempFile.renameTo(targetFile)) {
+                Log.w(TAG, "Failed renaming radar map asset into place");
+                //noinspection ResultOfMethodCallIgnored
+                tempFile.delete();
+            } else {
+                Log.i(TAG, "Radar map asset extracted: " + targetFile.getAbsolutePath());
+            }
+        }, "nexion-radar-copy");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         Log.i(TAG, "**** onCreate");
 
         // Keep the mobile HUD layout files in sync before the engine reads them.
         ConfigValidator.validateConfigFiles(this);
+        ensureNexionRadarAssets();
 
         super.onCreate(savedInstanceState);
         

@@ -380,6 +380,9 @@ void ApplyGlobalPatches()
         if (auto oddJobAddr = reinterpret_cast<uintptr_t>(dlsym(CHook::lib, "_ZN4CHud17DrawOddJobMessageEh"))) {
             CHook::RET(oddJobAddr); // CHud::DrawOddJobMessage (hide SP intro/odd-job title)
         }
+        if (auto clockAddr = reinterpret_cast<uintptr_t>(dlsym(CHook::lib, "_ZN4CHud9DrawClockEv"))) {
+            CHook::RET(clockAddr); // CHud::DrawClock (hide native GTA clock)
+        }
     }
     CHook::RET("_ZN6CCheat16ProcessCheatMenuEv"); // CCheat::ProcessCheatMenu
     CHook::RET("_ZN6CCheat13ProcessCheatsEv"); // CCheat::ProcessCheats

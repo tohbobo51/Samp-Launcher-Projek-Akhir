@@ -12,10 +12,10 @@
 extern CSettings* pSettings;
 
 namespace {
-constexpr ImU32 kBoxBackground = IM_COL32(10, 15, 24, 152);
-constexpr ImU32 kBoxBorder = IM_COL32(255, 255, 255, 42);
-constexpr ImU32 kScrollbarTrack = IM_COL32(255, 255, 255, 24);
-constexpr ImU32 kScrollbarThumb = IM_COL32(19, 152, 246, 200);
+constexpr ImU32 kBoxBackground = IM_COL32(0, 0, 0, 0);
+constexpr ImU32 kBoxBorder = IM_COL32(0, 0, 0, 0);
+constexpr ImU32 kScrollbarTrack = IM_COL32(0, 0, 0, 0);
+constexpr ImU32 kScrollbarThumb = IM_COL32(255, 255, 255, 95);
 constexpr ImU32 kInputBackground = IM_COL32(12, 22, 36, 215);
 constexpr ImU32 kInputBorder = IM_COL32(19, 152, 246, 185);
 constexpr ImU32 kTextShadow = IM_COL32(0, 0, 0, 220);
@@ -228,6 +228,69 @@ void DrawVisualLineShadowed(
         x += font->CalcTextSizeA(fontSize, 10000.0f, 0.0f, s, e).x;
     }
 }
+bool IsDigitChar(char c) {
+    return c >= '0' && c <= '9';
+}
+
+bool MatchLeadingColorTag(const char* p) {
+    if (!p || p[0] != '{') return false;
+    for (int i = 1; i <= 6; ++i) {
+        if (HexDigit(p[i]) < 0) return false;
+    }
+    return p[7] == '}';
+}
+
+// Hapus awalan timestamp seperti "[12:34:56] " atau "{AAAAAA}[12:34]{FFFFFF} "
+// tanpa merusak tag warna isi pesan.
+void StripLeadingTimestamp(const char* src, char* dst, int dstSize) {
+    if (!dst || dstSize <= 0) return;
+    if (!src) {
+        dst[0] = '\0';
+        return;
+    }
+    const char* p = src;
+    char savedTag[9]{};
+    bool hasSavedTag = false;
+    if (MatchLeadingColorTag(p)) {
+        std::memcpy(savedTag, p, 8);
+        savedTag[8] = '\0';
+        hasSavedTag = true;
+        p += 8;
+    }
+    const char* afterSpaces = p;
+    while (*afterSpaces == ' ') ++afterSpaces;
+
+    bool matched = false;
+    const char* tsEnd = afterSpaces;
+    if (*afterSpaces == '[' &&
+        IsDigitChar(afterSpaces[1]) && IsDigitChar(afterSpaces[2]) &&
+        afterSpaces[3] == ':' &&
+        IsDigitChar(afterSpaces[4]) && IsDigitChar(afterSpaces[5])) {
+        if (afterSpaces[6] == ']') {
+            matched = true;
+            tsEnd = afterSpaces + 7;
+        } else if (afterSpaces[6] == ':' &&
+                   IsDigitChar(afterSpaces[7]) && IsDigitChar(afterSpaces[8]) &&
+                   afterSpaces[9] == ']') {
+            matched = true;
+            tsEnd = afterSpaces + 10;
+        }
+    }
+
+    if (!matched) {
+        std::strncpy(dst, src, static_cast<size_t>(dstSize - 1));
+        dst[dstSize - 1] = '\0';
+        return;
+    }
+
+    while (*tsEnd == ' ') ++tsEnd;
+    if (hasSavedTag && !MatchLeadingColorTag(tsEnd)) {
+        std::snprintf(dst, static_cast<size_t>(dstSize), "%s%s", savedTag, tsEnd);
+    } else {
+        std::strncpy(dst, tsEnd, static_cast<size_t>(dstSize - 1));
+        dst[dstSize - 1] = '\0';
+    }
+}
 }  // namespace
 
 void NativeChatBox::SetInputActive(bool active) {
@@ -278,7 +341,9 @@ void NativeChatBox::AddLine(const char* text, ImU32 color) {
         ++m_count;
     }
 
-    CopyText(m_lines[slot].text, kMaxText, text ? text : "");
+    char cleaned[kMaxText]{};
+    StripLeadingTimestamp(text ? text : "", cleaned, sizeof(cleaned));
+    CopyText(m_lines[slot].text, kMaxText, cleaned);
     m_lines[slot].color = color;
     if (m_scrollOffsetLines > 0) {
         m_scrollOffsetLines = std::min(m_scrollOffsetLines + 1, std::max(0, m_maxScrollLines));
@@ -444,9 +509,14 @@ void NativeChatBox::Render(ImDrawList* draw, const ImVec2& displaySize) {
         scrollOffset = m_scrollOffsetLines;
     }
 
-    // Kotak besar chat semi-transparan agar rapi & jelas area scroll/klik-nya
-    draw->AddRectFilled(origin, boxMax, kBoxBackground, rounding);
-    draw->AddRect(origin, boxMax, kBoxBorder, rounding, 0, 1.2f * scale);
+    // Background kotak chat dibuat transparan penuh (opacity 0) sesuai permintaan.
+    // Area clip, scroll, dan tap-to-type tetap aktif pada bounds [origin, boxMax].
+    if ((kBoxBackground & IM_COL32_A_MASK) != 0) {
+        draw->AddRectFilled(origin, boxMax, kBoxBackground, rounding);
+    }
+    if ((kBoxBorder & IM_COL32_A_MASK) != 0) {
+        draw->AddRect(origin, boxMax, kBoxBorder, rounding, 0, 1.2f * scale);
+    }
 
     std::vector<VisualLine> visualLines;
     visualLines.reserve(snapshotLines.size() * 2);
@@ -499,11 +569,13 @@ void NativeChatBox::Render(ImDrawList* draw, const ImVec2& displaySize) {
         const float trackY2 = boxMax.y - paddingY;
         const float trackH = std::max(10.0f, trackY2 - trackY1);
 
-        draw->AddRectFilled(
-                ImVec2(trackX1, trackY1),
-                ImVec2(trackX2, trackY2),
-                kScrollbarTrack,
-                2.0f * scale);
+        if ((kScrollbarTrack & IM_COL32_A_MASK) != 0) {
+            draw->AddRectFilled(
+                    ImVec2(trackX1, trackY1),
+                    ImVec2(trackX2, trackY2),
+                    kScrollbarTrack,
+                    2.0f * scale);
+        }
 
         const float ratio = static_cast<float>(visibleCapacity) / static_cast<float>(totalVisual);
         const float thumbH = std::clamp(trackH * ratio, 18.0f * scale, trackH);
