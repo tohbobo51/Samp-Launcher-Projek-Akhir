@@ -35,6 +35,11 @@ NativeRadarCrosshair& SampUiController::RadarCrosshair() {
     return radarCrosshair;
 }
 
+NativeSettingsMenu& SampUiController::SettingsMenu() {
+    static NativeSettingsMenu settingsMenu;
+    return settingsMenu;
+}
+
 bool SampUiController::IsEnabled() {
     return s_enabled;
 }
@@ -51,14 +56,28 @@ void SampUiController::Render() {
     }
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    ImDrawList* fgDraw = ImGui::GetForegroundDrawList();
     const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
 
-    RadarCrosshair().RenderRadar(draw, displaySize);
-    TextLabels().Render(draw, displaySize);
-    NameTags().Render(draw, displaySize);
-    Chat().Render(draw, displaySize);
-    RadarCrosshair().RenderCrosshair(draw, displaySize);
-    Scoreboard().Render(ImGui::GetForegroundDrawList(), displaySize);
+    const bool settingsOpen = SettingsMenu().IsOpen();
+    const bool largeMapOpen = RadarCrosshair().IsLargeMapOpen();
+
+    if (!settingsOpen && !largeMapOpen) {
+        RadarCrosshair().RenderRadar(draw, displaySize, Chat().IsVisible(), false);
+        TextLabels().Render(draw, displaySize);
+        NameTags().Render(draw, displaySize);
+        Chat().Render(draw, displaySize);
+        RadarCrosshair().RenderCrosshair(draw, displaySize);
+    }
+
+    Scoreboard().Render(fgDraw, displaySize);
+
+    if (largeMapOpen) {
+        RadarCrosshair().RenderLargeMap(fgDraw, displaySize);
+    }
+    if (settingsOpen) {
+        SettingsMenu().Render(fgDraw, displaySize, RadarCrosshair(), Chat(), Scoreboard());
+    }
 }
 
 bool SampUiController::ShouldSuppressNativeRadar() {
@@ -113,14 +132,37 @@ void SampUiController::ToggleChatVisible() {
 
 bool SampUiController::OnTouchEvent(int type, int posX, int posY) {
     if (!s_enabled) return false;
+
+    if (SettingsMenu().IsOpen()) {
+        return SettingsMenu().OnTouchEvent(type, posX, posY, RadarCrosshair(), Chat(), Scoreboard());
+    }
+    if (RadarCrosshair().IsLargeMapOpen()) {
+        return RadarCrosshair().OnLargeMapTouchEvent(type, posX, posY);
+    }
+
+    const NativeRadarCrosshair::HudAction action = RadarCrosshair().OnHudTouchEvent(type, posX, posY);
+    if (action == NativeRadarCrosshair::ActionOpenSettings) {
+        SettingsMenu().SetOpen(true);
+        return true;
+    }
+    if (action == NativeRadarCrosshair::ActionToggleChat) {
+        Chat().ToggleVisible();
+        return true;
+    }
+    if (action == NativeRadarCrosshair::ActionOpenLargeMap) {
+        RadarCrosshair().SetLargeMapOpen(true);
+        return true;
+    }
+
     return Chat().OnTouchEvent(type, posX, posY);
 }
 
 bool SampUiController::WantsInputCapture() {
     if (!s_enabled) return false;
-
     return Chat().IsInputActive() ||
-           Scoreboard().IsVisible();
+           Scoreboard().IsVisible() ||
+           RadarCrosshair().IsLargeMapOpen() ||
+           SettingsMenu().IsOpen();
 }
 
 void SampUiController::SetScoreboardVisible(bool visible) {
@@ -133,4 +175,17 @@ void SampUiController::ToggleScoreboard() {
 
 bool SampUiController::IsScoreboardVisible() {
     return Scoreboard().IsVisible();
+}
+
+void SampUiController::OpenSettingsMenu() {
+    RadarCrosshair().SetLargeMapOpen(false);
+    SettingsMenu().SetOpen(true);
+}
+
+void SampUiController::CloseSettingsMenu() {
+    SettingsMenu().SetOpen(false);
+}
+
+bool SampUiController::IsSettingsMenuOpen() {
+    return SettingsMenu().IsOpen();
 }

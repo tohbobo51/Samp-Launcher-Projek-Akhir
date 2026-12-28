@@ -1847,7 +1847,7 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 
     if (pUI != nullptr)
     {
-        if (!pUI->keyboard()->visible() && !pUI->dialog()->visible() && !SampUiController::WantsInputCapture()) {
+        if (!pUI->keyboard()->visible() && !pUI->dialog()->visible()) {
             if (SampUiController::OnTouchEvent(type, posX, posY)) {
                 DispatchOriginalAndroidTouchEvent(1, 0, 0, 0);
                 return;

@@ -293,6 +293,16 @@ void StripLeadingTimestamp(const char* src, char* dst, int dstSize) {
 }
 }  // namespace
 
+void NativeChatBox::SetFontScaleMode(int mode) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_fontScaleMode = std::clamp(mode, 0, 2);
+}
+
+void NativeChatBox::RequestOpenKeyboard() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_openKeyboardRequested = true;
+}
+
 void NativeChatBox::SetInputActive(bool active) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_inputActive = active;
@@ -444,23 +454,23 @@ bool NativeChatBox::ConsumeOpenKeyboardRequest() {
 
 void NativeChatBox::ResolveLayout(const ImVec2& displaySize, ImVec2& origin, ImVec2& size,
                                   float& fontSize, int& maxMessages) const {
-    const float scale = std::clamp(displaySize.y / 1080.0f, 0.65f, 1.50f);
-    fontSize = 25.0f * scale;
+    const float scale = std::clamp(displaySize.y / 1080.0f, 0.65f, 1.45f);
+    const float fontMult = (m_fontScaleMode == 0) ? 0.84f : (m_fontScaleMode == 2 ? 1.18f : 1.0f);
+    fontSize = 24.0f * scale * fontMult;
     maxMessages = 15;
 
     if (pSettings) {
         maxMessages = std::clamp(pSettings->Get().iChatMaxMessages, 5, 25);
     }
 
-    // Kotak chat besar yang aman dari btn_game_settings (kiri atas),
-    // btn_0..btn_3 (y ~ 140dp), dan hide_chat/uang (kanan atas).
-    const float x = std::max(displaySize.x * 0.068f, 154.0f * scale);
+    // Posisikan kotak chat rapi di sebelah kanan minimap + tombol lengkung kiri atas.
+    const float x = std::max(displaySize.x * 0.145f, 266.0f * scale);
     const float y = 14.0f * scale;
-    const float width = std::clamp(displaySize.x * 0.50f, 520.0f * scale, 1140.0f * scale);
-    const float height = std::clamp(displaySize.y * 0.28f, 215.0f * scale, 305.0f * scale);
+    const float width = std::clamp(displaySize.x * 0.46f, 440.0f * scale, 1020.0f * scale);
+    const float height = std::clamp(displaySize.y * 0.28f, 210.0f * scale, 300.0f * scale);
 
     origin = ImVec2(x, y);
-    size = ImVec2(std::min(width, std::max(240.0f, displaySize.x - x - 16.0f * scale)), height);
+    size = ImVec2(std::min(width, std::max(220.0f, displaySize.x - x - 16.0f * scale)), height);
 }
 
 void NativeChatBox::Render(ImDrawList* draw, const ImVec2& displaySize) {

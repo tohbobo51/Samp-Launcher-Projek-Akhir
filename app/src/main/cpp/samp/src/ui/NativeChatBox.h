@@ -21,6 +21,9 @@ public:
     void SetVisible(bool visible) { m_visible = visible; }
     bool IsVisible() const { return m_visible; }
     void ToggleVisible() { m_visible = !m_visible; }
+    int GetFontScaleMode() const { return m_fontScaleMode; }
+    void SetFontScaleMode(int mode);
+    void RequestOpenKeyboard();
 
     void SetInputActive(bool active);
     bool IsInputActive() const { return m_inputActive; }
@@ -51,6 +54,7 @@ private:
     int m_count = 0;
     int m_scrollOffsetLines = 0;
     int m_maxScrollLines = 0;
+    int m_fontScaleMode = 1;  // 0 = Kecil, 1 = Normal, 2 = Besar
     bool m_visible = true;
     bool m_inputActive = false;
 

@@ -43,6 +43,7 @@ list(APPEND SOURCES
         ${CMAKE_CURRENT_LIST_DIR}/src/ui/NativeNameTags.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/ui/NativeRadarCrosshair.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/ui/NativeScoreboard.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/ui/NativeSettingsMenu.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/ui/SampUiController.cpp
         )
 list(REMOVE_DUPLICATES SOURCES)

@@ -9,22 +9,69 @@
 
 class NativeRadarCrosshair {
 public:
+    enum HudAction {
+        ActionNone = 0,
+        ActionOpenSettings,
+        ActionToggleChat,
+        ActionOpenLargeMap
+    };
+
     bool SuppressNativeRadar() const { return m_replaceRadar; }
     bool SuppressNativeCrosshair() const { return m_replaceCrosshair; }
 
     void SetReplaceRadar(bool enabled) { m_replaceRadar = enabled; }
     void SetReplaceCrosshair(bool enabled) { m_replaceCrosshair = enabled; }
 
-    void RenderRadar(ImDrawList* draw, const ImVec2& displaySize);
+    bool IsLargeMapOpen() const { return m_largeMapOpen; }
+    void SetLargeMapOpen(bool open) { m_largeMapOpen = open; }
+
+    bool IsNorthUp() const { return m_northUp; }
+    void SetNorthUp(bool northUp) { m_northUp = northUp; }
+
+    int GetZoomMode() const { return m_zoomMode; }
+    void SetZoomMode(int mode);
+
+    bool HasWaypoint() const { return m_hasWaypoint; }
+    void ClearWaypoint() { m_hasWaypoint = false; }
+
+    void RenderRadar(ImDrawList* draw, const ImVec2& displaySize, bool chatVisible, bool overlayOpen);
+    void RenderLargeMap(ImDrawList* draw, const ImVec2& displaySize);
     void RenderCrosshair(ImDrawList* draw, const ImVec2& displaySize);
 
+    HudAction OnHudTouchEvent(int type, int posX, int posY);
+    bool OnLargeMapTouchEvent(int type, int posX, int posY);
+
 private:
+    struct HudLayout {
+        float scale = 1.0f;
+        ImVec2 radarCenter{};
+        float radarRadius = 0.0f;
+        ImVec2 menuBtnCenter{};
+        ImVec2 chatBtnCenter{};
+        float btnRadius = 0.0f;
+    };
+
+    struct LargeMapLayout {
+        float scale = 1.0f;
+        ImVec2 mapMin{};
+        ImVec2 mapMax{};
+        float mapSize = 0.0f;
+        ImVec2 closeMin{};
+        ImVec2 closeMax{};
+    };
+
+    HudLayout ComputeHudLayout(const ImVec2& displaySize) const;
+    LargeMapLayout ComputeLargeMapLayout(const ImVec2& displaySize) const;
+
     bool EnsureMapTextureLoaded(uint32_t nowMs);
     void UpdateSmoothedMotion(float targetHeading, bool inVehicle, uint32_t nowMs,
                               float& outHeading, float& outWorldRange);
     void DrawMapTexture(ImDrawList* draw, const ImVec2& center, float radius,
                         float mapU, float mapV, float heading, float worldRange) const;
 
+    static void DrawMenuButton(ImDrawList* draw, const ImVec2& center, float radius, float scale);
+    static void DrawChatButton(ImDrawList* draw, const ImVec2& center, float radius, float scale, bool chatVisible);
+    static void DrawWaypointPin(ImDrawList* draw, const ImVec2& pos, float scale);
     static ImVec2 WorldToRadar(float playerX, float playerY, float heading, float worldRange,
                                const CVector& world, const ImVec2& center, float radius,
                                float blipEdgePadding);
@@ -41,10 +88,16 @@ private:
     static constexpr int kMaxCachedPlayers = 64;
     static constexpr uint32_t kRadarCacheIntervalMs = 125;
     static constexpr uint32_t kMapLoadRetryIntervalMs = 1500;
-    static constexpr float kRadarCullDistance = 650.0f;
+    static constexpr float kRadarCullDistance = 900.0f;
 
     bool m_replaceRadar = true;
     bool m_replaceCrosshair = true;
+    bool m_largeMapOpen = false;
+    bool m_northUp = false;
+    int m_zoomMode = 1;  // 0 = Dekat, 1 = Normal, 2 = Jauh
+
+    bool m_hasWaypoint = false;
+    CVector m_waypointWorld{};
 
     RwTexture* m_mapTexture = nullptr;
     uint32_t m_lastMapLoadAttemptMs = 0;
@@ -53,6 +106,10 @@ private:
     float m_smoothedHeading = 0.0f;
     float m_smoothedWorldRange = 360.0f;
     uint32_t m_lastMotionTickMs = 0;
+
+    ImVec2 m_lastDisplaySize{1920.0f, 1080.0f};
+    bool m_hasHudLayout = false;
+    bool m_hasLargeMapLayout = false;
 
     uint32_t m_lastRadarCacheMs = 0;
     int m_vehicleBlipCount = 0;

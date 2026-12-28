@@ -5,13 +5,14 @@
 #include "NativeNameTags.h"
 #include "NativeRadarCrosshair.h"
 #include "NativeScoreboard.h"
+#include "NativeSettingsMenu.h"
 
 class SampUiController {
 public:
     static bool IsEnabled();
     static void SetEnabled(bool enabled);
-    static void Render();
 
+    static void Render();
     static bool ShouldSuppressNativeRadar();
     static bool ShouldSuppressNativeCrosshair();
     static void InstallNativePatches();
@@ -30,12 +31,17 @@ public:
     static void ToggleScoreboard();
     static bool IsScoreboardVisible();
 
+    static void OpenSettingsMenu();
+    static void CloseSettingsMenu();
+    static bool IsSettingsMenuOpen();
+
 private:
     static NativeChatBox& Chat();
     static Native3DTextLabels& TextLabels();
     static NativeNameTags& NameTags();
     static NativeScoreboard& Scoreboard();
     static NativeRadarCrosshair& RadarCrosshair();
+    static NativeSettingsMenu& SettingsMenu();
 
     static bool s_enabled;
 };
