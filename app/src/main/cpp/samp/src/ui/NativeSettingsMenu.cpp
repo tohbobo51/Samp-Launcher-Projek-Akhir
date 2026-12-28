@@ -9,6 +9,8 @@
 #include "NativeScoreboard.h"
 #include "audiostream.h"
 #include "game/game.h"
+#include "game/Widgets/TouchInterface.h"
+#include "game/Widgets/WidgetGta.h"
 #include "java/jniutil.h"
 #include "main.h"
 #include "net/netgame.h"
@@ -125,6 +127,43 @@ int CycleFpsLimit(int current) {
 }
 }  // namespace
 
+void NativeSettingsMenu::RefreshLiveWidgetRects(EditorPage page) {
+    auto refreshItem = [](HudControlItem& item) {
+        float lx = 0.0f, ly = 0.0f, lw = 0.0f, lh = 0.0f;
+        if (GetLiveHudWidgetDefaultNormRect(item.widgetId, lx, ly, lw, lh)) {
+            item.defaultNormW = lw;
+            item.defaultNormH = lh;
+            if (!item.customized) {
+                item.normX = lx;
+                item.normY = ly;
+            }
+        }
+    };
+    if (page == EditorOnFoot) {
+        for (auto& item : m_onFootItems) refreshItem(item);
+    } else if (page == EditorVehicle) {
+        for (auto& item : m_vehicleItems) refreshItem(item);
+    }
+}
+
+void NativeSettingsMenu::SyncHudOverridesToWidgetGta(EditorPage page) const {
+    if (page == EditorOnFoot) {
+        std::array<HudWidgetOverride, 7> ov{};
+        for (size_t i = 0; i < m_onFootItems.size(); ++i) {
+            const auto& it = m_onFootItems[i];
+            ov[i] = {it.widgetId, false, it.customized, it.normX, it.normY, it.sizeScale, it.opacity};
+        }
+        SetHudWidgetOverrides(ov.data(), static_cast<int>(ov.size()), false);
+    } else if (page == EditorVehicle) {
+        std::array<HudWidgetOverride, 8> ov{};
+        for (size_t i = 0; i < m_vehicleItems.size(); ++i) {
+            const auto& it = m_vehicleItems[i];
+            ov[i] = {it.widgetId, true, it.customized, it.normX, it.normY, it.sizeScale, it.opacity};
+        }
+        SetHudWidgetOverrides(ov.data(), static_cast<int>(ov.size()), true);
+    }
+}
+
 void NativeSettingsMenu::EnsureHudEditorDefaultsLoaded() {
     if (m_hudDefaultsLoaded) return;
     m_hudDefaultsLoaded = true;
@@ -137,66 +176,86 @@ void NativeSettingsMenu::EnsureHudEditorDefaultsLoaded() {
     std::FILE* fp = std::fopen(path, "r");
     if (!fp) return;
 
-    char line[128]{};
+    char line[160]{};
+    bool isV2 = false;
     while (std::fgets(line, sizeof(line), fp)) {
+        if (std::strncmp(line, "# xyron_hud_v2", 14) == 0) {
+            isV2 = true;
+            continue;
+        }
+        if (!isV2) continue;
         char id[32]{};
-        float x = 0.0f, y = 0.0f, sz = 1.0f, op = 0.9f;
-        if (std::sscanf(line, "%31[^=]=%f,%f,%f,%f", id, &x, &y, &sz, &op) == 5) {
-            for (auto& item : m_onFootItems) {
-                if (std::strcmp(item.id, id) == 0) {
-                    item.normX = std::clamp(x, 0.06f, 0.94f);
-                    item.normY = std::clamp(y, 0.14f, 0.84f);
-                    item.sizeScale = std::clamp(sz, 0.5f, 1.5f);
-                    item.opacity = std::clamp(op, 0.25f, 1.0f);
+        float x = 0.0f, y = 0.0f, sz = 1.0f, op = 1.0f;
+        int custom = 0;
+        if (std::sscanf(line, "%31[^=]=%f,%f,%f,%f,%d", id, &x, &y, &sz, &op, &custom) == 6) {
+            auto applyLoaded = [&](auto& arr) {
+                for (auto& item : arr) {
+                    if (std::strcmp(item.id, id) == 0) {
+                        item.normX = std::clamp(x, 0.04f, 0.96f);
+                        item.normY = std::clamp(y, 0.08f, 0.92f);
+                        item.sizeScale = std::clamp(sz, 0.5f, 1.5f);
+                        item.opacity = std::clamp(op, 0.25f, 1.0f);
+                        item.customized = (custom != 0);
+                    }
                 }
-            }
-            for (auto& item : m_vehicleItems) {
-                if (std::strcmp(item.id, id) == 0) {
-                    item.normX = std::clamp(x, 0.06f, 0.94f);
-                    item.normY = std::clamp(y, 0.14f, 0.84f);
-                    item.sizeScale = std::clamp(sz, 0.5f, 1.5f);
-                    item.opacity = std::clamp(op, 0.25f, 1.0f);
-                }
-            }
+            };
+            applyLoaded(m_onFootItems);
+            applyLoaded(m_vehicleItems);
         }
     }
     std::fclose(fp);
+    SyncHudOverridesToWidgetGta(EditorOnFoot);
+    SyncHudOverridesToWidgetGta(EditorVehicle);
 }
 
 void NativeSettingsMenu::ResetHudEditorPage(EditorPage page) {
     if (page == EditorOnFoot) {
         m_onFootItems = {{
-                {"foot_fire", "Tembak", 0.84f, 0.62f, 1.10f, 0.90f},
-                {"foot_scope", "Scope", 0.74f, 0.48f, 0.95f, 0.90f},
-                {"foot_sprint", "Lari", 0.91f, 0.76f, 1.05f, 0.90f},
-                {"foot_jump", "Lompat", 0.91f, 0.46f, 0.95f, 0.90f},
-                {"foot_crouch", "Jongkok", 0.77f, 0.77f, 0.90f, 0.85f},
-                {"foot_action", "Interaksi", 0.66f, 0.68f, 0.90f, 0.85f},
+                {WidgetIDs::WIDGET_ATTACK, "foot_attack", "Serang", 0.87f, 0.64f, 0.085f, 0.15f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_SPRINT, "foot_sprint", "Lari", 0.92f, 0.82f, 0.080f, 0.14f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_BUTTON_SPRINT, "foot_jump", "Lompat", 0.92f, 0.48f, 0.075f, 0.13f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_ENTER_TARGETING, "foot_aim", "Bidik", 0.77f, 0.50f, 0.075f, 0.13f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_BUTTON_CROUCH, "foot_crouch", "Jongkok", 0.78f, 0.78f, 0.072f, 0.13f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_SWAP_WEAPONS, "foot_weapon", "Senjata", 0.88f, 0.22f, 0.090f, 0.15f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_ENTER_CAR, "foot_enter", "Masuk", 0.72f, 0.64f, 0.075f, 0.13f, 1.0f, 1.0f, false},
         }};
+        RefreshLiveWidgetRects(EditorOnFoot);
+        ClearHudWidgetOverrides(false);
     } else if (page == EditorVehicle) {
         m_vehicleItems = {{
-                {"veh_gas", "Gas", 0.90f, 0.72f, 1.15f, 0.90f},
-                {"veh_brake", "Rem", 0.79f, 0.74f, 1.05f, 0.90f},
-                {"veh_left", "Kiri", 0.10f, 0.72f, 1.05f, 0.90f},
-                {"veh_right", "Kanan", 0.22f, 0.72f, 1.05f, 0.90f},
-                {"veh_handbrake", "Rem Tgn", 0.89f, 0.50f, 0.95f, 0.88f},
-                {"veh_exit", "Keluar", 0.76f, 0.48f, 0.90f, 0.88f},
-                {"veh_horn", "Klakson", 0.16f, 0.54f, 0.85f, 0.85f},
+                {WidgetIDs::WIDGET_ACCELERATE, "veh_gas", "Gas", 0.91f, 0.76f, 0.085f, 0.17f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_BRAKE, "veh_brake", "Rem", 0.80f, 0.78f, 0.080f, 0.16f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_VEHICLE_STEER_LEFT, "veh_left", "Kiri", 0.10f, 0.76f, 0.085f, 0.16f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_VEHICLE_STEER_RIGHT, "veh_right", "Kanan", 0.22f, 0.76f, 0.085f, 0.16f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_HANDBRAKE, "veh_handbrake", "Rem Tgn", 0.90f, 0.54f, 0.075f, 0.14f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_ENTER_CAR, "veh_exit", "Keluar", 0.78f, 0.52f, 0.075f, 0.14f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_HORN, "veh_horn", "Klakson", 0.15f, 0.56f, 0.072f, 0.13f, 1.0f, 1.0f, false},
+                {WidgetIDs::WIDGET_CAM_TOGGLE, "veh_cam", "Kamera", 0.88f, 0.34f, 0.070f, 0.13f, 1.0f, 1.0f, false},
         }};
+        RefreshLiveWidgetRects(EditorVehicle);
+        ClearHudWidgetOverrides(true);
     }
 }
 
 void NativeSettingsMenu::SaveHudEditorLayout() const {
+    SyncHudOverridesToWidgetGta(EditorOnFoot);
+    SyncHudOverridesToWidgetGta(EditorVehicle);
     if (!g_pszStorage || !g_pszStorage[0]) return;
     char path[512]{};
     std::snprintf(path, sizeof(path), "%sSAMP/hud_layout.ini", g_pszStorage);
     std::FILE* fp = std::fopen(path, "w");
     if (!fp) return;
+    std::fprintf(fp, "# xyron_hud_v2
+");
     for (const auto& item : m_onFootItems) {
-        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f\n", item.id, item.normX, item.normY, item.sizeScale, item.opacity);
+        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f,%d
+",
+                     item.id, item.normX, item.normY, item.sizeScale, item.opacity, item.customized ? 1 : 0);
     }
     for (const auto& item : m_vehicleItems) {
-        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f\n", item.id, item.normX, item.normY, item.sizeScale, item.opacity);
+        std::fprintf(fp, "%s=%.4f,%.4f,%.3f,%.3f,%d
+",
+                     item.id, item.normX, item.normY, item.sizeScale, item.opacity, item.customized ? 1 : 0);
     }
     std::fclose(fp);
 }
@@ -313,10 +372,12 @@ void NativeSettingsMenu::ActivateRow(Tab tab, int rowIndex,
         case TabControls:
             if (rowIndex == 0) {
                 EnsureHudEditorDefaultsLoaded();
+                RefreshLiveWidgetRects(EditorOnFoot);
                 m_editorPage = EditorOnFoot;
                 m_selectedItemIdx = 0;
             } else if (rowIndex == 1) {
                 EnsureHudEditorDefaultsLoaded();
+                RefreshLiveWidgetRects(EditorVehicle);
                 m_editorPage = EditorVehicle;
                 m_selectedItemIdx = 0;
             } else if (rowIndex == 2 && pSettings) {
@@ -418,9 +479,9 @@ void NativeSettingsMenu::RenderHudEditor(ImDrawList* draw, const ImVec2& display
     if (!font) return;
     const float s = std::clamp(displaySize.y / 1080.0f, 0.65f, 1.45f);
 
-    draw->AddRectFilled(ImVec2(0.0f, 0.0f), displaySize, IM_COL32(6, 10, 16, 130));
+    // Transparan ringan agar tombol HUD default GTA di bawahnya tetap terlihat jelas
+    draw->AddRectFilled(ImVec2(0.0f, 0.0f), displaySize, IM_COL32(6, 10, 16, 68));
 
-    // Toolbar atas terpisah untuk ganti halaman ON-FOOT / KENDARAAN
     const float barH = 54.0f * s;
     const float barW = std::min(displaySize.x - 40.0f * s, 720.0f * s);
     const float barX = (displaySize.x - barW) * 0.5f;
@@ -443,35 +504,40 @@ void NativeSettingsMenu::RenderHudEditor(ImDrawList* draw, const ImVec2& display
         draw->AddText(font, fs, ImVec2((bMin.x + bMax.x - sz.x) * 0.5f, (bMin.y + bMax.y - sz.y) * 0.5f), fg, btns[i]);
     }
 
-    // Hint singkat di bawah toolbar
     const char* hint = (m_editorPage == EditorOnFoot)
-            ? "Seret tombol Tembak / Scope / Lari untuk mengatur posisi On-Foot"
-            : "Seret tombol Gas / Rem / Kemudi untuk mengatur posisi Kendaraan";
+            ? "Seret kotak HUD bawaan GTA (Lari, Serang, Bidik, dll) untuk atur posisi"
+            : "Seret kotak HUD kendaraan bawaan GTA (Gas, Rem, Kemudi, dll)";
     const float hfs = 14.5f * s;
-    const ImVec2 hsz = font->CalcTextSizeA(hfs, 900.0f, 0.0f, hint);
-    draw->AddText(font, hfs, ImVec2((displaySize.x - hsz.x) * 0.5f, barY + barH + 10.0f * s), kTextMuted, hint);
+    const ImVec2 hsz = font->CalcTextSizeA(hfs, 960.0f, 0.0f, hint);
+    draw->AddText(font, hfs, ImVec2((displaySize.x - hsz.x) * 0.5f, barY + barH + 10.0f * s), kTextPrimary, hint);
 
-    // Gambar tombol draggable sesuai halaman aktif
     const int count = (m_editorPage == EditorOnFoot) ? static_cast<int>(m_onFootItems.size()) : static_cast<int>(m_vehicleItems.size());
     HudControlItem* items = (m_editorPage == EditorOnFoot) ? m_onFootItems.data() : m_vehicleItems.data();
     m_selectedItemIdx = std::clamp(m_selectedItemIdx, 0, count - 1);
 
     for (int i = 0; i < count; ++i) {
         const HudControlItem& item = items[i];
-        const ImVec2 center(item.normX * displaySize.x, item.normY * displaySize.y);
-        const float r = 46.0f * s * item.sizeScale;
+        const float cx = item.normX * displaySize.x;
+        const float cy = item.normY * displaySize.y;
+        const float bw = std::max(54.0f * s, item.defaultNormW * displaySize.x * item.sizeScale);
+        const float bh = std::max(54.0f * s, item.defaultNormH * displaySize.y * item.sizeScale);
+        const ImVec2 bMin(cx - bw * 0.5f, cy - bh * 0.5f);
+        const ImVec2 bMax(cx + bw * 0.5f, cy + bh * 0.5f);
         const bool selected = (i == m_selectedItemIdx);
-        const int alpha = static_cast<int>(item.opacity * 225.0f);
-        draw->AddCircleFilled(center, r, IM_COL32(20, 26, 36, alpha), 32);
-        draw->AddCircle(center, r, selected ? kAccentBlue : IM_COL32(255, 255, 255, alpha), 32,
-                        selected ? 3.0f * s : 1.5f * s);
-        const float lfs = 14.0f * s * std::clamp(item.sizeScale, 0.8f, 1.25f);
+        const int alpha = static_cast<int>(item.opacity * 120.0f);
+        draw->AddRectFilled(bMin, bMax, selected ? IM_COL32(34, 150, 243, 52) : IM_COL32(14, 20, 30, alpha), 12.0f * s);
+        draw->AddRect(bMin, bMax, selected ? kAccentBlue : IM_COL32(255, 255, 255, 190), 12.0f * s, 0,
+                      selected ? 3.0f * s : 1.5f * s);
+
+        const float lfs = 13.5f * s;
         const ImVec2 lsz = font->CalcTextSizeA(lfs, 220.0f, 0.0f, item.label);
-        draw->AddText(font, lfs, ImVec2(center.x - lsz.x * 0.5f, center.y - lsz.y * 0.5f),
-                      IM_COL32(248, 250, 252, std::min(255, alpha + 30)), item.label);
+        const float pillY = std::max(barY + barH + 34.0f * s, bMin.y - lsz.y - 6.0f * s);
+        draw->AddRectFilled(ImVec2(cx - lsz.x * 0.5f - 7.0f * s, pillY - 2.0f * s),
+                            ImVec2(cx + lsz.x * 0.5f + 7.0f * s, pillY + lsz.y + 2.0f * s),
+                            selected ? kAccentBlue : IM_COL32(10, 14, 20, 210), 5.0f * s);
+        draw->AddText(font, lfs, ImVec2(cx - lsz.x * 0.5f, pillY), kTextPrimary, item.label);
     }
 
-    // Bottom bar slider Ukuran & Opasitas untuk tombol yang dipilih
     const HudControlItem& sel = items[m_selectedItemIdx];
     const float botW = std::min(displaySize.x - 40.0f * s, 680.0f * s);
     const float botH = 82.0f * s;
@@ -483,12 +549,12 @@ void NativeSettingsMenu::RenderHudEditor(ImDrawList* draw, const ImVec2& display
     const float sliderL = botX + 185.0f * s;
     const float sliderR = botX + botW - 28.0f * s;
     char sBuf[64]{};
-    std::snprintf(sBuf, sizeof(sBuf), "Ukuran: %d%%", static_cast<int>(sel.sizeScale * 100.0f + 0.5f));
-    draw->AddText(font, 15.0f * s, ImVec2(botX + 20.0f * s, botY + 14.0f * s), kTextPrimary, sBuf);
+    std::snprintf(sBuf, sizeof(sBuf), "%s · Uk: %d%%", sel.label, static_cast<int>(sel.sizeScale * 100.0f + 0.5f));
+    draw->AddText(font, 15.0f * s, ImVec2(botX + 16.0f * s, botY + 14.0f * s), kTextPrimary, sBuf);
     DrawSliderControl(draw, sliderL, sliderR, botY + 23.0f * s, (sel.sizeScale - 0.5f) / 1.0f, s);
 
     std::snprintf(sBuf, sizeof(sBuf), "Opasitas: %d%%", static_cast<int>(sel.opacity * 100.0f + 0.5f));
-    draw->AddText(font, 15.0f * s, ImVec2(botX + 20.0f * s, botY + 48.0f * s), kTextPrimary, sBuf);
+    draw->AddText(font, 15.0f * s, ImVec2(botX + 16.0f * s, botY + 48.0f * s), kTextPrimary, sBuf);
     DrawSliderControl(draw, sliderL, sliderR, botY + 57.0f * s, (sel.opacity - 0.25f) / 0.75f, s);
 }
 
@@ -513,6 +579,8 @@ bool NativeSettingsMenu::OnHudEditorTouch(int type, float fx, float fy) {
         } else {
             sel.opacity = 0.25f + frac * 0.75f;
         }
+        sel.customized = true;
+        SyncHudOverridesToWidgetGta(m_editorPage);
         if (type == kTouchPop) {
             m_editorSliderDrag = -1;
         }
@@ -521,8 +589,10 @@ bool NativeSettingsMenu::OnHudEditorTouch(int type, float fx, float fy) {
 
     if (m_draggingItem) {
         if (type == kTouchMove || type == kTouchPush) {
-            sel.normX = std::clamp(fx / std::max(1.0f, m_lastDisplaySize.x), 0.06f, 0.94f);
-            sel.normY = std::clamp(fy / std::max(1.0f, m_lastDisplaySize.y), 0.14f, 0.84f);
+            sel.normX = std::clamp(fx / std::max(1.0f, m_lastDisplaySize.x), 0.04f, 0.96f);
+            sel.normY = std::clamp(fy / std::max(1.0f, m_lastDisplaySize.y), 0.08f, 0.92f);
+            sel.customized = true;
+            SyncHudOverridesToWidgetGta(m_editorPage);
         }
         if (type == kTouchPop) {
             m_draggingItem = false;
@@ -532,7 +602,6 @@ bool NativeSettingsMenu::OnHudEditorTouch(int type, float fx, float fy) {
 
     if (type != kTouchPush) return true;
 
-    // Toolbar atas
     const float barH = 54.0f * s;
     const float barW = std::min(m_lastDisplaySize.x - 40.0f * s, 720.0f * s);
     const float barX = (m_lastDisplaySize.x - barW) * 0.5f;
@@ -540,13 +609,16 @@ bool NativeSettingsMenu::OnHudEditorTouch(int type, float fx, float fy) {
     if (fy >= barY && fy <= barY + barH && fx >= barX && fx <= barX + barW) {
         const int idx = std::clamp(static_cast<int>((fx - barX) / (barW * 0.25f)), 0, 3);
         if (idx == 0) {
+            RefreshLiveWidgetRects(EditorOnFoot);
             m_editorPage = EditorOnFoot;
             m_selectedItemIdx = 0;
         } else if (idx == 1) {
+            RefreshLiveWidgetRects(EditorVehicle);
             m_editorPage = EditorVehicle;
             m_selectedItemIdx = 0;
         } else if (idx == 2) {
             ResetHudEditorPage(m_editorPage);
+            SaveHudEditorLayout();
         } else if (idx == 3) {
             SaveHudEditorLayout();
             m_editorPage = EditorNone;
@@ -554,7 +626,6 @@ bool NativeSettingsMenu::OnHudEditorTouch(int type, float fx, float fy) {
         return true;
     }
 
-    // Bottom slider bar
     if (fy >= botY && fy <= botY + botH && fx >= botX && fx <= botX + botW) {
         if (fx >= sliderL - 20.0f * s && fx <= sliderR + 20.0f * s) {
             const float frac = std::clamp((fx - sliderL) / std::max(1.0f, sliderR - sliderL), 0.0f, 1.0f);
@@ -565,18 +636,18 @@ bool NativeSettingsMenu::OnHudEditorTouch(int type, float fx, float fy) {
                 m_editorSliderDrag = 1;
                 sel.opacity = 0.25f + frac * 0.75f;
             }
+            sel.customized = true;
+            SyncHudOverridesToWidgetGta(m_editorPage);
         }
         return true;
     }
 
-    // Pilih & seret kontrol HUD
     for (int i = count - 1; i >= 0; --i) {
         const float cx = items[i].normX * m_lastDisplaySize.x;
         const float cy = items[i].normY * m_lastDisplaySize.y;
-        const float r = 48.0f * s * items[i].sizeScale;
-        const float dx = fx - cx;
-        const float dy = fy - cy;
-        if (dx * dx + dy * dy <= r * r) {
+        const float hw = std::max(34.0f * s, 0.5f * items[i].defaultNormW * m_lastDisplaySize.x * items[i].sizeScale + 8.0f * s);
+        const float hh = std::max(34.0f * s, 0.5f * items[i].defaultNormH * m_lastDisplaySize.y * items[i].sizeScale + 8.0f * s);
+        if (fx >= cx - hw && fx <= cx + hw && fy >= cy - hh && fy <= cy + hh) {
             m_selectedItemIdx = i;
             m_draggingItem = true;
             return true;
@@ -725,8 +796,8 @@ void NativeSettingsMenu::Render(ImDrawList* draw, const ImVec2& displaySize,
             break;
 
         case TabControls:
-            drawRow(0, "Atur HUD On-Foot (Tembak / Scope / Lari)", "Buka Editor", true);
-            drawRow(1, "Atur HUD Kendaraan", "Buka Editor", true);
+            drawRow(0, "Ubah Posisi HUD On-Foot (Bawaan GTA)", "Buka Editor", true);
+            drawRow(1, "Ubah Posisi HUD Kendaraan (Bawaan GTA)", "Buka Editor", true);
             drawRow(2, "Auto Aim", OnOffLabel(pSettings ? pSettings->Get().bAutoAim : false));
             drawRow(3, "Tampilkan Kotak Chat", OnOffLabel(chat.IsVisible()));
             drawRow(4, "Ukuran Teks Chat", ChatSizeLabel(chat.GetFontScaleMode()));

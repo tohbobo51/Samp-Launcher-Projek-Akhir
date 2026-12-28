@@ -46,12 +46,14 @@ struct RoadEdge {
 struct RoadNode {
     float x = 0.0f;
     float y = 0.0f;
+    int compId = -1;
     std::vector<RoadEdge> neighbours;
 };
 }  // namespace
 
 struct NativeRadarCrosshair::RoadGraph {
     std::unordered_map<int, RoadNode> nodes;
+    int mainCompId = -1;
 };
 
 namespace {
@@ -120,7 +122,25 @@ bool ParseNeighbours(JsonCursor& json, std::vector<RoadEdge>& outEdges) {
             !json.Consume(':') || !json.ReadNumber(dist)) {
             return false;
         }
-        outEdges.push_back({nId, dist});
+        outEdges.push_back({nId, std::max(1.0f, dist)});
+    }
+}
+
+bool ParseEdgesArray(JsonCursor& json, std::vector<RoadEdge>& outEdges) {
+    if (!json.Consume('[')) return false;
+    bool first = true;
+    for (;;) {
+        if (json.Consume(']')) return true;
+        if (!first && !json.Consume(',')) return false;
+        first = false;
+        float nIdVal = 0.0f;
+        float dist = 0.0f;
+        if (!json.Consume('[') || !json.ReadNumber(nIdVal) ||
+            !json.Consume(',') || !json.ReadNumber(dist) ||
+            !json.Consume(']')) {
+            return false;
+        }
+        outEdges.push_back({static_cast<int>(nIdVal), std::max(1.0f, dist)});
     }
 }
 
@@ -151,11 +171,76 @@ bool ParseRoadNode(JsonCursor& json, int& outId, RoadNode& outNode) {
         } else if (field == "neighbours") {
             if (!ParseNeighbours(json, outNode.neighbours)) return false;
             hasNeighbours = true;
+        } else if (field == "edges") {
+            if (!ParseEdgesArray(json, outNode.neighbours)) return false;
+            hasNeighbours = true;
         } else {
             return false;
         }
     }
     return hasId && hasX && hasY && hasNeighbours;
+}
+
+float DistBetween(const RoadNode& a, const RoadNode& b) {
+    const float dx = a.x - b.x;
+    const float dy = a.y - b.y;
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+void FinalizeRoadGraph(NativeRadarCrosshair::RoadGraph& graph) {
+    struct PendingEdge { int target; int from; float dist; };
+    std::vector<PendingEdge> toAdd;
+    for (const auto& kv : graph.nodes) {
+        const int u = kv.first;
+        for (const RoadEdge& e : kv.second.neighbours) {
+            auto vIt = graph.nodes.find(e.nodeId);
+            if (vIt == graph.nodes.end() || e.nodeId == u) continue;
+            bool exists = false;
+            for (const RoadEdge& rev : vIt->second.neighbours) {
+                if (rev.nodeId == u) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) {
+                const float d = e.distance > 0.5f ? e.distance : DistBetween(kv.second, vIt->second);
+                toAdd.push_back({e.nodeId, u, std::max(1.0f, d)});
+            }
+        }
+    }
+    for (const auto& pe : toAdd) {
+        graph.nodes[pe.target].neighbours.push_back({pe.from, pe.dist});
+    }
+
+    int nextComp = 0;
+    int bestComp = -1;
+    size_t bestSize = 0;
+    std::vector<int> bfs;
+    bfs.reserve(1024);
+    for (auto& kv : graph.nodes) {
+        if (kv.second.compId >= 0 || kv.second.neighbours.empty()) continue;
+        const int compId = nextComp++;
+        kv.second.compId = compId;
+        bfs.clear();
+        bfs.push_back(kv.first);
+        size_t head = 0;
+        while (head < bfs.size()) {
+            const int cur = bfs[head++];
+            auto curIt = graph.nodes.find(cur);
+            if (curIt == graph.nodes.end()) continue;
+            for (const RoadEdge& e : curIt->second.neighbours) {
+                auto nbIt = graph.nodes.find(e.nodeId);
+                if (nbIt == graph.nodes.end() || nbIt->second.compId >= 0) continue;
+                nbIt->second.compId = compId;
+                bfs.push_back(e.nodeId);
+            }
+        }
+        if (bfs.size() > bestSize) {
+            bestSize = bfs.size();
+            bestComp = compId;
+        }
+    }
+    graph.mainCompId = bestComp;
 }
 
 std::shared_ptr<NativeRadarCrosshair::RoadGraph> LoadRoadGraphFromFile(const std::string& path) {
@@ -175,40 +260,51 @@ std::shared_ptr<NativeRadarCrosshair::RoadGraph> LoadRoadGraphFromFile(const std
     if (read != static_cast<size_t>(size)) return nullptr;
 
     JsonCursor json(data.data(), data.data() + data.size());
-    if (!json.Consume('{')) return nullptr;
     auto graph = std::make_shared<NativeRadarCrosshair::RoadGraph>();
-    graph->nodes.reserve(24000);
-    bool first = true;
-    for (;;) {
-        if (json.Consume('}')) break;
-        if (!first && !json.Consume(',')) return nullptr;
-        first = false;
-        std::string key;
-        int keyId = 0;
-        if (!json.ReadString(key) || !ParseIntKey(key, keyId) || !json.Consume(':')) {
-            return nullptr;
+    graph->nodes.reserve(32000);
+    if (json.Consume('{')) {
+        bool first = true;
+        for (;;) {
+            if (json.Consume('}')) break;
+            if (!first && !json.Consume(',')) return nullptr;
+            first = false;
+            std::string key;
+            int keyId = 0;
+            if (!json.ReadString(key) || !ParseIntKey(key, keyId) || !json.Consume(':')) {
+                return nullptr;
+            }
+            int nodeId = keyId;
+            RoadNode node;
+            if (!ParseRoadNode(json, nodeId, node)) return nullptr;
+            graph->nodes.emplace(nodeId, std::move(node));
         }
-        int nodeId = keyId;
-        RoadNode node;
-        if (!ParseRoadNode(json, nodeId, node)) return nullptr;
-        graph->nodes.emplace(nodeId, std::move(node));
+    } else {
+        JsonCursor arrJson(data.data(), data.data() + data.size());
+        if (!arrJson.Consume('[')) return nullptr;
+        bool first = true;
+        for (;;) {
+            if (arrJson.Consume(']')) break;
+            if (!first && !arrJson.Consume(',')) return nullptr;
+            first = false;
+            int nodeId = 0;
+            RoadNode node;
+            if (!ParseRoadNode(arrJson, nodeId, node)) return nullptr;
+            graph->nodes.emplace(nodeId, std::move(node));
+        }
     }
-    return graph->nodes.empty() ? nullptr : graph;
-}
-
-float DistBetween(const RoadNode& a, const RoadNode& b) {
-    const float dx = a.x - b.x;
-    const float dy = a.y - b.y;
-    return std::sqrt(dx * dx + dy * dy);
+    if (graph->nodes.empty()) return nullptr;
+    FinalizeRoadGraph(*graph);
+    return graph;
 }
 
 const RoadNode* FindNearestNode(const NativeRadarCrosshair::RoadGraph& graph,
-                                float wx, float wy, int& outId) {
+                                float wx, float wy, int requiredCompId, int& outId) {
     const RoadNode* best = nullptr;
     float bestDistSq = std::numeric_limits<float>::infinity();
     outId = -1;
     for (const auto& kv : graph.nodes) {
         if (kv.second.neighbours.empty()) continue;
+        if (requiredCompId >= 0 && kv.second.compId != requiredCompId) continue;
         const float dx = kv.second.x - wx;
         const float dy = kv.second.y - wy;
         const float d2 = dx * dx + dy * dy;
@@ -224,9 +320,33 @@ const RoadNode* FindNearestNode(const NativeRadarCrosshair::RoadGraph& graph,
 std::vector<NativeRadarCrosshair::WorldPoint> FindRoadRoute(
         const NativeRadarCrosshair::RoadGraph& graph,
         float startX, float startY, float targetX, float targetY) {
-    int startId = -1, targetId = -1;
-    const RoadNode* startNode = FindNearestNode(graph, startX, startY, startId);
-    const RoadNode* targetNode = FindNearestNode(graph, targetX, targetY, targetId);
+    int anyStartId = -1, anyTargetId = -1;
+    const RoadNode* anyStart = FindNearestNode(graph, startX, startY, -1, anyStartId);
+    const RoadNode* anyTarget = FindNearestNode(graph, targetX, targetY, -1, anyTargetId);
+    if (!anyStart || !anyTarget) return {};
+
+    int startId = anyStartId;
+    int targetId = anyTargetId;
+    const RoadNode* startNode = anyStart;
+    const RoadNode* targetNode = anyTarget;
+
+    // Jika node terdekat berada di fragmen/ramp terpisah, snap keduanya ke jaringan jalan utama!
+    if (anyStart->compId != anyTarget->compId || anyStart->compId != graph.mainCompId) {
+        const bool sameSmallLocal = (anyStart->compId == anyTarget->compId) &&
+                ((anyStart->x - startX) * (anyStart->x - startX) + (anyStart->y - startY) * (anyStart->y - startY) < 160.0f * 160.0f) &&
+                ((anyTarget->x - targetX) * (anyTarget->x - targetX) + (anyTarget->y - targetY) * (anyTarget->y - targetY) < 160.0f * 160.0f);
+        if (!sameSmallLocal && graph.mainCompId >= 0) {
+            int mainStartId = -1, mainTargetId = -1;
+            const RoadNode* mainStart = FindNearestNode(graph, startX, startY, graph.mainCompId, mainStartId);
+            const RoadNode* mainTarget = FindNearestNode(graph, targetX, targetY, graph.mainCompId, mainTargetId);
+            if (mainStart && mainTarget) {
+                startId = mainStartId;
+                targetId = mainTargetId;
+                startNode = mainStart;
+                targetNode = mainTarget;
+            }
+        }
+    }
     if (!startNode || !targetNode) return {};
 
     using Entry = std::pair<float, int>;
@@ -346,15 +466,15 @@ NativeRadarCrosshair::HudLayout NativeRadarCrosshair::ComputeHudLayout(const ImV
     HudLayout layout{};
     const float scale = std::clamp(displaySize.y / 1080.0f, 0.65f, 1.45f);
     layout.scale = scale;
-    // Diperbesar sesuai permintaan agar minimap dan tombol lengkung nyaman ditekan
-    layout.radarRadius = 112.0f * scale;
-    layout.radarCenter = ImVec2(18.0f * scale + layout.radarRadius, 18.0f * scale + layout.radarRadius);
-    layout.btnRadius = 25.0f * scale;
+    // Minimap, tombol -3 (menu), dan tombol chat diperbesar agar nyaman dilihat & ditekan
+    layout.radarRadius = 138.0f * scale;
+    layout.radarCenter = ImVec2(20.0f * scale + layout.radarRadius, 20.0f * scale + layout.radarRadius);
+    layout.btnRadius = 31.0f * scale;
 
     if (g_bHudMapEnabled) {
-        const float arcR = layout.radarRadius + 30.0f * scale;
-        const float menuAngle = -0.66f;
-        const float chatAngle = 0.56f;
+        const float arcR = layout.radarRadius + 36.0f * scale;
+        const float menuAngle = -0.60f;
+        const float chatAngle = 0.50f;
         layout.menuBtnCenter = ImVec2(
                 layout.radarCenter.x + std::cos(menuAngle) * arcR,
                 layout.radarCenter.y + std::sin(menuAngle) * arcR);
@@ -495,9 +615,10 @@ void NativeRadarCrosshair::MaybeUpdateGpsRoute(const CVector& local, uint32_t no
     {
         std::lock_guard<std::mutex> lock(m_gpsMutex);
         if (!m_roadGraph || m_routeCalculating) return;
-        const bool movedEnough = !m_hasRouteOrigin ||
-                DistSq(local.x, local.y, m_lastRouteStartX, m_lastRouteStartY) > 35.0f * 35.0f;
-        const bool cooldownPassed = (m_lastRouteCalcMs == 0) || ((nowMs - m_lastRouteCalcMs) >= 1800);
+        const bool needInitial = m_activeRoute.empty() || !m_hasRouteOrigin;
+        const bool movedEnough = needInitial ||
+                DistSq(local.x, local.y, m_lastRouteStartX, m_lastRouteStartY) > 25.0f * 25.0f;
+        const bool cooldownPassed = needInitial || (m_lastRouteCalcMs == 0) || ((nowMs - m_lastRouteCalcMs) >= 1200);
         if (!movedEnough || !cooldownPassed) return;
 
         graph = m_roadGraph;
@@ -549,27 +670,29 @@ void NativeRadarCrosshair::DrawGpsRouteOnRadar(ImDrawList* draw, const ImVec2& c
                 center.y + (sinH * dx - cosH * dy) * scaleFactor);
     };
 
-    const float outerThick = 6.2f * scale;
-    const float innerThick = 3.8f * scale;
+    const float outerThick = 6.8f * scale;
+    const float innerThick = 4.2f * scale;
 
     auto drawClippedSegment = [&](ImVec2 a, ImVec2 b) {
-        // Skip jika kedua titik jauh di luar lingkaran
-        const float da = DistSq(a.x, a.y, center.x, center.y);
-        const float db = DistSq(b.x, b.y, center.x, center.y);
-        if (da > maxRSq * 2.2f && db > maxRSq * 2.2f) return;
-        // Clamp masing-masing ujung ke tepi dalam lingkaran jika perlu
-        if (da > maxRSq) {
-            const float f = maxR / std::sqrt(da);
-            a.x = center.x + (a.x - center.x) * f;
-            a.y = center.y + (a.y - center.y) * f;
-        }
-        if (db > maxRSq) {
-            const float f = maxR / std::sqrt(db);
-            b.x = center.x + (b.x - center.x) * f;
-            b.y = center.y + (b.y - center.y) * f;
-        }
-        draw->AddLine(a, b, kGpsOutline, outerThick);
-        draw->AddLine(a, b, kGpsLine, innerThick);
+        // Exact line-segment vs circle intersection agar ruas jalan panjang tetap lurus & akurat
+        const float dx = b.x - a.x;
+        const float dy = b.y - a.y;
+        const float fx = a.x - center.x;
+        const float fy = a.y - center.y;
+        const float aa = dx * dx + dy * dy;
+        if (aa < 0.0001f) return;
+        const float bb = 2.0f * (fx * dx + fy * dy);
+        const float cc = (fx * fx + fy * fy) - maxRSq;
+        const float disc = bb * bb - 4.0f * aa * cc;
+        if (disc <= 0.0f) return;
+        const float sqrtDisc = std::sqrt(disc);
+        const float t0 = std::max(0.0f, (-bb - sqrtDisc) / (2.0f * aa));
+        const float t1 = std::min(1.0f, (-bb + sqrtDisc) / (2.0f * aa));
+        if (t0 >= t1) return;
+        const ImVec2 ca(a.x + dx * t0, a.y + dy * t0);
+        const ImVec2 cb(a.x + dx * t1, a.y + dy * t1);
+        draw->AddLine(ca, cb, kGpsOutline, outerThick);
+        draw->AddLine(ca, cb, kGpsLine, innerThick);
     };
 
     if (routeCopy.size() >= 2) {

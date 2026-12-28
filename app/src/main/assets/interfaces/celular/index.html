@@ -1,144 +1,241 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Smartphone</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Smartphone RP</title>
     <style>
         * {
             box-sizing: border-box;
-            user-select: none;
-            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
             -webkit-tap-highlight-color: transparent;
+            user-select: none;
         }
         html, body {
-            margin: 0;
             width: 100%;
             height: 100%;
             overflow: hidden;
-            background: transparent;
+            background: transparent !important;
             font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
             color: #fff;
         }
+        input, textarea {
+            user-select: text;
+            font-family: inherit;
+        }
+        .hidden { display: none !important; }
+
+        /* Fullscreen transparent overlay; tapping outside phone closes it */
         .phone-stage {
             position: fixed;
             inset: 0;
-            display: flex;
-            align-items: flex-end;
-            justify-content: flex-end;
-            padding: 18px 28px 18px 18px;
-            pointer-events: none;
-        }
-        .phone-frame {
+            background: transparent;
             pointer-events: auto;
+        }
+        .phone-anchor {
+            position: absolute;
+            right: 22px;
+            bottom: 14px;
+            transform-origin: bottom right;
+            transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .phone-anchor.landscape {
+            right: 50%;
+            bottom: 50%;
+            transform: translate(50%, 50%);
+            transform-origin: center center;
+        }
+        .phone-scaler {
+            transform-origin: top left;
+        }
+
+        /* Canonical portrait frame: 360 x 736 (scaled cleanly to ~84vh on any DPI) */
+        .phone-frame {
             position: relative;
-            width: min(296px, 34vw);
-            height: min(602px, 90vh);
-            border-radius: 42px;
-            background: linear-gradient(145deg, #636773 0%, #2b2e36 30%, #4b4f5a 70%, #22252b 100%);
-            padding: 6px;
-            box-shadow: 0 24px 55px rgba(0, 0, 0, 0.58), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+            width: 360px;
+            height: 736px;
+            border-radius: 50px;
+            background: linear-gradient(145deg, #686377 0%, #2a2733 32%, #4e495d 70%, #1f1d26 100%);
+            padding: 7px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.56), inset 0 0 0 1.4px rgba(255, 255, 255, 0.28);
             display: flex;
+            transition: width 0.22s ease, height 0.22s ease, border-radius 0.22s ease;
+        }
+        .phone-frame.landscape-video {
+            width: 736px;
+            height: 360px;
+            border-radius: 44px;
+            padding: 7px;
         }
         .phone-screen {
             position: relative;
             flex: 1;
-            border-radius: 36px;
+            border-radius: 43px;
             overflow: hidden;
-            background:
-                radial-gradient(circle at 20% 20%, rgba(120, 175, 255, 0.22), transparent 48%),
-                radial-gradient(circle at 80% 75%, rgba(255, 220, 165, 0.14), transparent 52%),
-                rgba(18, 22, 30, 0.72);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
+            background: #101520;
             display: flex;
             flex-direction: column;
         }
-        .phone-screen.wa-mode {
-            background: #0b141a;
-            backdrop-filter: none;
+        .phone-frame.landscape-video .phone-screen {
+            border-radius: 37px;
+            flex-direction: row;
+            background: #000;
         }
-        /* Dynamic Island & statusbar */
+        .wallpaper-layer {
+            position: absolute;
+            inset: 0;
+            background:
+                radial-gradient(circle at 22% 18%, rgba(86, 152, 255, 0.45), transparent 46%),
+                radial-gradient(circle at 82% 76%, rgba(255, 198, 130, 0.30), transparent 50%),
+                linear-gradient(160deg, #1b2840 0%, #263954 45%, #121927 100%);
+            background-size: cover;
+            background-position: center;
+            z-index: 0;
+            transition: opacity 0.2s ease;
+        }
+        .wallpaper-scrim {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(8, 12, 20, 0.22) 0%, rgba(8, 12, 20, 0.38) 100%);
+            z-index: 1;
+        }
+        .brightness-mask {
+            position: absolute;
+            inset: 0;
+            background: #000;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 90;
+        }
+
+        /* Status Bar & Dynamic Island */
         .statusbar {
             position: relative;
-            height: 36px;
-            padding: 8px 20px 0;
+            height: 40px;
+            padding: 11px 24px 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-size: 11px;
+            font-size: 13px;
             font-weight: 700;
-            z-index: 20;
+            letter-spacing: 0.01em;
+            z-index: 25;
             flex-shrink: 0;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
         }
         .dynamic-island {
             position: absolute;
-            top: 8px;
+            top: 10px;
             left: 50%;
             transform: translateX(-50%);
-            width: 82px;
-            height: 22px;
+            width: 102px;
+            height: 26px;
             border-radius: 999px;
             background: #050608;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 9px;
         }
+        .di-cam {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #3b588f, #0c1222 70%);
+        }
+        .phone-frame.landscape-video .statusbar,
+        .phone-frame.landscape-video .home-indicator-wrap {
+            display: none !important;
+        }
+        .phone-frame.landscape-video .dynamic-island {
+            top: 50%;
+            left: 11px;
+            transform: translateY(-50%);
+            width: 26px;
+            height: 102px;
+            padding: 9px 0 0;
+            align-items: flex-start;
+            justify-content: center;
+        }
+
         .status-right {
             display: flex;
             align-items: center;
-            gap: 5px;
+            gap: 6px;
+            font-size: 11.5px;
+        }
+        .signal-bars {
+            display: inline-flex;
+            align-items: flex-end;
+            gap: 1.5px;
+            height: 10px;
+        }
+        .signal-bars i {
+            display: block;
+            width: 2.5px;
+            background: #fff;
+            border-radius: 1px;
         }
         .bat-pill {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            background: rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, 0.94);
             color: #0b0d12;
-            font-size: 8px;
+            font-size: 9.5px;
             font-weight: 800;
-            padding: 1px 4px;
-            border-radius: 4px;
+            padding: 1.5px 5px;
+            border-radius: 4.5px;
+            line-height: 1;
         }
-        /* Home screen */
+
+        /* Home Screen */
         .home-body {
+            position: relative;
+            z-index: 10;
             flex: 1;
             display: flex;
             flex-direction: column;
-            padding: 12px 14px 10px;
-            gap: 12px;
+            padding: 12px 16px 8px;
+            gap: 13px;
             min-height: 0;
-            overflow: hidden;
         }
         .widgets-row {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 10px;
+            gap: 12px;
         }
         .widget {
-            border-radius: 18px;
-            padding: 10px 11px;
-            min-height: 106px;
+            border-radius: 22px;
+            padding: 12px 13px;
+            min-height: 128px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
         }
         .widget-weather {
-            background: linear-gradient(180deg, #1b6ff0 0%, #4da1ff 100%);
+            background: linear-gradient(180deg, #1b6ff0 0%, #52a4ff 100%);
         }
         .widget-calendar {
-            background: rgba(26, 28, 36, 0.92);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(24, 27, 36, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.10);
         }
-        .w-city { font-size: 10px; font-weight: 700; opacity: 0.95; }
-        .w-temp { font-size: 26px; font-weight: 300; line-height: 1; margin: 2px 0; }
-        .w-cond { font-size: 9px; font-weight: 600; opacity: 0.92; }
-        .w-day { font-size: 9px; font-weight: 800; color: #ff453a; text-transform: uppercase; letter-spacing: 0.04em; }
-        .w-date { font-size: 26px; font-weight: 300; line-height: 1; }
-        .w-event { font-size: 9px; color: rgba(235, 235, 245, 0.65); }
+        .w-city { font-size: 11.5px; font-weight: 700; opacity: 0.96; }
+        .w-temp { font-size: 34px; font-weight: 300; line-height: 1.02; margin: 2px 0; }
+        .w-cond { font-size: 10.5px; font-weight: 600; opacity: 0.94; }
+        .w-day { font-size: 10px; font-weight: 800; color: #ff453a; text-transform: uppercase; letter-spacing: 0.05em; }
+        .w-date { font-size: 32px; font-weight: 300; line-height: 1.02; }
+        .w-event { font-size: 10.5px; color: rgba(235, 235, 245, 0.72); }
+
         .app-grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 12px 8px;
-            padding: 2px 2px 0;
+            gap: 14px 10px;
+            padding: 4px 2px 0;
         }
         .app-tile {
             border: none;
@@ -147,55 +244,80 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 4px;
-            padding: 0;
+            gap: 5px;
             cursor: pointer;
+            position: relative;
         }
-        .app-tile:active .icon-box {
-            transform: scale(0.92);
-        }
+        .app-tile:active .icon-box { transform: scale(0.91); }
         .icon-box {
-            width: 48px;
-            height: 48px;
-            border-radius: 13px;
+            width: 58px;
+            height: 58px;
+            border-radius: 15px;
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.30);
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.34);
             transition: transform 0.1s ease;
+            position: relative;
         }
-        .icon-box svg { width: 26px; height: 26px; }
+        .icon-box svg { width: 31px; height: 31px; }
+        .app-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 4px;
+            border-radius: 999px;
+            background: #ff3b30;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 800;
+            display: grid;
+            place-items: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+        }
         .app-name {
-            font-size: 9.5px;
+            font-size: 11px;
             font-weight: 600;
-            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 72px;
         }
         .search-pill {
-            margin: auto auto 4px;
-            padding: 5px 16px;
+            margin: auto auto 2px;
+            padding: 6px 18px;
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.22);
-            backdrop-filter: blur(8px);
-            font-size: 10.5px;
-            font-weight: 600;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: rgba(255, 255, 255, 0.20);
+            backdrop-filter: blur(10px);
             color: #fff;
-            border: none;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
         }
         .dock {
+            border-radius: 26px;
             background: rgba(255, 255, 255, 0.22);
-            backdrop-filter: blur(14px);
-            border-radius: 24px;
-            padding: 9px 12px;
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            padding: 10px 11px;
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 8px;
-            justify-items: center;
         }
-        .dock .icon-box { width: 46px; height: 46px; }
-        /* Close home indicator */
+        .dock .icon-box { width: 56px; height: 56px; }
+
+        /* Home Indicator */
         .home-indicator-wrap {
-            height: 18px;
+            position: relative;
+            z-index: 25;
+            height: 22px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -203,60 +325,136 @@
             cursor: pointer;
         }
         .home-indicator {
-            width: 96px;
-            height: 4px;
+            width: 118px;
+            height: 4.5px;
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.72);
+            background: rgba(255, 255, 255, 0.88);
         }
-        /* WhatsApp dark teal theme matching Screenshot 6 */
+
+        /* Active App Viewport */
         .app-screen {
+            position: relative;
+            z-index: 15;
             flex: 1;
+            min-height: 0;
             display: flex;
             flex-direction: column;
-            min-height: 0;
             overflow: hidden;
         }
-        .wa-header {
-            padding: 6px 14px 8px;
+        .app-screen.solid-dark { background: #0b141a; }
+        .app-screen.solid-settings { background: #0c0f16; }
+        .app-screen.solid-black { background: #050608; }
+        .app-screen.solid-yt { background: #0f0f0f; }
+
+        /* Shared App Header */
+        .app-bar {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            padding: 8px 14px 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+            gap: 8px;
+        }
+        .app-bar-title {
+            font-size: 16px;
+            font-weight: 800;
+            flex: 1;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .nav-link-btn {
+            border: none;
+            background: transparent;
+            color: #38bdf8;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 4px 6px;
+            white-space: nowrap;
+        }
+        .nav-link-btn.green { color: #25d366; }
+        .nav-link-btn.red { color: #f87171; }
+        .scroll-pane {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            padding: 12px 14px 18px;
+        }
+        .scroll-pane::-webkit-scrollbar { width: 4px; }
+        .scroll-pane::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.25);
+            border-radius: 99px;
+        }
+
+        /* Toast notification inside phone */
+        .phone-toast {
+            position: absolute;
+            top: 46px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-10px);
+            background: rgba(20, 26, 38, 0.96);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #fff;
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            z-index: 85;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.18s ease, transform 0.18s ease;
+            white-space: nowrap;
+            max-width: 90%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+        }
+        .phone-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* WhatsApp */
+        .wa-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 14px 8px;
             flex-shrink: 0;
         }
+        .wa-title { font-size: 19px; font-weight: 800; color: #e9edef; }
         .wa-action-btn {
             border: none;
             background: transparent;
             color: #25d366;
-            font-size: 12px;
-            font-weight: 600;
+            font-size: 13px;
+            font-weight: 700;
             cursor: pointer;
-            padding: 4px;
+            padding: 4px 6px;
         }
-        .wa-title {
-            font-size: 16px;
-            font-weight: 800;
-            color: #e9edef;
-        }
-        .wa-search-wrap {
-            padding: 0 12px 10px;
-            flex-shrink: 0;
-        }
+        .wa-search-wrap { padding: 0 14px 8px; flex-shrink: 0; }
         .wa-search {
             width: 100%;
-            height: 30px;
+            height: 32px;
             border: none;
-            border-radius: 9px;
-            background: #1f2c34;
+            border-radius: 10px;
+            background: #202c33;
             color: #e9edef;
+            font-size: 12.5px;
             padding: 0 12px;
-            font-size: 12px;
             outline: none;
         }
         .wa-content {
             flex: 1;
+            min-height: 0;
             overflow-y: auto;
-            padding: 0 8px 8px;
+            padding: 2px 0 8px;
         }
+        .wa-content::-webkit-scrollbar { width: 4px; }
+        .wa-content::-webkit-scrollbar-thumb { background: #2a3942; border-radius: 99px; }
         .wa-row {
             width: 100%;
             border: none;
@@ -264,61 +462,51 @@
             color: #e9edef;
             display: flex;
             align-items: center;
-            gap: 10px;
-            padding: 9px 6px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            gap: 11px;
+            padding: 10px 14px;
             text-align: left;
             cursor: pointer;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
         }
-        .wa-row:active { background: rgba(255, 255, 255, 0.06); }
+        .wa-row:active { background: rgba(255, 255, 255, 0.05); }
         .wa-avatar {
-            width: 40px;
-            height: 40px;
+            width: 44px;
+            height: 44px;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 16px;
             font-weight: 800;
+            font-size: 16px;
             color: #fff;
             flex-shrink: 0;
+            overflow: hidden;
+            background-size: cover;
+            background-position: center;
         }
+        .wa-avatar img { width: 100%; height: 100%; object-fit: cover; }
         .wa-avatar.ring {
             box-shadow: 0 0 0 2px #0b141a, 0 0 0 4px #25d366;
         }
-        .wa-main {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-        .wa-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .wa-preview { font-size: 11px; color: #8696a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .wa-meta {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            gap: 4px;
-            flex-shrink: 0;
-        }
-        .wa-time { font-size: 9.5px; color: #8696a0; }
+        .wa-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+        .wa-name { font-size: 14px; font-weight: 700; color: #e9edef; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wa-preview { font-size: 12px; color: #8696a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wa-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+        .wa-time { font-size: 10.5px; color: #8696a0; }
         .wa-badge {
-            min-width: 17px;
-            height: 17px;
+            min-width: 19px;
+            height: 19px;
             padding: 0 5px;
             border-radius: 999px;
             background: #25d366;
             color: #0b141a;
-            font-size: 10px;
+            font-size: 10.5px;
             font-weight: 800;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            display: grid;
+            place-items: center;
         }
-        /* WhatsApp bottom 5-tab bar (Status RIGHT IN THE CENTER!) */
         .wa-bottom-nav {
-            height: 52px;
+            height: 56px;
             background: #111b21;
             border-top: 1px solid rgba(255, 255, 255, 0.08);
             display: grid;
@@ -333,174 +521,546 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 2px;
-            font-size: 9px;
-            font-weight: 600;
+            justify-content: center;
+            gap: 3px;
             cursor: pointer;
-            padding: 4px 0;
+            font-size: 10px;
+            font-weight: 600;
         }
-        .wa-nav-btn.active { color: #25d366; }
         .wa-nav-btn svg { width: 19px; height: 19px; }
-        /* Chat thread */
+        .wa-nav-btn.active { color: #25d366; }
+
+        /* Chat room */
         .wa-msgs {
             flex: 1;
+            min-height: 0;
             overflow-y: auto;
-            padding: 10px;
+            padding: 12px;
             display: flex;
             flex-direction: column;
             gap: 7px;
+            background: #0b141a;
         }
         .msg-bubble {
             max-width: 82%;
             padding: 7px 10px;
             border-radius: 12px;
-            font-size: 11.5px;
-            line-height: 1.3;
+            font-size: 12.5px;
+            line-height: 1.38;
+            word-break: break-word;
         }
-        .msg-them { align-self: flex-start; background: #202c33; color: #e9edef; }
-        .msg-me { align-self: flex-end; background: #005c4b; color: #e9edef; }
+        .msg-me { align-self: flex-end; background: #005c4b; color: #e9edef; border-bottom-right-radius: 4px; }
+        .msg-them { align-self: flex-start; background: #202c33; color: #e9edef; border-bottom-left-radius: 4px; }
+        .msg-sender { font-size: 10px; font-weight: 800; color: #38bdf8; margin-bottom: 2px; }
+        .msg-time { font-size: 9px; color: rgba(255, 255, 255, 0.55); text-align: right; margin-top: 2px; }
         .wa-compose {
-            padding: 8px;
-            background: #111b21;
             display: flex;
-            gap: 6px;
+            gap: 7px;
+            padding: 8px 10px;
+            background: #111b21;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
             flex-shrink: 0;
         }
         .wa-compose input {
             flex: 1;
-            height: 32px;
+            height: 36px;
             border: none;
-            border-radius: 16px;
-            background: #2a3942;
-            color: #fff;
-            padding: 0 12px;
-            font-size: 11.5px;
+            border-radius: 999px;
+            background: #202c33;
+            color: #e9edef;
+            font-size: 12.5px;
+            padding: 0 14px;
             outline: none;
         }
         .wa-send {
-            width: 32px;
-            height: 32px;
+            width: 36px;
+            height: 36px;
             border: none;
             border-radius: 50%;
             background: #25d366;
             color: #0b141a;
             font-weight: 800;
+            font-size: 14px;
             cursor: pointer;
+            flex-shrink: 0;
         }
-        /* Status composer */
+
+        /* Status Composer & Galeri Strip */
         .status-card {
-            background: #1f2c34;
-            border-radius: 12px;
-            padding: 10px;
-            margin: 8px 4px;
+            margin: 8px 12px 10px;
+            padding: 11px;
+            border-radius: 14px;
+            background: #111b21;
+            border: 1px solid rgba(255, 255, 255, 0.08);
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            gap: 8px;
         }
         .status-card input {
-            height: 30px;
-            border: none;
-            border-radius: 8px;
-            background: #111b21;
-            color: #fff;
+            height: 34px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: #202c33;
+            color: #e9edef;
             padding: 0 10px;
-            font-size: 11px;
+            font-size: 12px;
             outline: none;
         }
-        .status-card button {
-            height: 28px;
+        .gal-strip {
+            display: flex;
+            gap: 7px;
+            overflow-x: auto;
+            padding: 2px 0;
+        }
+        .gal-strip::-webkit-scrollbar { height: 3px; }
+        .gal-strip::-webkit-scrollbar-thumb { background: #2a3942; border-radius: 99px; }
+        .gal-chip {
+            width: 52px;
+            height: 52px;
+            border-radius: 9px;
+            border: 2px solid transparent;
+            overflow: hidden;
+            flex-shrink: 0;
+            cursor: pointer;
+            background: #202c33;
+            position: relative;
+        }
+        .gal-chip.selected { border-color: #25d366; }
+        .gal-chip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .primary-green-btn {
+            height: 34px;
             border: none;
-            border-radius: 8px;
+            border-radius: 9px;
             background: #25d366;
             color: #0b141a;
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 800;
             cursor: pointer;
+            padding: 0 12px;
         }
-        .generic-app {
-            flex: 1;
-            background: #0f172a;
+        .secondary-wa-btn {
+            height: 32px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 9px;
+            background: #202c33;
+            color: #e9edef;
+            font-size: 11.5px;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 0 10px;
+        }
+
+        /* Group checkbox */
+        .check-circle {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 2px solid #8696a0;
+            display: grid;
+            place-items: center;
+            font-size: 12px;
+            font-weight: 800;
+            flex-shrink: 0;
+        }
+        .check-circle.checked {
+            background: #25d366;
+            border-color: #25d366;
+            color: #0b141a;
+        }
+
+        /* Status Fullscreen Modal inside Screen */
+        .status-viewer {
+            position: absolute;
+            inset: 0;
+            z-index: 60;
+            background: #090d14;
             display: flex;
             flex-direction: column;
-            padding: 12px;
-            gap: 10px;
         }
-        .generic-top {
+        .sv-progress {
+            margin: 44px 12px 8px;
+            height: 3px;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.25);
+            overflow: hidden;
+        }
+        .sv-progress-bar { height: 100%; width: 100%; background: #fff; }
+        .sv-head {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            padding: 4px 14px 10px;
         }
-        .generic-back {
-            border: none;
-            background: rgba(255, 255, 255, 0.12);
-            color: #fff;
-            border-radius: 8px;
-            padding: 5px 10px;
+        .sv-body {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            gap: 12px;
+            text-align: center;
+        }
+        .sv-photo {
+            max-width: 100%;
+            max-height: 68%;
+            border-radius: 14px;
+            object-fit: contain;
+            box-shadow: 0 14px 30px rgba(0,0,0,0.5);
+        }
+
+        /* Settings App (iOS-style grouped lists) */
+        .set-card {
+            background: #171c26;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            overflow: hidden;
+            margin-bottom: 12px;
+        }
+        .set-section-label {
             font-size: 11px;
             font-weight: 700;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin: 4px 4px 6px;
+        }
+        .set-row {
+            width: 100%;
+            border: none;
+            background: transparent;
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 11px 13px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            text-align: left;
+            font-size: 13px;
             cursor: pointer;
         }
-        .generic-card {
-            background: rgba(255, 255, 255, 0.08);
-            border-radius: 14px;
-            padding: 12px;
-            font-size: 12px;
-            line-height: 1.45;
+        .set-row:last-child { border-bottom: none; }
+        .set-row-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .set-ico {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            display: grid;
+            place-items: center;
+            font-size: 14px;
+            flex-shrink: 0;
         }
-        .generic-btn {
+        .set-val { font-size: 12px; color: #94a3b8; text-align: right; }
+        .ios-switch {
+            width: 42px;
+            height: 24px;
+            border-radius: 999px;
+            background: #334155;
+            position: relative;
+            flex-shrink: 0;
+            transition: background 0.16s ease;
+        }
+        .ios-switch.on { background: #22c55e; }
+        .ios-switch::after {
+            content: "";
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #fff;
+            transition: transform 0.16s ease;
+        }
+        .ios-switch.on::after { transform: translateX(18px); }
+        .set-input {
             width: 100%;
             height: 36px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: #0f141d;
+            color: #fff;
+            padding: 0 11px;
+            font-size: 13px;
+            outline: none;
+        }
+
+        /* Camera App */
+        .cam-viewfinder {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            margin: 6px 10px;
+            border-radius: 20px;
+            overflow: hidden;
+            background: #0c111b;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .cam-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: cover;
+        }
+        .cam-grid {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(255,255,255,0.16) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255,255,255,0.16) 1px, transparent 1px);
+            background-size: 33.33% 33.33%;
+        }
+        .cam-flash {
+            position: absolute;
+            inset: 0;
+            background: #fff;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.18s ease;
+        }
+        .cam-flash.on { opacity: 0.92; transition: none; }
+        .cam-pills {
+            display: flex;
+            gap: 6px;
+            padding: 6px 12px;
+            overflow-x: auto;
+            flex-shrink: 0;
+        }
+        .cam-pills::-webkit-scrollbar { display: none; }
+        .cam-pill {
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.08);
+            color: #e2e8f0;
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .cam-pill.active {
+            background: #facc15;
+            color: #0b0d12;
+            border-color: #facc15;
+        }
+        .cam-controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 22px 14px;
+            flex-shrink: 0;
+        }
+        .cam-thumb-btn {
+            width: 46px;
+            height: 46px;
+            border-radius: 11px;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            overflow: hidden;
+            background: #1e293b;
+            cursor: pointer;
+        }
+        .cam-thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .cam-shutter {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            border: 4px solid #fff;
+            background: transparent;
+            padding: 4px;
+            cursor: pointer;
+        }
+        .cam-shutter::after {
+            content: "";
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: #fff;
+        }
+        .cam-shutter:active::after { transform: scale(0.88); }
+
+        /* Galeri App */
+        .gal-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+        .gal-item {
+            aspect-ratio: 1 / 1;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #1e293b;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            cursor: pointer;
+            padding: 0;
+        }
+        .gal-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        /* YouTube */
+        .yt-chip-row { display: flex; gap: 7px; padding: 8px 14px; overflow-x: auto; flex-shrink: 0; }
+        .yt-chip {
+            border: none;
+            border-radius: 9px;
+            background: #272727;
+            color: #f1f1f1;
+            font-size: 11.5px;
+            font-weight: 700;
+            padding: 6px 11px;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .yt-chip.active { background: #fff; color: #0f0f0f; }
+        .yt-card { margin-bottom: 14px; cursor: pointer; }
+        .yt-thumb {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #1e1e1e;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .yt-dur {
+            position: absolute;
+            right: 7px;
+            bottom: 7px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 700;
+        }
+        .yt-player-box {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        .phone-frame.landscape-video .yt-fullscreen-wrap {
+            flex: 1;
+            width: 100%;
+            height: 100%;
+            position: relative;
+            background: #000;
+        }
+        .yt-fs-btn {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            width: 34px;
+            height: 34px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.65);
+            color: #fff;
+            font-size: 16px;
+            font-weight: 800;
+            cursor: pointer;
+            z-index: 40;
+            display: grid;
+            place-items: center;
+        }
+
+        /* Generic cards & buttons */
+        .rp-card {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 14px;
+            padding: 12px;
+            margin-bottom: 10px;
+            font-size: 12.5px;
+            line-height: 1.45;
+        }
+        .rp-btn {
+            width: 100%;
+            height: 38px;
             border: none;
             border-radius: 10px;
             background: #2563eb;
             color: #fff;
-            font-size: 12px;
-            font-weight: 700;
+            font-size: 12.5px;
+            font-weight: 800;
             cursor: pointer;
             margin-top: 8px;
         }
-        .hidden { display: none !important; }
+        .dial-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            padding: 8px 16px;
+        }
+        .dial-key {
+            height: 52px;
+            border: none;
+            border-radius: 50%;
+            background: #1f2937;
+            color: #fff;
+            font-size: 20px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .dial-key:active { background: #374151; }
     </style>
 </head>
 <body>
-<div class="phone-stage">
-    <div class="phone-frame">
-        <div class="phone-screen" id="phoneScreen">
-            <div class="dynamic-island"></div>
-            <header class="statusbar">
-                <span id="clockLabel">01:22</span>
-                <div class="status-right">
-                    <span>•••</span>
-                    <span class="bat-pill">85</span>
-                </div>
-            </header>
+<div class="phone-stage" id="phoneStage">
+    <div class="phone-anchor" id="phoneAnchor">
+        <div class="phone-scaler" id="phoneScaler">
+            <div class="phone-frame" id="phoneFrame">
+                <div class="phone-screen" id="phoneScreen">
+                    <div class="wallpaper-layer" id="wallpaperLayer"></div>
+                    <div class="wallpaper-scrim" id="wallpaperScrim"></div>
+                    <div class="brightness-mask" id="brightnessMask"></div>
+                    <div class="phone-toast" id="phoneToast"></div>
 
-            <!-- HOME SCREEN -->
-            <section class="home-body" id="homeScreen">
-                <div class="widgets-row">
-                    <div class="widget widget-weather">
-                        <div class="w-city">Xyron City</div>
-                        <div class="w-temp">25°</div>
-                        <div class="w-cond">Cerah Berawan</div>
+                    <div class="dynamic-island"><span class="di-cam"></span></div>
+                    <header class="statusbar">
+                        <span id="clockLabel">01:22</span>
+                        <div class="status-right">
+                            <span id="statusNetLabel">5G</span>
+                            <span class="signal-bars" id="signalBars">
+                                <i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i>
+                            </span>
+                            <span class="bat-pill">85</span>
+                        </div>
+                    </header>
+
+                    <!-- HOME SCREEN -->
+                    <section class="home-body" id="homeScreen">
+                        <div class="widgets-row">
+                            <div class="widget widget-weather">
+                                <div class="w-city">Monarchy City</div>
+                                <div class="w-temp">25°</div>
+                                <div class="w-cond">Mostly Sunny<br>H:28° L:20°</div>
+                            </div>
+                            <div class="widget widget-calendar">
+                                <div class="w-day" id="calDay">SABTU</div>
+                                <div class="w-date" id="calDate">5</div>
+                                <div class="w-event" id="calEvents">No more events today</div>
+                            </div>
+                        </div>
+
+                        <div class="app-grid" id="appsGrid"></div>
+                        <button class="search-pill" type="button" id="searchBtn">🔍 Cari</button>
+                        <div class="dock" id="dockGrid"></div>
+                    </section>
+
+                    <!-- ACTIVE APP VIEWPORT -->
+                    <section class="app-screen hidden" id="appViewport"></section>
+
+                    <!-- Home indicator -->
+                    <div class="home-indicator-wrap" id="homeBar" title="Beranda / Tutup HP">
+                        <div class="home-indicator"></div>
                     </div>
-                    <div class="widget widget-calendar">
-                        <div class="w-day" id="calDay">SABTU</div>
-                        <div class="w-date" id="calDate">5</div>
-                        <div class="w-event">Tidak ada agenda</div>
-                    </div>
                 </div>
-
-                <div class="app-grid" id="appsGrid"></div>
-                <button class="search-pill" type="button" id="searchBtn">Cari</button>
-                <div class="dock" id="dockGrid"></div>
-            </section>
-
-            <!-- ACTIVE APP VIEWPORT -->
-            <section class="app-screen hidden" id="appViewport"></section>
-
-            <!-- Home indicator bar (klik untuk ke Home / tutup HP) -->
-            <div class="home-indicator-wrap" id="homeBar" title="Kembali / Tutup">
-                <div class="home-indicator"></div>
             </div>
         </div>
     </div>
@@ -508,6 +1068,7 @@
 
 <script src="../shared/xyron-runtime.js"></script>
 <script>
+(() => {
     const bridge = window.Android || null;
     const isPreview = !bridge;
     if (window.XyronRuntime && typeof window.XyronRuntime.boot === "function") {
@@ -518,15 +1079,372 @@
         if (!bridge || typeof bridge[method] !== "function") return null;
         try { return bridge[method](...args); } catch (_) { return null; }
     }
-    function sendCmd(cmd) { callBridge("sendCommand", cmd); }
-    function closePhone() { callBridge("closePhone"); }
+    function runCmd(cmd) {
+        if (!cmd) return;
+        callBridge("runCommand", cmd);
+    }
+    function closePhone() {
+        setLandscapeVideo(false);
+        callBridge("closePhone");
+    }
 
+    const STORAGE_KEY = "xyron_phone_state_v3";
+
+    function generateImei(seed) {
+        let s = seed;
+        for (let i = 0; i < 7; i++) s += String((i * 7 + seed.charCodeAt(i % seed.length)) % 10);
+        return s.slice(0, 15);
+    }
+
+    function escapeHtml(v) {
+        return String(v == null ? "" : v)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    const PRESET_WALLPAPERS = [
+        { id: "wp_default", name: "Twilight Blue", css: "radial-gradient(circle at 22% 18%, rgba(86,152,255,0.55), transparent 46%), radial-gradient(circle at 82% 76%, rgba(255,198,130,0.34), transparent 50%), linear-gradient(160deg, #1b2840 0%, #263954 45%, #121927 100%)" },
+        { id: "wp_sunset", name: "Santa Maria Sunset", css: "linear-gradient(165deg, #4c1d95 0%, #db2777 48%, #f97316 100%)" },
+        { id: "wp_emerald", name: "Vinewood Night", css: "linear-gradient(165deg, #064e3b 0%, #0f172a 55%, #020617 100%)" },
+        { id: "wp_crimson", name: "Crimson Neon", css: "linear-gradient(165deg, #450a0a 0%, #991b1b 45%, #111827 100%)" },
+        { id: "wp_carbon", name: "Titanium Dark", css: "linear-gradient(165deg, #1e293b 0%, #0f172a 60%, #020617 100%)" }
+    ];
+
+    const CAM_SCENES = [
+        { id: "santa_maria", name: "Santa Maria", sky1: "#1e3a8a", sky2: "#fb923c", ground: "#d6b48a", accent: "#38bdf8", label: "DERMAGA SANTA MARIA" },
+        { id: "vinewood", name: "Vinewood", sky1: "#0f172a", sky2: "#6d28d9", ground: "#1e293b", accent: "#f8fafc", label: "BUKIT VINEWOOD" },
+        { id: "downtown", name: "Downtown LS", sky1: "#020617", sky2: "#1d4ed8", ground: "#334155", accent: "#facc15", label: "PUSAT KOTA LS" },
+        { id: "chiliad", name: "Chiliad", sky1: "#065f46", sky2: "#38bdf8", ground: "#3f6212", accent: "#a3e635", label: "PUNCAK CHILIAD" },
+        { id: "desert", name: "Las Venturas", sky1: "#7c2d12", sky2: "#f59e0b", ground: "#92400e", accent: "#fde047", label: "GURUN VENTURAS" }
+    ];
+
+    function renderSceneCanvas(canvas, scene, filterName, zoomVal, stampText) {
+        const w = canvas.width;
+        const h = canvas.height;
+        const ctx = canvas.getContext("2d");
+        ctx.save();
+        const grad = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+        grad.addColorStop(0, scene.sky1);
+        grad.addColorStop(1, scene.sky2);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.translate(w / 2, h / 2);
+        ctx.scale(zoomVal, zoomVal);
+        ctx.translate(-w / 2, -h / 2);
+
+        // Sun / Moon
+        ctx.beginPath();
+        ctx.arc(w * 0.72, h * 0.34, 42, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 244, 214, 0.9)";
+        ctx.fill();
+
+        // City / Mountain silhouettes
+        ctx.fillStyle = "rgba(10, 15, 26, 0.72)";
+        if (scene.id === "downtown") {
+            const bars = [0.42, 0.30, 0.48, 0.24, 0.38, 0.32, 0.45];
+            bars.forEach((topR, i) => {
+                const bw = w / bars.length;
+                ctx.fillRect(i * bw + 3, h * topR, bw - 6, h * (0.68 - topR));
+            });
+        } else {
+            ctx.beginPath();
+            ctx.moveTo(0, h * 0.68);
+            ctx.lineTo(w * 0.22, h * 0.44);
+            ctx.lineTo(w * 0.48, h * 0.58);
+            ctx.lineTo(w * 0.74, h * 0.39);
+            ctx.lineTo(w, h * 0.62);
+            ctx.lineTo(w, h * 0.68);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // Ground / road
+        ctx.fillStyle = scene.ground;
+        ctx.fillRect(0, h * 0.66, w, h * 0.34);
+
+        // Road perspective lines
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.moveTo(w * 0.42, h * 0.66);
+        ctx.lineTo(w * 0.58, h * 0.66);
+        ctx.lineTo(w * 0.85, h);
+        ctx.lineTo(w * 0.15, h);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 4;
+        ctx.setLineDash([18, 14]);
+        ctx.beginPath();
+        ctx.moveTo(w * 0.5, h * 0.68);
+        ctx.lineTo(w * 0.5, h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (scene.id === "vinewood") {
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "900 28px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("VINEWOOD", w * 0.5, h * 0.48);
+        }
+        ctx.restore();
+
+        // Filter overlay
+        if (filterName === "Warm") {
+            ctx.fillStyle = "rgba(251, 146, 60, 0.20)";
+            ctx.fillRect(0, 0, w, h);
+        } else if (filterName === "B&W") {
+            const img = ctx.getImageData(0, 0, w, h);
+            const d = img.data;
+            for (let i = 0; i < d.length; i += 4) {
+                const avg = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+                d[i] = d[i + 1] = d[i + 2] = avg;
+            }
+            ctx.putImageData(img, 0, 0);
+        } else if (filterName === "Retro") {
+            ctx.fillStyle = "rgba(34, 197, 94, 0.12)";
+            ctx.fillRect(0, 0, w, h);
+        }
+
+        if (stampText) {
+            ctx.fillStyle = "rgba(0,0,0,0.48)";
+            ctx.fillRect(14, h - 42, w - 28, 28);
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "700 13px sans-serif";
+            ctx.textAlign = "left";
+            ctx.fillText(scene.label + "  •  " + stampText, 24, h - 23);
+        }
+    }
+
+    function makeSceneDataUrl(sceneIdx, filterName) {
+        const c = document.createElement("canvas");
+        c.width = 480;
+        c.height = 360;
+        renderSceneCanvas(c, CAM_SCENES[sceneIdx % CAM_SCENES.length], filterName || "Normal", 1.0, "Xyron City");
+        return c.toDataURL("image/jpeg", 0.86);
+    }
+
+    function createDefaultState() {
+        const player = callBridge("getPlayerName") || "David_Renaldy";
+        return {
+            settings: {
+                phoneNumber: "0828-1739-284",
+                airplaneMode: false,
+                wifi: true,
+                wifiName: "Xyron_Fiber_5G",
+                mobileData: true,
+                bluetooth: true,
+                airdrop: "Semua Orang", // Mati | Hanya Kontak | Semua Orang
+                wallpaperType: "preset",  // preset | photo
+                wallpaperValue: "wp_default",
+                brightness: 100,
+                darkMode: true,
+                ringtone: "Xyron Chime",
+                volume: 85,
+                vibrate: true,
+                pinLock: false,
+                showPublicNumber: true,
+                blockUnknown: false,
+                imei1: generateImei("35849102"),
+                imei2: generateImei("35849109"),
+                serial: "XYRN-94K2-881L"
+            },
+            profile: {
+                name: player,
+                bio: "Warga aktif Xyron City",
+                avatarPhotoId: "",
+                notifyMsg: true,
+                privacyLastSeen: "Semua Orang"
+            },
+            contacts: [
+                { id: "david", name: "David_Renaldy", phone: "0828-7941-266", bio: "Pantai Santa Maria", color: "#475569", blocked: false },
+                { id: "budi", name: "Budi_Santoso", phone: "0828-7437-995", bio: "Mekanik Kota", color: "#ea580c", blocked: false },
+                { id: "sari", name: "Sari_Wijaya", phone: "0828-5512-408", bio: "Paramedis EMS", color: "#0284c7", blocked: false },
+                { id: "polisi", name: "LSPD_Patrol", phone: "911", bio: "Layanan Kepolisian", color: "#2563eb", blocked: false }
+            ],
+            waChats: [
+                { id: "david", name: "David_Renaldy", phone: "0828-7941-266", preview: "Gas kumpul di pantai Santa Maria", time: "01:22", unread: 1, color: "#475569" },
+                { id: "budi", name: "Budi_Santoso", phone: "0828-7437-995", preview: "Mobil kamu sudah siap diambil", time: "Kemarin", unread: 0, color: "#ea580c" }
+            ],
+            waGroups: [],
+            waMessages: {
+                david: [
+                    { from: "them", sender: "David_Renaldy", text: "Bro posisi dimana?", time: "01:20" },
+                    { from: "me", sender: "Saya", text: "Baru selesai spawn, bentar otw", time: "01:21" },
+                    { from: "them", sender: "David_Renaldy", text: "Gas kumpul di pantai Santa Maria", time: "01:22" }
+                ],
+                budi: [
+                    { from: "them", sender: "Budi_Santoso", text: "Mobil kamu sudah siap diambil di bengkel.", time: "Kemarin" }
+                ]
+            },
+            waStatuses: [
+                { id: "st_1", name: "David_Renaldy", text: "Sore santai di dermaga Santa Maria", time: "12 menit lalu", color: "#475569", photoId: "gal_1", mine: false },
+                { id: "st_2", name: "Budi_Santoso", text: "Bengkel kota buka 24 jam!", time: "28 menit lalu", color: "#ea580c", photoId: "", mine: false }
+            ],
+            waCalls: [
+                { name: "David_Renaldy", phone: "0828-7941-266", type: "Keluar", time: "01:15" },
+                { name: "LSPD_Patrol", phone: "911", type: "Keluar", time: "Kemarin" }
+            ],
+            galleryPhotos: [
+                { id: "gal_1", title: "Dermaga Santa Maria", dataUrl: makeSceneDataUrl(0, "Normal"), createdAt: "Hari ini 01:10" },
+                { id: "gal_2", title: "Bukit Vinewood", dataUrl: makeSceneDataUrl(1, "Warm"), createdAt: "Hari ini 00:45" },
+                { id: "gal_3", title: "Pusat Kota LS", dataUrl: makeSceneDataUrl(2, "Normal"), createdAt: "Kemarin 22:15" }
+            ],
+            bankBalance: 1450000,
+            bankHistory: [
+                { title: "Gaji Warga Xyron", amount: "+Rp 250.000", time: "Hari ini" },
+                { title: "Isi Bensin SPBU", amount: "-Rp 45.000", time: "Kemarin" }
+            ]
+        };
+    }
+
+    function loadState() {
+        const def = createDefaultState();
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return def;
+            const parsed = JSON.parse(raw);
+            return {
+                ...def,
+                ...parsed,
+                settings: { ...def.settings, ...(parsed.settings || {}) },
+                profile: { ...def.profile, ...(parsed.profile || {}) }
+            };
+        } catch (_) {
+            return def;
+        }
+    }
+
+    let state = loadState();
+    function saveState() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (_) {}
+    }
+
+    // Elements
+    const phoneStage = document.getElementById("phoneStage");
+    const phoneAnchor = document.getElementById("phoneAnchor");
+    const phoneScaler = document.getElementById("phoneScaler");
+    const phoneFrame = document.getElementById("phoneFrame");
     const phoneScreen = document.getElementById("phoneScreen");
+    const wallpaperLayer = document.getElementById("wallpaperLayer");
+    const brightnessMask = document.getElementById("brightnessMask");
+    const phoneToast = document.getElementById("phoneToast");
     const homeScreen = document.getElementById("homeScreen");
     const appViewport = document.getElementById("appViewport");
 
+    let toastTimer = null;
+    function showToast(msg) {
+        phoneToast.textContent = msg;
+        phoneToast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => phoneToast.classList.remove("show"), 2000);
+    }
+
+    // Navigation state
+    let activeView = "home";
+    let waTab = "chat";
+    let activeChatId = "david";
+    let activeGroupId = null;
+    let selectedStatusPhotoId = "";
+    let groupMemberDraft = [];
+    let groupNameDraft = "";
+    let selectedGalPhotoId = null;
+    let settingsPage = "root"; // root | wallpaper | about | sound | display | privacy | edit-number
+    let camSceneIdx = 0;
+    let camFilter = "Normal";
+    let camZoom = 1.0;
+    let camGrid = true;
+    let ytFilter = "Semua";
+    let ytActiveVideo = null;
+    let ytPlaying = false;
+    let ytLandscape = false;
+    let ytProgress = 24;
+    let ytTimer = null;
+    let dialDigits = "";
+
+    const YT_VIDEOS = [
+        { id: "v1", title: "NEGORO ANGIN - Jeyma Monica (Official Live)", ch: "Jeyma Monica Official", views: "890 rb x ditonton", dur: "6:55", cat: "Musik", grad: "linear-gradient(135deg,#7c2d12,#db2777,#1e1b4b)" },
+        { id: "v2", title: "Night Drift Touge Gunung Chiliad - Xyron RP", ch: "Xyron Garage", views: "412 rb x ditonton", dur: "4:18", cat: "Roleplay", grad: "linear-gradient(135deg,#0f172a,#2563eb,#06b6d4)" },
+        { id: "v3", title: "Panduan Pekerjaan Baru Warga Kota Los Santos", ch: "Info Xyron", views: "235 rb x ditonton", dur: "8:10", cat: "Gaming", grad: "linear-gradient(135deg,#064e3b,#16a34a,#022c22)" }
+    ];
+
+    function updatePhoneScale() {
+        const vw = window.innerWidth || 800;
+        const vh = window.innerHeight || 400;
+        if (ytLandscape) {
+            phoneAnchor.classList.add("landscape");
+            phoneFrame.classList.add("landscape-video");
+            const s = Math.min((vw * 0.80) / 736, (vh * 0.84) / 360, 1.35);
+            phoneScaler.style.width = `${Math.round(736 * s)}px`;
+            phoneScaler.style.height = `${Math.round(360 * s)}px`;
+            phoneFrame.style.transformOrigin = "top left";
+            phoneFrame.style.transform = `scale(${s})`;
+        } else {
+            phoneAnchor.classList.remove("landscape");
+            phoneFrame.classList.remove("landscape-video");
+            // Large, clear portrait frame (~84% viewport height, matching preview proportions)
+            const s = Math.min((vh * 0.85) / 736, (vw * 0.36) / 360, 1.35);
+            phoneScaler.style.width = `${Math.round(360 * s)}px`;
+            phoneScaler.style.height = `${Math.round(736 * s)}px`;
+            phoneFrame.style.transformOrigin = "top left";
+            phoneFrame.style.transform = `scale(${s})`;
+        }
+    }
+    function setLandscapeVideo(on) {
+        ytLandscape = !!on;
+        updatePhoneScale();
+    }
+    window.addEventListener("resize", updatePhoneScale);
+
+    function applyPhoneSettingsVisuals() {
+        const s = state.settings;
+        const wpPhoto = s.wallpaperType === "photo"
+            ? state.galleryPhotos.find((p) => p.id === s.wallpaperValue)
+            : null;
+        if (wpPhoto) {
+            wallpaperLayer.style.backgroundImage = `url("${wpPhoto.dataUrl}")`;
+        } else {
+            const preset = PRESET_WALLPAPERS.find((w) => w.id === s.wallpaperValue) || PRESET_WALLPAPERS[0];
+            wallpaperLayer.style.backgroundImage = preset.css;
+        }
+        const bright = Math.max(30, Math.min(100, Number(s.brightness || 100)));
+        brightnessMask.style.opacity = ((100 - bright) / 140).toFixed(2);
+
+        const netLabel = document.getElementById("statusNetLabel");
+        const sigBars = document.getElementById("signalBars");
+        if (s.airplaneMode) {
+            netLabel.textContent = "✈";
+            sigBars.style.opacity = "0.25";
+        } else if (s.wifi) {
+            netLabel.textContent = "Wi-Fi";
+            sigBars.style.opacity = "1";
+        } else if (s.mobileData) {
+            netLabel.textContent = "5G";
+            sigBars.style.opacity = "1";
+        } else {
+            netLabel.textContent = "No Svc";
+            sigBars.style.opacity = "0.35";
+        }
+    }
+
+    function updateClock() {
+        const now = new Date();
+        document.getElementById("clockLabel").textContent =
+            `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        const days = ["MINGGU", "SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU"];
+        document.getElementById("calDay").textContent = days[now.getDay()];
+        document.getElementById("calDate").textContent = String(now.getDate());
+    }
+    updateClock();
+    setInterval(updateClock, 20000);
+
     const icons = {
-        airdrop: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5.6 18.4a9 9 0 1 1 12.8 0"/><path d="M8.5 15.5a5 5 0 1 1 7 0"/><circle cx="12" cy="12" r="1.5" fill="#fff"/></svg>`,
+        airdrop: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5.6 18.4a9 9 0 1 1 12.8 0"/><path d="M8.5 15.5a5 5 0 1 1 7 0"/><circle cx="12" cy="12" r="1.6" fill="#fff"/></svg>`,
         bank: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 10h18L12 4 3 10ZM5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/></svg>`,
         spotify: `<svg viewBox="0 0 24 24" fill="none" stroke="#0b141a" stroke-width="2.2"><path d="M6 9c4-1.2 8.2-1 12 .8"/><path d="M7 13c3.4-.9 6.8-.7 10 .7"/><path d="M8 16.5c2.6-.7 5.2-.5 7.6.5"/></svg>`,
         gps: `<svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" fill="#ef4444"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></svg>`,
@@ -554,66 +1472,44 @@
         { key: "kontak", label: "Kontak", bg: "#64748b", icon: "kontak", cmd: "/contacts" },
         { key: "x", label: "X", bg: "#090a0c", icon: "x", cmd: "/twt" },
         { key: "market", label: "Marketplace", bg: "#f97316", icon: "market", cmd: "/shop" },
-        { key: "kamera", label: "Kamera", bg: "#d1d5db", icon: "kamera", cmd: "/cam" },
-        { key: "galeri", label: "Galeri", bg: "#ffffff", icon: "galeri", cmd: "" },
-        { key: "settings", label: "Pengaturan", bg: "#6b7280", icon: "settings", cmd: "" }
+        { key: "kamera", label: "Kamera", bg: "#d1d5db", icon: "kamera" },
+        { key: "galeri", label: "Galeri", bg: "#ffffff", icon: "galeri" },
+        { key: "settings", label: "Pengaturan", bg: "#64748b", icon: "settings" }
     ];
 
     const DOCK_APPS = [
         { key: "call", label: "", bg: "#22c55e", icon: "call", cmd: "/call" },
         { key: "car", label: "", bg: "#334155", icon: "car", cmd: "/mv" },
-        { key: "wa", label: "", bg: "#25d366", icon: "wa", screen: "wa" },
-        { key: "yt", label: "", bg: "#ffffff", icon: "yt", cmd: "" }
+        { key: "wa", label: "", bg: "#25d366", icon: "wa" },
+        { key: "yt", label: "", bg: "#ffffff", icon: "yt" }
     ];
 
-    const waChats = [
-        { id: "david", name: "David_Renaldy", preview: "Gas kumpul di pantai Santa Maria", time: "01:22", unread: 1, color: "#475569" },
-        { id: "admin", name: "Warga Xyron", preview: "Info server & event malam ini", time: "00:48", unread: 3, color: "#0284c7" },
-        { id: "mekanik", name: "Bengkel Kota", preview: "Mobil kamu sudah siap diambil", time: "Kemarin", unread: 0, color: "#ea580c" }
-    ];
-    const waMessages = {
-        david: [
-            { from: "them", text: "Bro posisi dimana?", time: "01:20" },
-            { from: "me", text: "Baru selesai spawn, bentar otw", time: "01:21" },
-            { from: "them", text: "Gas kumpul di pantai Santa Maria", time: "01:22" }
-        ],
-        admin: [{ from: "them", text: "Selamat datang di Xyron Roleplay!", time: "00:48" }],
-        mekanik: [{ from: "them", text: "Mobil kamu sudah siap diambil.", time: "Kemarin" }]
-    };
-    const waStatuses = [
-        { name: "Status Saya", text: "Sedang aktif di Xyron City", time: "Baru saja", color: "#25d366", mine: true },
-        { name: "David_Renaldy", text: "Sore santai di dermaga", time: "12 menit lalu", color: "#475569" },
-        { name: "Polisi Kota", text: "Patroli rutin jalur kota aktif", time: "28 menit lalu", color: "#2563eb" }
-    ];
-
-    let activeView = "home"; // home | wa | wa-chat | app
-    let waTab = "chat";      // chat | grup | status | panggilan | setelan
-    let activeChatId = "david";
-
-    function updateClock() {
-        const now = new Date();
-        document.getElementById("clockLabel").textContent =
-            `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-        const days = ["MINGGU", "SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU"];
-        document.getElementById("calDay").textContent = days[now.getDay()];
-        document.getElementById("calDate").textContent = String(now.getDate());
+    function getWaUnreadCount() {
+        return state.waChats.reduce((acc, c) => acc + (c.unread || 0), 0);
     }
-    updateClock();
-    setInterval(updateClock, 30000);
+
+    function openAppByKey(key) {
+        setLandscapeVideo(false);
+        if (key === "wa") { waTab = "chat"; showWhatsApp(); return; }
+        if (key === "kamera") { showCameraApp(); return; }
+        if (key === "galeri") { showGaleriApp(); return; }
+        if (key === "settings") { settingsPage = "root"; showSettingsApp(); return; }
+        if (key === "yt") { showYouTubeApp(); return; }
+        if (key === "kontak") { showContactsApp(); return; }
+        if (key === "call") { showDialerApp(); return; }
+        if (key === "bank") { showBankApp(); return; }
+        if (key === "airdrop") { showAirDropApp(); return; }
+        const app = [...HOME_APPS, ...DOCK_APPS].find((a) => a.key === key);
+        if (app) showGenericApp(app);
+    }
 
     function makeTile(app) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "app-tile";
-        btn.innerHTML = `<div class="icon-box" style="background:${app.bg}">${icons[app.icon]}</div>${app.label ? `<span class="app-name">${app.label}</span>` : ""}`;
-        btn.addEventListener("click", () => {
-            if (app.screen === "wa") {
-                waTab = "chat";
-                showWhatsApp();
-            } else {
-                showGenericApp(app);
-            }
-        });
+        const badgeCount = app.key === "wa" ? getWaUnreadCount() : 0;
+        btn.innerHTML = `<div class="icon-box" style="background:${app.bg}">${icons[app.icon]}${badgeCount ? `<span class="app-badge">${badgeCount}</span>` : ""}</div>${app.label ? `<span class="app-name">${app.label}</span>` : ""}`;
+        btn.addEventListener("click", () => openAppByKey(app.key));
         return btn;
     }
 
@@ -624,44 +1520,504 @@
         d.innerHTML = "";
         HOME_APPS.forEach((a) => g.appendChild(makeTile(a)));
         DOCK_APPS.forEach((a) => d.appendChild(makeTile(a)));
+        applyPhoneSettingsVisuals();
+    }
+
+    function setScreenClass(cls) {
+        appViewport.className = "app-screen" + (cls ? " " + cls : "");
     }
 
     function showHome() {
         activeView = "home";
-        phoneScreen.classList.remove("wa-mode");
+        setLandscapeVideo(false);
+        if (ytTimer) { clearInterval(ytTimer); ytTimer = null; }
         homeScreen.classList.remove("hidden");
         appViewport.classList.add("hidden");
         appViewport.innerHTML = "";
+        renderHome();
     }
 
-    function showGenericApp(app) {
-        activeView = "app";
-        phoneScreen.classList.remove("wa-mode");
+    /* ================= SPOTLIGHT SEARCH ================= */
+    function showSearch() {
+        activeView = "search";
         homeScreen.classList.add("hidden");
-        appViewport.classList.remove("hidden");
+        setScreenClass("solid-settings");
         appViewport.innerHTML = `
-            <div class="generic-app">
-                <div class="generic-top">
-                    <button class="generic-back" id="genBack">‹ Beranda</button>
-                    <strong>${app.label || app.key.toUpperCase()}</strong>
-                    <span></span>
+            <div class="app-bar">
+                <button class="nav-link-btn" id="srBack">‹ Beranda</button>
+                <div class="app-bar-title">Cari Aplikasi</div>
+                <span style="width:48px"></span>
+            </div>
+            <div style="padding:10px 14px;">
+                <input class="set-input" id="srQuery" type="text" placeholder="Ketik nama aplikasi / fitur..." autofocus>
+            </div>
+            <div class="scroll-pane" id="srList"></div>
+        `;
+        document.getElementById("srBack").addEventListener("click", showHome);
+        const inp = document.getElementById("srQuery");
+        const listEl = document.getElementById("srList");
+        const all = [...HOME_APPS, { key: "wa", label: "WhatsApp", cmd: "" }, { key: "yt", label: "YouTube", cmd: "" }, { key: "call", label: "Telepon", cmd: "/call" }, { key: "car", label: "Kendaraan", cmd: "/mv" }];
+        const drawList = () => {
+            const q = (inp.value || "").trim().toLowerCase();
+            const hits = all.filter((a) => !q || (a.label || a.key).toLowerCase().includes(q));
+            listEl.innerHTML = `<div class="set-card">${hits.map((a) => `
+                <button class="set-row" data-skey="${a.key}">
+                    <span><b>${escapeHtml(a.label || a.key)}</b></span>
+                    <span class="set-val">Buka ›</span>
+                </button>`).join("") || `<div class="set-row"><span>Tidak ditemukan</span></div>`}</div>`;
+            listEl.querySelectorAll("[data-skey]").forEach((b) => b.addEventListener("click", () => openAppByKey(b.dataset.skey)));
+        };
+        inp.addEventListener("input", drawList);
+        drawList();
+    }
+    document.getElementById("searchBtn").addEventListener("click", showSearch);
+
+    /* ================= KAMERA ================= */
+    function showCameraApp() {
+        activeView = "kamera";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-black");
+        const lastPhoto = state.galleryPhotos[0];
+        appViewport.innerHTML = `
+            <div class="app-bar" style="border-bottom-color:rgba(255,255,255,0.06);">
+                <button class="nav-link-btn" id="camBack">‹ Beranda</button>
+                <div class="app-bar-title" style="font-size:14px;">Kamera</div>
+                <button class="nav-link-btn" id="camGridBtn" style="color:${camGrid ? "#facc15" : "#94a3b8"}">Grid</button>
+            </div>
+            <div class="cam-pills" id="camSceneBar">
+                ${CAM_SCENES.map((sc, idx) => `<button class="cam-pill ${idx === camSceneIdx ? "active" : ""}" data-scene="${idx}">${sc.name}</button>`).join("")}
+            </div>
+            <div class="cam-viewfinder">
+                <canvas class="cam-canvas" id="camPreview" width="480" height="360"></canvas>
+                <div class="cam-grid ${camGrid ? "" : "hidden"}" id="camGridOverlay"></div>
+                <div class="cam-flash" id="camFlash"></div>
+            </div>
+            <div class="cam-pills" style="justify-content:center;">
+                ${["Normal", "Warm", "B&W", "Retro"].map((fl) => `<button class="cam-pill ${camFilter === fl ? "active" : ""}" data-filter="${fl}">${fl}</button>`).join("")}
+                <button class="cam-pill ${camZoom > 1 ? "active" : ""}" id="camZoomBtn">${camZoom.toFixed(1)}x</button>
+            </div>
+            <div class="cam-controls">
+                <button class="cam-thumb-btn" id="camOpenGal" title="Buka Galeri">
+                    ${lastPhoto ? `<img src="${lastPhoto.dataUrl}" alt="">` : ""}
+                </button>
+                <button class="cam-shutter" id="camShutter" title="Ambil Foto"></button>
+                <button class="nav-link-btn" id="camSyncSrv" style="font-size:11.5px;">/cam</button>
+            </div>
+        `;
+        const canvas = document.getElementById("camPreview");
+        const drawCam = () => renderSceneCanvas(canvas, CAM_SCENES[camSceneIdx], camFilter, camZoom, "");
+        drawCam();
+
+        document.getElementById("camBack").addEventListener("click", showHome);
+        document.getElementById("camGridBtn").addEventListener("click", () => { camGrid = !camGrid; showCameraApp(); });
+        document.getElementById("camZoomBtn").addEventListener("click", () => {
+            camZoom = camZoom < 1.4 ? 1.5 : (camZoom < 1.9 ? 2.0 : 1.0);
+            showCameraApp();
+        });
+        document.querySelectorAll("[data-scene]").forEach((b) => b.addEventListener("click", () => {
+            camSceneIdx = Number(b.dataset.scene) || 0;
+            showCameraApp();
+        }));
+        document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => {
+            camFilter = b.dataset.filter;
+            showCameraApp();
+        }));
+        document.getElementById("camOpenGal").addEventListener("click", showGaleriApp);
+        document.getElementById("camSyncSrv").addEventListener("click", () => { runCmd("/cam"); closePhone(); });
+        document.getElementById("camShutter").addEventListener("click", () => {
+            const flash = document.getElementById("camFlash");
+            flash.classList.add("on");
+            setTimeout(() => flash.classList.remove("on"), 120);
+
+            const cap = document.createElement("canvas");
+            cap.width = 560;
+            cap.height = 420;
+            const now = new Date();
+            const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+            const sc = CAM_SCENES[camSceneIdx];
+            renderSceneCanvas(cap, sc, camFilter, camZoom, `${hhmm} • ${state.profile.name}`);
+            const dataUrl = cap.toDataURL("image/jpeg", 0.88);
+            const id = "gal_" + Date.now();
+            state.galleryPhotos.unshift({
+                id,
+                title: sc.name + (camFilter !== "Normal" ? ` (${camFilter})` : ""),
+                dataUrl,
+                createdAt: `Hari ini ${hhmm}`
+            });
+            if (state.galleryPhotos.length > 24) state.galleryPhotos.length = 24;
+            saveState();
+            showToast("Foto tersimpan ke Galeri!");
+            setTimeout(showCameraApp, 180);
+        });
+    }
+
+    /* ================= GALERI ================= */
+    function showGaleriApp() {
+        activeView = "galeri";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+
+        if (selectedGalPhotoId) {
+            const ph = state.galleryPhotos.find((p) => p.id === selectedGalPhotoId);
+            if (!ph) { selectedGalPhotoId = null; showGaleriApp(); return; }
+            appViewport.innerHTML = `
+                <div class="app-bar">
+                    <button class="nav-link-btn" id="galDetailBack">‹ Galeri</button>
+                    <div class="app-bar-title">${escapeHtml(ph.title)}</div>
+                    <button class="nav-link-btn red" id="galDelBtn">Hapus</button>
                 </div>
-                <div class="generic-card">
-                    <div>Aplikasi <b>${app.label || app.key}</b> terhubung ke server Xyron Roleplay.</div>
-                    ${app.cmd ? `<button class="generic-btn" id="genRun">Jalankan (${app.cmd})</button>` : ""}
+                <div class="scroll-pane" style="display:flex;flex-direction:column;gap:10px;">
+                    <img src="${ph.dataUrl}" style="width:100%;border-radius:14px;border:1px solid rgba(255,255,255,0.12);" alt="">
+                    <div style="font-size:11.5px;color:#94a3b8;text-align:center;">Diambil: ${escapeHtml(ph.createdAt)}</div>
+                    <div class="set-card">
+                        <button class="set-row" id="galSetWp">
+                            <span>🖼 Jadikan Wallpaper HP</span><span class="set-val">Terapkan ›</span>
+                        </button>
+                        <button class="set-row" id="galPostStatus">
+                            <span>🟢 Bagikan ke Status WhatsApp</span><span class="set-val">Kirim ›</span>
+                        </button>
+                        <button class="set-row" id="galSetWaAvatar">
+                            <span>👤 Jadikan Foto Profil WA</span><span class="set-val">Pakai ›</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            document.getElementById("galDetailBack").addEventListener("click", () => { selectedGalPhotoId = null; showGaleriApp(); });
+            document.getElementById("galSetWp").addEventListener("click", () => {
+                state.settings.wallpaperType = "photo";
+                state.settings.wallpaperValue = ph.id;
+                saveState();
+                applyPhoneSettingsVisuals();
+                showToast("Wallpaper HP diperbarui!");
+            });
+            document.getElementById("galPostStatus").addEventListener("click", () => {
+                selectedStatusPhotoId = ph.id;
+                waTab = "status";
+                selectedGalPhotoId = null;
+                showWhatsApp();
+            });
+            document.getElementById("galSetWaAvatar").addEventListener("click", () => {
+                state.profile.avatarPhotoId = ph.id;
+                saveState();
+                showToast("Foto profil WA diganti!");
+            });
+            document.getElementById("galDelBtn").addEventListener("click", () => {
+                state.galleryPhotos = state.galleryPhotos.filter((p) => p.id !== ph.id);
+                if (state.settings.wallpaperType === "photo" && state.settings.wallpaperValue === ph.id) {
+                    state.settings.wallpaperType = "preset";
+                    state.settings.wallpaperValue = "wp_default";
+                }
+                selectedGalPhotoId = null;
+                saveState();
+                applyPhoneSettingsVisuals();
+                showGaleriApp();
+                showToast("Foto dihapus");
+            });
+            return;
+        }
+
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="galBack">‹ Beranda</button>
+                <div class="app-bar-title">Galeri (${state.galleryPhotos.length})</div>
+                <button class="nav-link-btn" id="galCam">+ Foto</button>
+            </div>
+            <div class="scroll-pane">
+                ${state.galleryPhotos.length === 0
+                    ? `<div class="rp-card" style="text-align:center;">Belum ada foto. Buka Kamera untuk mengambil gambar!</div>`
+                    : `<div class="gal-grid">${state.galleryPhotos.map((p) => `
+                        <button class="gal-item" data-galid="${p.id}">
+                            <img src="${p.dataUrl}" alt="${escapeHtml(p.title)}">
+                        </button>`).join("")}</div>`}
+            </div>
+        `;
+        document.getElementById("galBack").addEventListener("click", showHome);
+        document.getElementById("galCam").addEventListener("click", showCameraApp);
+        appViewport.querySelectorAll("[data-galid]").forEach((b) => {
+            b.addEventListener("click", () => { selectedGalPhotoId = b.dataset.galid; showGaleriApp(); });
+        });
+    }
+
+    /* ================= PENGATURAN (FULL SETTINGS) ================= */
+    function showSettingsApp() {
+        activeView = "settings";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        const s = state.settings;
+
+        if (settingsPage === "wallpaper") {
+            appViewport.innerHTML = `
+                <div class="app-bar">
+                    <button class="nav-link-btn" id="stSubBack">‹ Pengaturan</button>
+                    <div class="app-bar-title">Wallpaper</div>
+                    <span style="width:64px"></span>
+                </div>
+                <div class="scroll-pane">
+                    <div class="set-section-label">Dari Galeri Anda (${state.galleryPhotos.length})</div>
+                    <div class="gal-grid" style="margin-bottom:14px;">
+                        ${state.galleryPhotos.map((p) => {
+                            const act = s.wallpaperType === "photo" && s.wallpaperValue === p.id;
+                            return `<button class="gal-item" data-wpphoto="${p.id}" style="${act ? "border:2.5px solid #22c55e;" : ""}"><img src="${p.dataUrl}" alt=""></button>`;
+                        }).join("")}
+                    </div>
+                    <div class="set-section-label">Tema Bawaan</div>
+                    <div class="set-card">
+                        ${PRESET_WALLPAPERS.map((wp) => {
+                            const act = s.wallpaperType === "preset" && s.wallpaperValue === wp.id;
+                            return `<button class="set-row" data-wppreset="${wp.id}">
+                                <div class="set-row-left">
+                                    <span class="set-ico" style="background:${wp.css};border:1px solid rgba(255,255,255,0.2)"></span>
+                                    <span>${wp.name}</span>
+                                </div>
+                                <span class="set-val" style="color:${act ? "#22c55e" : "#94a3b8"}">${act ? "✓ Aktif" : "Pilih"}</span>
+                            </button>`;
+                        }).join("")}
+                    </div>
+                </div>
+            `;
+            document.getElementById("stSubBack").addEventListener("click", () => { settingsPage = "root"; showSettingsApp(); });
+            appViewport.querySelectorAll("[data-wpphoto]").forEach((b) => b.addEventListener("click", () => {
+                s.wallpaperType = "photo";
+                s.wallpaperValue = b.dataset.wpphoto;
+                saveState();
+                applyPhoneSettingsVisuals();
+                showSettingsApp();
+                showToast("Wallpaper dari Galeri diterapkan!");
+            }));
+            appViewport.querySelectorAll("[data-wppreset]").forEach((b) => b.addEventListener("click", () => {
+                s.wallpaperType = "preset";
+                s.wallpaperValue = b.dataset.wppreset;
+                saveState();
+                applyPhoneSettingsVisuals();
+                showSettingsApp();
+                showToast("Wallpaper tema diterapkan!");
+            }));
+            return;
+        }
+
+        if (settingsPage === "about") {
+            appViewport.innerHTML = `
+                <div class="app-bar">
+                    <button class="nav-link-btn" id="stSubBack">‹ Pengaturan</button>
+                    <div class="app-bar-title">Tentang Ponsel</div>
+                    <span style="width:64px"></span>
+                </div>
+                <div class="scroll-pane">
+                    <div class="set-card">
+                        <div class="set-row"><span>Nama Perangkat</span><span class="set-val">Xyron Phone 15 Pro</span></div>
+                        <div class="set-row"><span>Versi OS</span><span class="set-val">XyronOS 18.2 RP</span></div>
+                        <div class="set-row"><span>Pemilik</span><span class="set-val">${escapeHtml(state.profile.name)}</span></div>
+                        <div class="set-row"><span>Nomor Telepon</span><span class="set-val">${escapeHtml(s.phoneNumber)}</span></div>
+                    </div>
+                    <div class="set-section-label">Identitas Perangkat (IMEI)</div>
+                    <div class="set-card">
+                        <div class="set-row"><span>IMEI (Slot 1)</span><span class="set-val">${escapeHtml(s.imei1)}</span></div>
+                        <div class="set-row"><span>IMEI 2 (eSIM)</span><span class="set-val">${escapeHtml(s.imei2)}</span></div>
+                        <div class="set-row"><span>Nomor Seri</span><span class="set-val">${escapeHtml(s.serial)}</span></div>
+                        <div class="set-row"><span>Alamat Wi-Fi</span><span class="set-val">A4:83:E7:2C:91:0F</span></div>
+                    </div>
+                    <div class="set-section-label">Penyimpanan</div>
+                    <div class="set-card">
+                        <div class="set-row"><span>Foto di Galeri</span><span class="set-val">${state.galleryPhotos.length} foto</span></div>
+                        <div class="set-row"><span>Chat &amp; Grup WA</span><span class="set-val">${state.waChats.length + state.waGroups.length} obrolan</span></div>
+                        <div class="set-row"><span>Kapasitas</span><span class="set-val">12.4 GB / 128 GB</span></div>
+                    </div>
+                </div>
+            `;
+            document.getElementById("stSubBack").addEventListener("click", () => { settingsPage = "root"; showSettingsApp(); });
+            return;
+        }
+
+        if (settingsPage === "edit-number") {
+            appViewport.innerHTML = `
+                <div class="app-bar">
+                    <button class="nav-link-btn" id="stSubBack">‹ Kembali</button>
+                    <div class="app-bar-title">Nomor HP &amp; SIM</div>
+                    <button class="nav-link-btn green" id="stNumSave">Simpan</button>
+                </div>
+                <div class="scroll-pane">
+                    <div class="set-section-label">Nomor Kartu SIM Aktif</div>
+                    <div class="rp-card">
+                        <input class="set-input" id="stPhoneInput" type="text" value="${escapeHtml(s.phoneNumber)}" placeholder="Contoh: 0828-1739-284">
+                        <div style="margin-top:8px;font-size:11px;color:#94a3b8;">IMEI terikat: ${escapeHtml(s.imei1)}</div>
+                    </div>
+                    <button class="rp-btn" id="stNumRandom" style="background:#334155;">Acak Nomor Baru</button>
+                </div>
+            `;
+            document.getElementById("stSubBack").addEventListener("click", () => { settingsPage = "root"; showSettingsApp(); });
+            document.getElementById("stNumRandom").addEventListener("click", () => {
+                const n = "0828-" + String(1000 + Math.floor(Math.random() * 8999)) + "-" + String(100 + Math.floor(Math.random() * 899));
+                document.getElementById("stPhoneInput").value = n;
+            });
+            document.getElementById("stNumSave").addEventListener("click", () => {
+                const val = (document.getElementById("stPhoneInput").value || "").trim();
+                if (val) s.phoneNumber = val;
+                saveState();
+                settingsPage = "root";
+                showSettingsApp();
+                showToast("Nomor HP disimpan!");
+            });
+            return;
+        }
+
+        if (settingsPage === "display") {
+            appViewport.innerHTML = `
+                <div class="app-bar">
+                    <button class="nav-link-btn" id="stSubBack">‹ Pengaturan</button>
+                    <div class="app-bar-title">Layar &amp; Suara</div>
+                    <span style="width:64px"></span>
+                </div>
+                <div class="scroll-pane">
+                    <div class="set-section-label">Kecerahan Layar (${s.brightness}%)</div>
+                    <div class="rp-card">
+                        <input id="stBrightSlider" type="range" min="35" max="100" value="${s.brightness}" style="width:100%;">
+                    </div>
+                    <div class="set-section-label">Volume &amp; Nada Dering (${s.volume}%)</div>
+                    <div class="rp-card">
+                        <input id="stVolSlider" type="range" min="0" max="100" value="${s.volume}" style="width:100%;">
+                    </div>
+                    <div class="set-card">
+                        <button class="set-row" id="stToggleVibrate"><span>Getar Saat Panggilan</span><span class="ios-switch ${s.vibrate ? "on" : ""}"></span></button>
+                        <button class="set-row" id="stRingPick"><span>Nada Dering</span><span class="set-val">${escapeHtml(s.ringtone)} ›</span></button>
+                    </div>
+                </div>
+            `;
+            document.getElementById("stSubBack").addEventListener("click", () => { settingsPage = "root"; showSettingsApp(); });
+            document.getElementById("stBrightSlider").addEventListener("input", (e) => {
+                s.brightness = Number(e.target.value);
+                saveState();
+                applyPhoneSettingsVisuals();
+            });
+            document.getElementById("stVolSlider").addEventListener("input", (e) => {
+                s.volume = Number(e.target.value);
+                saveState();
+            });
+            document.getElementById("stToggleVibrate").addEventListener("click", () => {
+                s.vibrate = !s.vibrate;
+                saveState();
+                showSettingsApp();
+            });
+            document.getElementById("stRingPick").addEventListener("click", () => {
+                const list = ["Xyron Chime", "Classic Bell", "Los Santos Pulse", "Digital Wave"];
+                s.ringtone = list[(list.indexOf(s.ringtone) + 1) % list.length];
+                saveState();
+                showSettingsApp();
+            });
+            return;
+        }
+
+        // Root Settings
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="stBack">‹ Beranda</button>
+                <div class="app-bar-title">Pengaturan</div>
+                <span style="width:52px"></span>
+            </div>
+            <div class="scroll-pane">
+                <div class="set-card">
+                    <button class="set-row" id="stOpenNum">
+                        <div class="set-row-left">
+                            <span class="set-ico" style="background:#2563eb;border-radius:50%;font-weight:800;">${escapeHtml(state.profile.name[0] || "W")}</span>
+                            <div>
+                                <div style="font-weight:700;font-size:13.5px;">${escapeHtml(state.profile.name)}</div>
+                                <div style="font-size:11px;color:#94a3b8;">${escapeHtml(s.phoneNumber)}</div>
+                            </div>
+                        </div>
+                        <span class="set-val">Ubah ›</span>
+                    </button>
+                </div>
+
+                <div class="set-section-label">Konektivitas</div>
+                <div class="set-card">
+                    <button class="set-row" data-toggle="airplaneMode">
+                        <div class="set-row-left"><span class="set-ico" style="background:#f97316;">✈</span><span>Mode Pesawat</span></div>
+                        <span class="ios-switch ${s.airplaneMode ? "on" : ""}"></span>
+                    </button>
+                    <button class="set-row" data-toggle="wifi">
+                        <div class="set-row-left"><span class="set-ico" style="background:#2563eb;">📶</span><span>Wi-Fi</span></div>
+                        <span class="set-val">${s.wifi ? escapeHtml(s.wifiName) : "Nonaktif"}</span>
+                    </button>
+                    <button class="set-row" data-toggle="mobileData">
+                        <div class="set-row-left"><span class="set-ico" style="background:#22c55e;">📡</span><span>Data Seluler (5G)</span></div>
+                        <span class="ios-switch ${s.mobileData ? "on" : ""}"></span>
+                    </button>
+                    <button class="set-row" data-toggle="bluetooth">
+                        <div class="set-row-left"><span class="set-ico" style="background:#0284c7;">ᛒ</span><span>Bluetooth</span></div>
+                        <span class="ios-switch ${s.bluetooth ? "on" : ""}"></span>
+                    </button>
+                    <button class="set-row" id="stCycleAirdrop">
+                        <div class="set-row-left"><span class="set-ico" style="background:#38bdf8;">◎</span><span>AirDrop</span></div>
+                        <span class="set-val">${escapeHtml(s.airdrop)} ›</span>
+                    </button>
+                </div>
+
+                <div class="set-section-label">Tampilan &amp; Identitas</div>
+                <div class="set-card">
+                    <button class="set-row" id="stGoWallpaper">
+                        <div class="set-row-left"><span class="set-ico" style="background:#ec4899;">🖼</span><span>Wallpaper (Dari Galeri)</span></div>
+                        <span class="set-val">${s.wallpaperType === "photo" ? "Foto Galeri" : "Tema"} ›</span>
+                    </button>
+                    <button class="set-row" id="stGoDisplay">
+                        <div class="set-row-left"><span class="set-ico" style="background:#eab308;">☀</span><span>Layar, Kecerahan &amp; Suara</span></div>
+                        <span class="set-val">${s.brightness}% ›</span>
+                    </button>
+                    <button class="set-row" data-toggle="showPublicNumber">
+                        <div class="set-row-left"><span class="set-ico" style="background:#10b981;">📞</span><span>Tampilkan Nomor Saya</span></div>
+                        <span class="ios-switch ${s.showPublicNumber ? "on" : ""}"></span>
+                    </button>
+                    <button class="set-row" data-toggle="blockUnknown">
+                        <div class="set-row-left"><span class="set-ico" style="background:#6366f1;">🛡</span><span>Blokir Nomor Asing</span></div>
+                        <span class="ios-switch ${s.blockUnknown ? "on" : ""}"></span>
+                    </button>
+                </div>
+
+                <div class="set-section-label">Informasi &amp; Sistem</div>
+                <div class="set-card">
+                    <button class="set-row" id="stGoAbout">
+                        <div class="set-row-left"><span class="set-ico" style="background:#475569;">ℹ</span><span>Tentang Ponsel &amp; IMEI</span></div>
+                        <span class="set-val">...${escapeHtml(s.imei1.slice(-4))} ›</span>
+                    </button>
+                    <button class="set-row" id="stResetAll">
+                        <div class="set-row-left"><span class="set-ico" style="background:#dc2626;">↺</span><span style="color:#f87171;">Reset Pengaturan Bawaan</span></div>
+                        <span class="set-val">›</span>
+                    </button>
                 </div>
             </div>
         `;
-        document.getElementById("genBack").addEventListener("click", showHome);
-        const runBtn = document.getElementById("genRun");
-        if (runBtn) runBtn.addEventListener("click", () => { sendCmd(app.cmd); closePhone(); });
+        document.getElementById("stBack").addEventListener("click", showHome);
+        document.getElementById("stOpenNum").addEventListener("click", () => { settingsPage = "edit-number"; showSettingsApp(); });
+        document.getElementById("stGoWallpaper").addEventListener("click", () => { settingsPage = "wallpaper"; showSettingsApp(); });
+        document.getElementById("stGoDisplay").addEventListener("click", () => { settingsPage = "display"; showSettingsApp(); });
+        document.getElementById("stGoAbout").addEventListener("click", () => { settingsPage = "about"; showSettingsApp(); });
+        document.getElementById("stCycleAirdrop").addEventListener("click", () => {
+            const opts = ["Mati", "Hanya Kontak", "Semua Orang"];
+            s.airdrop = opts[(opts.indexOf(s.airdrop) + 1) % opts.length];
+            saveState();
+            showSettingsApp();
+            showToast("AirDrop: " + s.airdrop);
+        });
+        appViewport.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", () => {
+            const k = b.dataset.toggle;
+            s[k] = !s[k];
+            saveState();
+            applyPhoneSettingsVisuals();
+            showSettingsApp();
+        }));
+        document.getElementById("stResetAll").addEventListener("click", () => {
+            state = createDefaultState();
+            saveState();
+            applyPhoneSettingsVisuals();
+            showSettingsApp();
+            showToast("Pengaturan HP dikembalikan ke bawaan");
+        });
     }
 
+    /* ================= WHATSAPP ================= */
     function waBottomNavHtml() {
         const navItems = [
             { id: "chat", label: "Chat", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L4 20l1.1-4.3A8.5 8.5 0 1 1 21 11.5Z"/></svg>` },
             { id: "grup", label: "Grup", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5M14 19c0-2 1.8-3.6 4-3.6 1.5 0 2.8.8 3.4 2.1"/></svg>` },
-            { id: "status", label: "Status", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8" stroke-dasharray="6 3"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>` },
+            { id: "status", label: "Pembaruan", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8" stroke-dasharray="6 3"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>` },
             { id: "panggilan", label: "Panggilan", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2-2c.3-.3.8-.4 1.2-.2 1.1.4 2.3.6 3.6.6a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.6 21 3 13.4 3 4a1 1 0 0 1 1-1h3.2a1 1 0 0 1 1 1c0 1.2.2 2.4.6 3.5.1.4 0 .9-.3 1.2l-1.9 2.1Z"/></svg>` },
             { id: "setelan", label: "Setelan", svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M4.9 4.9 6.3 6.3M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>` }
         ];
@@ -671,133 +2027,752 @@
             </button>`).join("")}</nav>`;
     }
 
-    function showWhatsApp() {
-        activeView = "wa";
-        phoneScreen.classList.add("wa-mode");
-        homeScreen.classList.add("hidden");
-        appViewport.classList.remove("hidden");
-
-        let title = "Chat";
-        let bodyHtml = "";
-
-        if (waTab === "chat") {
-            title = "Chat";
-            bodyHtml = waChats.map((c) => `
-                <button class="wa-row" data-chat="${c.id}">
-                    <div class="wa-avatar" style="background:${c.color}">${c.name[0]}</div>
-                    <div class="wa-main">
-                        <span class="wa-name">${c.name}</span>
-                        <span class="wa-preview">${c.preview}</span>
+    function openWaStatusViewer(st) {
+        const ph = st.photoId ? state.galleryPhotos.find((p) => p.id === st.photoId) : null;
+        const viewer = document.createElement("div");
+        viewer.className = "status-viewer";
+        viewer.innerHTML = `
+            <div class="sv-progress"><div class="sv-progress-bar"></div></div>
+            <div class="sv-head">
+                <div style="display:flex;align-items:center;gap:9px;">
+                    <div class="wa-avatar" style="width:34px;height:34px;font-size:13px;background:${st.color}">${escapeHtml(st.name[0])}</div>
+                    <div>
+                        <div style="font-size:13px;font-weight:700;">${escapeHtml(st.name)}</div>
+                        <div style="font-size:10.5px;color:#94a3b8;">${escapeHtml(st.time)}</div>
                     </div>
-                    <div class="wa-meta">
-                        <span class="wa-time">${c.time}</span>
-                        ${c.unread ? `<span class="wa-badge">${c.unread}</span>` : ""}
-                    </div>
-                </button>`).join("");
-        } else if (waTab === "status") {
-            title = "Status";
-            bodyHtml = `
-                <div class="status-card">
-                    <div style="font-size:11px;font-weight:700;color:#25d366;">Perbarui Status Saya</div>
-                    <input id="statusInput" type="text" placeholder="Tulis status terbaru...">
-                    <button id="statusPostBtn" type="button">Bagikan Status</button>
                 </div>
-                ${waStatuses.map((st) => `
-                    <div class="wa-row" style="cursor:default;">
-                        <div class="wa-avatar ${st.mine ? "" : "ring"}" style="background:${st.color}">${st.name[0]}</div>
-                        <div class="wa-main">
-                            <span class="wa-name">${st.name}</span>
-                            <span class="wa-preview">${st.text}</span>
-                        </div>
-                        <div class="wa-meta"><span class="wa-time">${st.time}</span></div>
-                    </div>`).join("")}
-            `;
-        } else if (waTab === "grup") {
-            title = "Grup";
-            bodyHtml = `<div class="wa-row"><div class="wa-avatar" style="background:#0ea5e9">X</div><div class="wa-main"><span class="wa-name">Komunitas Xyron RP</span><span class="wa-preview">Grup warga resmi</span></div></div>`;
-        } else if (waTab === "panggilan") {
-            title = "Panggilan";
-            bodyHtml = `<div class="wa-row"><div class="wa-avatar" style="background:#475569">D</div><div class="wa-main"><span class="wa-name">David_Renaldy</span><span class="wa-preview">Panggilan keluar · Kemarin</span></div></div>`;
-        } else {
-            title = "Setelan";
-            bodyHtml = `<div class="status-card"><div style="font-size:12px;font-weight:700;">WhatsApp Xyron</div><div style="font-size:11px;color:#8696a0;">Versi RP Modern · Tab tengah Status aktif</div></div>`;
-        }
-
-        appViewport.innerHTML = `
-            <div class="wa-header">
-                <button class="wa-action-btn" id="waEditBtn">Edit</button>
-                <div class="wa-title">${title}</div>
-                <button class="wa-action-btn" id="waHomeBtn">Beranda</button>
+                <button class="wa-action-btn" id="svCloseBtn" style="font-size:18px;color:#fff;">✕</button>
             </div>
-            <div class="wa-search-wrap">
-                <input class="wa-search" type="text" placeholder="Cari">
+            <div class="sv-body" style="background:${ph ? "#090d14" : (st.bgColor || "#0f172a")};">
+                ${ph ? `<img class="sv-photo" src="${ph.dataUrl}" alt="">` : ""}
+                <div style="font-size:${ph ? "14px" : "20px"};font-weight:${ph ? "600" : "700"};color:#fff;padding:0 10px;">
+                    ${escapeHtml(st.text || "")}
+                </div>
             </div>
-            <div class="wa-content">${bodyHtml}</div>
-            ${waBottomNavHtml()}
         `;
+        phoneScreen.appendChild(viewer);
+        viewer.querySelector("#svCloseBtn").addEventListener("click", () => viewer.remove());
+        viewer.querySelector(".sv-body").addEventListener("click", () => viewer.remove());
+    }
 
-        document.getElementById("waHomeBtn").addEventListener("click", showHome);
-        document.getElementById("waEditBtn").addEventListener("click", () => {
-            if (waTab !== "chat") { waTab = "chat"; showWhatsApp(); }
+    function showWaCreateGroup() {
+        activeView = "wa-new-group";
+        setScreenClass("solid-dark");
+        const candidates = state.contacts.filter((c) => !c.blocked);
+        appViewport.innerHTML = `
+            <div class="wa-header" style="border-bottom:1px solid rgba(255,255,255,0.06);">
+                <button class="wa-action-btn" id="grpCancelBtn" style="font-size:17px;">‹</button>
+                <div class="wa-title" style="font-size:16px;flex:1;margin-left:6px;">Grup baru</div>
+                <button class="wa-action-btn" id="grpCreateBtn">Buat</button>
+            </div>
+            <div style="padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.06);">
+                <input class="wa-search" id="grpNameInput" type="text" value="${escapeHtml(groupNameDraft)}" placeholder="Nama grup" style="height:36px;">
+            </div>
+            <div style="padding:10px 14px 4px;font-size:10.5px;font-weight:700;color:#8696a0;letter-spacing:0.04em;">
+                PILIH ANGGOTA · <span id="grpSelCount">${groupMemberDraft.length}</span> DIPILIH
+            </div>
+            <div class="wa-content">
+                ${candidates.map((c) => {
+                    const checked = groupMemberDraft.includes(c.id);
+                    return `<button class="wa-row" data-grpmem="${c.id}">
+                        <div class="wa-avatar" style="background:${c.color}">${escapeHtml(c.name[0])}</div>
+                        <div class="wa-main">
+                            <span class="wa-name">${escapeHtml(c.name)}</span>
+                            <span class="wa-preview">${escapeHtml(c.phone)}</span>
+                        </div>
+                        <span class="check-circle ${checked ? "checked" : ""}">${checked ? "✓" : ""}</span>
+                    </button>`;
+                }).join("")}
+            </div>
+        `;
+        const nameInp = document.getElementById("grpNameInput");
+        nameInp.addEventListener("input", () => { groupNameDraft = nameInp.value; });
+        document.getElementById("grpCancelBtn").addEventListener("click", () => {
+            groupMemberDraft = [];
+            groupNameDraft = "";
+            waTab = "grup";
+            showWhatsApp();
         });
-        appViewport.querySelectorAll("[data-watab]").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                waTab = btn.dataset.watab;
-                showWhatsApp();
+        appViewport.querySelectorAll("[data-grpmem]").forEach((b) => {
+            b.addEventListener("click", () => {
+                const cid = b.dataset.grpmem;
+                if (groupMemberDraft.includes(cid)) {
+                    groupMemberDraft = groupMemberDraft.filter((x) => x !== cid);
+                } else {
+                    groupMemberDraft.push(cid);
+                }
+                showWaCreateGroup();
             });
         });
-        appViewport.querySelectorAll("[data-chat]").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                activeChatId = btn.dataset.chat;
-                const found = waChats.find((x) => x.id === activeChatId);
-                if (found) found.unread = 0;
-                showWhatsAppChat();
+        document.getElementById("grpCreateBtn").addEventListener("click", () => {
+            const gname = (nameInp.value || "").trim() || "Grup Baru";
+            if (groupMemberDraft.length === 0) {
+                showToast("Pilih minimal 1 anggota grup");
+                return;
+            }
+            const gid = "grp_" + Date.now();
+            const members = state.contacts.filter((c) => groupMemberDraft.includes(c.id)).map((c) => c.name);
+            state.waGroups.unshift({
+                id: gid,
+                name: gname,
+                members: [state.profile.name, ...members],
+                preview: `Grup dibuat dengan ${members.length} anggota`,
+                time: "Baru",
+                color: "#0ea5e9"
             });
+            state.waMessages[gid] = [
+                { from: "them", sender: members[0], text: `Halo! Selamat datang di grup ${gname}.`, time: "Baru" }
+            ];
+            groupMemberDraft = [];
+            groupNameDraft = "";
+            saveState();
+            activeGroupId = gid;
+            showWhatsAppGroupChat();
         });
-        const postBtn = document.getElementById("statusPostBtn");
-        if (postBtn) {
-            postBtn.addEventListener("click", () => {
-                const inp = document.getElementById("statusInput");
-                const txt = (inp && inp.value || "").trim();
-                if (!txt) return;
-                waStatuses[0].text = txt;
-                waStatuses[0].time = "Baru saja";
-                showWhatsApp();
-            });
-        }
+    }
+
+    function showWhatsAppContactInfo(chat) {
+        activeView = "wa-contact-info";
+        const ct = state.contacts.find((c) => c.id === chat.id || c.name === chat.name) || { id: chat.id, name: chat.name, phone: chat.phone || "0828-0000-000", bio: "Belum ada bio", blocked: false, color: chat.color };
+        appViewport.innerHTML = `
+            <div class="wa-header" style="background:#111b21;">
+                <button class="wa-action-btn" id="ciBack">‹ Info kontak</button>
+                <span></span>
+            </div>
+            <div class="scroll-pane" style="text-align:center;">
+                <div class="wa-avatar" style="width:74px;height:74px;font-size:26px;margin:10px auto 8px;background:${ct.color}">${escapeHtml(ct.name[0])}</div>
+                <div style="font-size:17px;font-weight:800;">${escapeHtml(ct.name)}</div>
+                <div style="font-size:11.5px;color:#25d366;margin-bottom:14px;">Terakhir dilihat hari ini</div>
+                <div class="set-card" style="text-align:left;background:#111b21;">
+                    <div class="set-row"><span>Nomor</span><span class="set-val">${escapeHtml(ct.phone)}</span></div>
+                    <div class="set-row"><span>Bio</span><span class="set-val">${escapeHtml(ct.bio || "Belum ada bio")}</span></div>
+                    <button class="set-row" id="ciCallBtn"><span>📞 Telepon (${escapeHtml(ct.phone)})</span><span class="set-val">›</span></button>
+                    <button class="set-row" id="ciClearChat"><span style="color:#f87171;">Hapus chat</span></button>
+                    <button class="set-row" id="ciBlockBtn"><span style="color:#f87171;">${ct.blocked ? "Buka blokir" : "Blokir"} ${escapeHtml(ct.name)}</span></button>
+                </div>
+            </div>
+        `;
+        document.getElementById("ciBack").addEventListener("click", showWhatsAppChat);
+        document.getElementById("ciCallBtn").addEventListener("click", () => {
+            state.waCalls.unshift({ name: ct.name, phone: ct.phone, type: "Keluar", time: "Baru" });
+            saveState();
+            runCmd(`/call ${ct.phone}`);
+            showToast("Memanggil " + ct.name);
+        });
+        document.getElementById("ciClearChat").addEventListener("click", () => {
+            state.waMessages[chat.id] = [];
+            chat.preview = "Pesan dibersihkan";
+            saveState();
+            showToast("Chat dibersihkan");
+            showWhatsAppChat();
+        });
+        document.getElementById("ciBlockBtn").addEventListener("click", () => {
+            ct.blocked = !ct.blocked;
+            saveState();
+            showToast(ct.blocked ? "Kontak diblokir" : "Blokir dibuka");
+            showWhatsAppContactInfo(chat);
+        });
     }
 
     function showWhatsAppChat() {
         activeView = "wa-chat";
-        const chat = waChats.find((c) => c.id === activeChatId) || waChats[0];
-        const msgs = waMessages[chat.id] || [];
+        setScreenClass("solid-dark");
+        const chat = state.waChats.find((c) => c.id === activeChatId) || state.waChats[0];
+        if (!chat) { showWhatsApp(); return; }
+        const msgs = state.waMessages[chat.id] || [];
         appViewport.innerHTML = `
             <div class="wa-header" style="background:#111b21;">
-                <button class="wa-action-btn" id="waBackList">‹ Chat</button>
-                <div class="wa-title" style="font-size:14px;">${chat.name}</div>
-                <span style="width:32px;"></span>
+                <button class="wa-action-btn" id="waBackList">‹</button>
+                <button id="waInfoBtn" style="flex:1;border:none;background:transparent;color:#fff;text-align:left;cursor:pointer;display:flex;align-items:center;gap:9px;">
+                    <div class="wa-avatar" style="width:32px;height:32px;font-size:13px;background:${chat.color}">${escapeHtml(chat.name[0])}</div>
+                    <div>
+                        <div style="font-size:13.5px;font-weight:700;">${escapeHtml(chat.name)}</div>
+                        <div style="font-size:10px;color:#8696a0;">Ketuk untuk info kontak</div>
+                    </div>
+                </button>
+                <button class="wa-action-btn" id="waCallHead">📞</button>
             </div>
             <div class="wa-msgs" id="waMsgs">
-                ${msgs.map((m) => `<div class="msg-bubble ${m.from === "me" ? "msg-me" : "msg-them"}">${m.text}</div>`).join("")}
+                ${msgs.map((m) => `<div class="msg-bubble ${m.from === "me" ? "msg-me" : "msg-them"}">${escapeHtml(m.text)}<div class="msg-time">${escapeHtml(m.time || "")}</div></div>`).join("")}
             </div>
             <div class="wa-compose">
                 <input id="waDraft" type="text" placeholder="Ketik pesan...">
                 <button class="wa-send" id="waSendBtn" type="button">➤</button>
             </div>
         `;
+        const box = document.getElementById("waMsgs");
+        box.scrollTop = box.scrollHeight;
         document.getElementById("waBackList").addEventListener("click", showWhatsApp);
+        document.getElementById("waInfoBtn").addEventListener("click", () => showWhatsAppContactInfo(chat));
+        document.getElementById("waCallHead").addEventListener("click", () => {
+            state.waCalls.unshift({ name: chat.name, phone: chat.phone || "0828", type: "Keluar", time: "Baru" });
+            saveState();
+            runCmd(`/call ${chat.phone || ""}`);
+            showToast("Memanggil " + chat.name);
+        });
         const send = () => {
             const inp = document.getElementById("waDraft");
             const txt = (inp && inp.value || "").trim();
             if (!txt) return;
-            if (!waMessages[chat.id]) waMessages[chat.id] = [];
-            waMessages[chat.id].push({ from: "me", text: txt, time: "Baru saja" });
+            if (!state.waMessages[chat.id]) state.waMessages[chat.id] = [];
+            const now = new Date();
+            const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+            state.waMessages[chat.id].push({ from: "me", sender: "Saya", text: txt, time: hhmm });
             chat.preview = txt;
-            chat.time = "Baru";
+            chat.time = hhmm;
+            saveState();
             showWhatsAppChat();
         };
         document.getElementById("waSendBtn").addEventListener("click", send);
+        document.getElementById("waDraft").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
     }
+
+    function showWhatsAppGroupChat() {
+        activeView = "wa-group-chat";
+        setScreenClass("solid-dark");
+        const grp = state.waGroups.find((g) => g.id === activeGroupId);
+        if (!grp) { waTab = "grup"; showWhatsApp(); return; }
+        const msgs = state.waMessages[grp.id] || [];
+        appViewport.innerHTML = `
+            <div class="wa-header" style="background:#111b21;">
+                <button class="wa-action-btn" id="waBackGrp">‹</button>
+                <div style="flex:1;min-width:0;">
+                    <div style="font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(grp.name)}</div>
+                    <div style="font-size:10px;color:#8696a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(grp.members.join(", "))}</div>
+                </div>
+            </div>
+            <div class="wa-msgs" id="waGrpMsgs">
+                ${msgs.map((m) => `<div class="msg-bubble ${m.from === "me" ? "msg-me" : "msg-them"}">${m.from !== "me" ? `<div class="msg-sender">${escapeHtml(m.sender || "Anggota")}</div>` : ""}${escapeHtml(m.text)}<div class="msg-time">${escapeHtml(m.time || "")}</div></div>`).join("")}
+            </div>
+            <div class="wa-compose">
+                <input id="waGrpDraft" type="text" placeholder="Kirim pesan ke grup...">
+                <button class="wa-send" id="waGrpSend" type="button">➤</button>
+            </div>
+        `;
+        const box = document.getElementById("waGrpMsgs");
+        box.scrollTop = box.scrollHeight;
+        document.getElementById("waBackGrp").addEventListener("click", () => { waTab = "grup"; showWhatsApp(); });
+        const send = () => {
+            const inp = document.getElementById("waGrpDraft");
+            const txt = (inp && inp.value || "").trim();
+            if (!txt) return;
+            if (!state.waMessages[grp.id]) state.waMessages[grp.id] = [];
+            const now = new Date();
+            const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+            state.waMessages[grp.id].push({ from: "me", sender: state.profile.name, text: txt, time: hhmm });
+            grp.preview = "Anda: " + txt;
+            grp.time = hhmm;
+            saveState();
+            showWhatsAppGroupChat();
+        };
+        document.getElementById("waGrpSend").addEventListener("click", send);
+        document.getElementById("waGrpDraft").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+    }
+
+    function showWhatsApp() {
+        activeView = "wa";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-dark");
+
+        let title = "Chat";
+        let rightBtn = `<button class="wa-action-btn" id="waPlusBtn" style="font-size:19px;">+</button>`;
+        let leftBtn = `<button class="wa-action-btn" id="waHomeBtn">Beranda</button>`;
+        let searchHtml = `<div class="wa-search-wrap"><input class="wa-search" id="waSearchInp" type="text" placeholder="Cari"></div>`;
+        let bodyHtml = "";
+
+        if (waTab === "chat") {
+            title = "Chat";
+            bodyHtml = state.waChats.map((c) => `
+                <button class="wa-row" data-chat="${c.id}">
+                    <div class="wa-avatar" style="background:${c.color}">${escapeHtml(c.name[0])}</div>
+                    <div class="wa-main">
+                        <span class="wa-name">${escapeHtml(c.name)}</span>
+                        <span class="wa-preview">${escapeHtml(c.preview)}</span>
+                    </div>
+                    <div class="wa-meta">
+                        <span class="wa-time">${escapeHtml(c.time)}</span>
+                        ${c.unread ? `<span class="wa-badge">${c.unread}</span>` : ""}
+                    </div>
+                </button>`).join("");
+        } else if (waTab === "grup") {
+            title = "Grup";
+            searchHtml = "";
+            if (state.waGroups.length === 0) {
+                bodyHtml = `<div style="padding:34px 20px;text-align:center;color:#8696a0;font-size:12.5px;">Belum ada grup. Ketuk + untuk membuat grup.</div>`;
+            } else {
+                bodyHtml = state.waGroups.map((g) => `
+                    <button class="wa-row" data-group="${g.id}">
+                        <div class="wa-avatar" style="background:${g.color}">${escapeHtml(g.name[0])}</div>
+                        <div class="wa-main">
+                            <span class="wa-name">${escapeHtml(g.name)}</span>
+                            <span class="wa-preview">${escapeHtml(g.preview)}</span>
+                        </div>
+                        <div class="wa-meta"><span class="wa-time">${escapeHtml(g.time)}</span></div>
+                    </button>`).join("");
+            }
+        } else if (waTab === "status") {
+            title = "Pembaruan";
+            searchHtml = "";
+            const pickedPhoto = selectedStatusPhotoId ? state.galleryPhotos.find((p) => p.id === selectedStatusPhotoId) : null;
+            bodyHtml = `
+                <div class="status-card">
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <span style="font-size:12px;font-weight:800;color:#25d366;">Buat Status (Teks / Foto Galeri)</span>
+                        ${pickedPhoto ? `<button class="wa-action-btn" id="stClearPhoto" style="color:#f87171;font-size:11px;">Hapus Foto</button>` : ""}
+                    </div>
+                    ${pickedPhoto ? `<img src="${pickedPhoto.dataUrl}" style="width:100%;height:110px;object-fit:cover;border-radius:10px;" alt="">` : ""}
+                    <input id="statusInput" type="text" placeholder="Tulis keterangan status...">
+                    <div style="font-size:10.5px;color:#8696a0;">Pilih foto dari Galeri:</div>
+                    <div class="gal-strip">
+                        ${state.galleryPhotos.map((p) => `
+                            <button class="gal-chip ${selectedStatusPhotoId === p.id ? "selected" : ""}" data-stgal="${p.id}" type="button">
+                                <img src="${p.dataUrl}" alt="">
+                            </button>`).join("")}
+                        <button class="gal-chip" id="stOpenCamBtn" type="button" style="display:grid;place-items:center;color:#25d366;font-size:18px;font-weight:800;" title="Ambil Foto Baru">📷</button>
+                    </div>
+                    <button class="primary-green-btn" id="statusPostBtn" type="button">Bagikan Status</button>
+                </div>
+                ${state.waStatuses.map((st, idx) => {
+                    const ph = st.photoId ? state.galleryPhotos.find((p) => p.id === st.photoId) : null;
+                    return `<button class="wa-row" data-viewst="${idx}">
+                        <div class="wa-avatar ring" style="background:${st.color}">${ph ? `<img src="${ph.dataUrl}" alt="">` : escapeHtml(st.name[0])}</div>
+                        <div class="wa-main">
+                            <span class="wa-name">${escapeHtml(st.name)}</span>
+                            <span class="wa-preview">${ph ? "📷 " : ""}${escapeHtml(st.text || "Foto")}</span>
+                        </div>
+                        <div class="wa-meta"><span class="wa-time">${escapeHtml(st.time)}</span></div>
+                    </button>`;
+                }).join("")}
+            `;
+        } else if (waTab === "panggilan") {
+            title = "Panggilan";
+            rightBtn = `<span style="width:28px"></span>`;
+            bodyHtml = state.waCalls.map((c, idx) => `
+                <button class="wa-row" data-redial="${idx}">
+                    <div class="wa-avatar" style="background:#334155">${escapeHtml(c.name[0])}</div>
+                    <div class="wa-main">
+                        <span class="wa-name">${escapeHtml(c.name)}</span>
+                        <span class="wa-preview">↗ ${escapeHtml(c.type)} · ${escapeHtml(c.phone)}</span>
+                    </div>
+                    <div class="wa-meta"><span class="wa-time">${escapeHtml(c.time)}</span></div>
+                </button>`).join("");
+        } else {
+            title = "Setelan";
+            rightBtn = `<span style="width:28px"></span>`;
+            searchHtml = "";
+            const myAv = state.profile.avatarPhotoId ? state.galleryPhotos.find((p) => p.id === state.profile.avatarPhotoId) : null;
+            const blockedCount = state.contacts.filter((c) => c.blocked).length;
+            bodyHtml = `
+                <div class="wa-row" style="cursor:default;">
+                    <div class="wa-avatar" style="width:50px;height:50px;background:#25d366;">${myAv ? `<img src="${myAv.dataUrl}" alt="">` : escapeHtml(state.profile.name[0])}</div>
+                    <div class="wa-main">
+                        <span class="wa-name">${escapeHtml(state.profile.name)}</span>
+                        <span class="wa-preview">${escapeHtml(state.settings.phoneNumber)}</span>
+                    </div>
+                </div>
+                <button class="wa-row" id="waSetFoto"><div class="wa-main"><span class="wa-name">Foto profil</span><span class="wa-preview">Pilih dari Galeri</span></div></button>
+                <div class="status-card" style="margin-top:4px;">
+                    <div style="font-size:11px;color:#8696a0;">Bio</div>
+                    <div style="display:flex;gap:6px;">
+                        <input id="waBioInp" type="text" value="${escapeHtml(state.profile.bio)}" style="flex:1;">
+                        <button class="secondary-wa-btn" id="waBioSave">Simpan</button>
+                    </div>
+                </div>
+                <button class="wa-row" id="waToggleNotif"><div class="wa-main"><span class="wa-name">Notifikasi pesan</span><span class="wa-preview">${state.profile.notifyMsg ? "Aktif" : "Senyap"}</span></div></button>
+                <button class="wa-row" id="waUnblockAll"><div class="wa-main"><span class="wa-name">Kontak diblokir</span><span class="wa-preview">${blockedCount} kontak (ketuk untuk buka semua)</span></div></button>
+            `;
+        }
+
+        appViewport.innerHTML = `
+            <div class="wa-header">${leftBtn}<div class="wa-title">${title}</div>${rightBtn}</div>
+            ${searchHtml}
+            <div class="wa-content" id="waListArea">${bodyHtml}</div>
+            ${waBottomNavHtml()}
+        `;
+
+        document.getElementById("waHomeBtn").addEventListener("click", showHome);
+        const plusBtn = document.getElementById("waPlusBtn");
+        if (plusBtn) {
+            plusBtn.addEventListener("click", () => {
+                if (waTab === "grup") {
+                    groupMemberDraft = [];
+                    groupNameDraft = "";
+                    showWaCreateGroup();
+                } else if (waTab === "chat") {
+                    showContactsApp();
+                } else if (waTab === "status") {
+                    const inp = document.getElementById("statusInput");
+                    if (inp) inp.focus();
+                }
+            });
+        }
+        appViewport.querySelectorAll("[data-watab]").forEach((b) => {
+            b.addEventListener("click", () => { waTab = b.dataset.watab; showWhatsApp(); });
+        });
+        appViewport.querySelectorAll("[data-chat]").forEach((b) => {
+            b.addEventListener("click", () => {
+                activeChatId = b.dataset.chat;
+                const found = state.waChats.find((x) => x.id === activeChatId);
+                if (found) found.unread = 0;
+                saveState();
+                showWhatsAppChat();
+            });
+        });
+        appViewport.querySelectorAll("[data-group]").forEach((b) => {
+            b.addEventListener("click", () => { activeGroupId = b.dataset.group; showWhatsAppGroupChat(); });
+        });
+        appViewport.querySelectorAll("[data-stgal]").forEach((b) => {
+            b.addEventListener("click", () => {
+                selectedStatusPhotoId = (selectedStatusPhotoId === b.dataset.stgal) ? "" : b.dataset.stgal;
+                showWhatsApp();
+            });
+        });
+        const clearStBtn = document.getElementById("stClearPhoto");
+        if (clearStBtn) clearStBtn.addEventListener("click", () => { selectedStatusPhotoId = ""; showWhatsApp(); });
+        const camStBtn = document.getElementById("stOpenCamBtn");
+        if (camStBtn) camStBtn.addEventListener("click", showCameraApp);
+        const postBtn = document.getElementById("statusPostBtn");
+        if (postBtn) {
+            postBtn.addEventListener("click", () => {
+                const inp = document.getElementById("statusInput");
+                const txt = (inp && inp.value || "").trim();
+                if (!txt && !selectedStatusPhotoId) {
+                    showToast("Isi teks atau pilih foto dari Galeri");
+                    return;
+                }
+                const myIdx = state.waStatuses.findIndex((s) => s.mine);
+                const newSt = {
+                    id: "st_me_" + Date.now(),
+                    name: "Status Saya",
+                    text: txt || "Foto baru",
+                    time: "Baru saja",
+                    color: "#25d366",
+                    bgColor: "#0e7490",
+                    photoId: selectedStatusPhotoId,
+                    mine: true
+                };
+                if (myIdx >= 0) state.waStatuses.splice(myIdx, 1);
+                state.waStatuses.unshift(newSt);
+                selectedStatusPhotoId = "";
+                saveState();
+                showWhatsApp();
+                showToast("Status dibagikan!");
+            });
+        }
+        appViewport.querySelectorAll("[data-viewst]").forEach((b) => {
+            b.addEventListener("click", () => {
+                const st = state.waStatuses[Number(b.dataset.viewst)];
+                if (st) openWaStatusViewer(st);
+            });
+        });
+        appViewport.querySelectorAll("[data-redial]").forEach((b) => {
+            b.addEventListener("click", () => {
+                const c = state.waCalls[Number(b.dataset.redial)];
+                if (c) { runCmd(`/call ${c.phone}`); showToast("Memanggil " + c.name); }
+            });
+        });
+        const bioSave = document.getElementById("waBioSave");
+        if (bioSave) bioSave.addEventListener("click", () => {
+            state.profile.bio = document.getElementById("waBioInp").value.trim() || "Warga Xyron";
+            saveState();
+            showToast("Bio diperbarui");
+        });
+        const setFoto = document.getElementById("waSetFoto");
+        if (setFoto) setFoto.addEventListener("click", showGaleriApp);
+        const togNotif = document.getElementById("waToggleNotif");
+        if (togNotif) togNotif.addEventListener("click", () => { state.profile.notifyMsg = !state.profile.notifyMsg; saveState(); showWhatsApp(); });
+        const unblk = document.getElementById("waUnblockAll");
+        if (unblk) unblk.addEventListener("click", () => {
+            state.contacts.forEach((c) => { c.blocked = false; });
+            saveState();
+            showWhatsApp();
+            showToast("Semua blokir dibuka");
+        });
+    }
+
+    /* ================= YOUTUBE (+ LANDSCAPE FULLSCREEN) ================= */
+    function showYouTubeApp() {
+        activeView = "yt";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-yt");
+
+        if (ytLandscape && ytActiveVideo) {
+            appViewport.innerHTML = `
+                <div class="yt-fullscreen-wrap">
+                    <div style="width:100%;height:100%;background:${ytActiveVideo.grad};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;">
+                        <div style="font-size:19px;font-weight:800;margin-bottom:8px;">${escapeHtml(ytActiveVideo.title)}</div>
+                        <div style="font-size:12px;color:#e2e8f0;margin-bottom:18px;">${escapeHtml(ytActiveVideo.ch)}</div>
+                        <button id="ytFsPlayBtn" style="width:62px;height:62px;border-radius:50%;border:none;background:rgba(0,0,0,0.55);color:#fff;font-size:24px;cursor:pointer;">${ytPlaying ? "❚❚" : "▶"}</button>
+                        <div style="position:absolute;left:24px;right:64px;bottom:22px;height:4px;background:rgba(255,255,255,0.28);border-radius:99px;overflow:hidden;">
+                            <div id="ytProgBar" style="height:100%;width:${ytProgress}%;background:#ef4444;"></div>
+                        </div>
+                    </div>
+                    <button class="yt-fs-btn" id="ytExitFsBtn" title="Keluar Layar Penuh">⤢</button>
+                </div>
+            `;
+            document.getElementById("ytExitFsBtn").addEventListener("click", () => { setLandscapeVideo(false); showYouTubeApp(); });
+            document.getElementById("ytFsPlayBtn").addEventListener("click", () => { ytPlaying = !ytPlaying; showYouTubeApp(); });
+            return;
+        }
+
+        const vids = YT_VIDEOS.filter((v) => ytFilter === "Semua" || v.cat === ytFilter);
+        appViewport.innerHTML = `
+            <div class="app-bar" style="border-bottom:none;">
+                <button class="nav-link-btn" id="ytBack" style="color:#fff;">‹</button>
+                <div style="display:flex;align-items:center;gap:6px;flex:1;font-size:16px;font-weight:800;">
+                    <span style="display:inline-grid;place-items:center;width:24px;height:17px;border-radius:5px;background:#ef4444;font-size:10px;">▶</span> YouTube
+                </div>
+            </div>
+            ${ytActiveVideo ? `
+                <div class="yt-player-box" style="background:${ytActiveVideo.grad};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;text-align:center;">
+                    <button id="ytCloseVid" style="position:absolute;left:8px;top:8px;border:none;background:rgba(0,0,0,0.6);color:#fff;width:24px;height:24px;border-radius:50%;cursor:pointer;">✕</button>
+                    <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;padding:0 20px;">${escapeHtml(ytActiveVideo.title)}</div>
+                    <button id="ytPlayToggle" style="width:44px;height:44px;border-radius:50%;border:none;background:rgba(0,0,0,0.55);color:#fff;font-size:18px;cursor:pointer;">${ytPlaying ? "❚❚" : "▶"}</button>
+                    <button class="yt-fs-btn" id="ytEnterFsBtn" style="right:8px;bottom:8px;width:28px;height:28px;font-size:13px;" title="Layar Penuh">[ ]</button>
+                </div>
+            ` : ""}
+            <div class="yt-chip-row">
+                ${["Semua", "Musik", "Roleplay", "Gaming"].map((c) => `<button class="yt-chip ${ytFilter === c ? "active" : ""}" data-ytcat="${c}">${c}</button>`).join("")}
+            </div>
+            <div class="scroll-pane">
+                ${vids.map((v) => `
+                    <div class="yt-card" data-ytid="${v.id}">
+                        <div class="yt-thumb" style="background:${v.grad};">
+                            <div style="font-weight:800;font-size:14px;padding:0 16px;text-align:center;">${escapeHtml(v.title)}</div>
+                            <span class="yt-dur">${v.dur}</span>
+                        </div>
+                        <div style="margin-top:6px;font-size:12.5px;font-weight:700;">${escapeHtml(v.title)}</div>
+                        <div style="font-size:10.5px;color:#aaaaaa;margin-top:2px;">${escapeHtml(v.ch)} · ${v.views}</div>
+                    </div>`).join("")}
+            </div>
+        `;
+        document.getElementById("ytBack").addEventListener("click", showHome);
+        appViewport.querySelectorAll("[data-ytcat]").forEach((b) => b.addEventListener("click", () => { ytFilter = b.dataset.ytcat; showYouTubeApp(); }));
+        appViewport.querySelectorAll("[data-ytid]").forEach((b) => b.addEventListener("click", () => {
+            ytActiveVideo = YT_VIDEOS.find((v) => v.id === b.dataset.ytid);
+            ytPlaying = true;
+            if (ytTimer) clearInterval(ytTimer);
+            ytTimer = setInterval(() => {
+                if (ytPlaying) {
+                    ytProgress = (ytProgress + 1) % 100;
+                    const bar = document.getElementById("ytProgBar");
+                    if (bar) bar.style.width = `${ytProgress}%`;
+                }
+            }, 800);
+            showYouTubeApp();
+        }));
+        const playT = document.getElementById("ytPlayToggle");
+        if (playT) playT.addEventListener("click", () => { ytPlaying = !ytPlaying; showYouTubeApp(); });
+        const clV = document.getElementById("ytCloseVid");
+        if (clV) clV.addEventListener("click", () => { ytActiveVideo = null; ytPlaying = false; showYouTubeApp(); });
+        const fsB = document.getElementById("ytEnterFsBtn");
+        if (fsB) fsB.addEventListener("click", () => { setLandscapeVideo(true); showYouTubeApp(); });
+    }
+
+    /* ================= KONTAK, TELEPON, BANK, AIRDROP, GENERIC ================= */
+    function showContactsApp() {
+        activeView = "kontak";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="ctBack">‹ Beranda</button>
+                <div class="app-bar-title">Kontak</div>
+                <span style="width:48px"></span>
+            </div>
+            <div class="scroll-pane">
+                <div class="rp-card">
+                    <div style="font-weight:700;margin-bottom:6px;">Tambah Kontak Baru</div>
+                    <input class="set-input" id="ctAddName" type="text" placeholder="Nama warga" style="margin-bottom:6px;">
+                    <input class="set-input" id="ctAddPhone" type="text" placeholder="Nomor HP (cth: 0828-1234-567)">
+                    <button class="rp-btn" id="ctAddBtn">Simpan Kontak</button>
+                </div>
+                <div class="set-card">
+                    ${state.contacts.map((c) => `
+                        <div class="set-row">
+                            <div class="set-row-left">
+                                <span class="set-ico" style="background:${c.color};border-radius:50%;">${escapeHtml(c.name[0])}</span>
+                                <div>
+                                    <div style="font-weight:700;">${escapeHtml(c.name)}</div>
+                                    <div style="font-size:11px;color:#94a3b8;">${escapeHtml(c.phone)}</div>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:6px;">
+                                <button class="nav-link-btn green" data-ctwa="${c.id}">WA</button>
+                                <button class="nav-link-btn" data-ctcall="${escapeHtml(c.phone)}">📞</button>
+                            </div>
+                        </div>`).join("")}
+                </div>
+            </div>
+        `;
+        document.getElementById("ctBack").addEventListener("click", showHome);
+        document.getElementById("ctAddBtn").addEventListener("click", () => {
+            const nm = (document.getElementById("ctAddName").value || "").trim();
+            const ph = (document.getElementById("ctAddPhone").value || "").trim();
+            if (!nm || !ph) { showToast("Isi nama & nomor"); return; }
+            const id = "ct_" + Date.now();
+            state.contacts.push({ id, name: nm, phone: ph, bio: "Warga Xyron", color: "#0284c7", blocked: false });
+            saveState();
+            showContactsApp();
+            showToast("Kontak ditambahkan");
+        });
+        appViewport.querySelectorAll("[data-ctwa]").forEach((b) => b.addEventListener("click", () => {
+            const ct = state.contacts.find((c) => c.id === b.dataset.ctwa);
+            if (!ct) return;
+            let chat = state.waChats.find((x) => x.id === ct.id);
+            if (!chat) {
+                chat = { id: ct.id, name: ct.name, phone: ct.phone, preview: "Mulai obrolan", time: "Baru", unread: 0, color: ct.color };
+                state.waChats.unshift(chat);
+                state.waMessages[ct.id] = state.waMessages[ct.id] || [];
+                saveState();
+            }
+            activeChatId = chat.id;
+            showWhatsAppChat();
+        }));
+        appViewport.querySelectorAll("[data-ctcall]").forEach((b) => b.addEventListener("click", () => {
+            runCmd(`/call ${b.dataset.ctcall}`);
+            showToast("Memanggil " + b.dataset.ctcall);
+        }));
+    }
+
+    function showDialerApp() {
+        activeView = "call";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="dlBack">‹ Beranda</button>
+                <div class="app-bar-title">Telepon</div>
+                <span style="width:48px"></span>
+            </div>
+            <div style="padding:18px 16px 8px;text-align:center;">
+                <div style="font-size:24px;font-weight:700;min-height:32px;letter-spacing:0.06em;">${escapeHtml(dialDigits || "Masukkan Nomor")}</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:4px;">Nomor Saya: ${escapeHtml(state.settings.phoneNumber)}</div>
+            </div>
+            <div class="dial-grid">
+                ${["1","2","3","4","5","6","7","8","9","*","0","#"].map((k) => `<button class="dial-key" data-dkey="${k}">${k}</button>`).join("")}
+            </div>
+            <div style="display:flex;justify-content:center;gap:18px;padding:10px;">
+                <button class="primary-green-btn" id="dlCallBtn" style="width:120px;height:42px;border-radius:999px;font-size:14px;">📞 Hubungi</button>
+                <button class="secondary-wa-btn" id="dlDelBtn" style="height:42px;border-radius:999px;padding:0 16px;">⌫</button>
+            </div>
+        `;
+        document.getElementById("dlBack").addEventListener("click", showHome);
+        appViewport.querySelectorAll("[data-dkey]").forEach((b) => b.addEventListener("click", () => {
+            if (dialDigits.length < 15) dialDigits += b.dataset.dkey;
+            showDialerApp();
+        }));
+        document.getElementById("dlDelBtn").addEventListener("click", () => { dialDigits = dialDigits.slice(0, -1); showDialerApp(); });
+        document.getElementById("dlCallBtn").addEventListener("click", () => {
+            if (!dialDigits) { runCmd("/call"); closePhone(); return; }
+            state.waCalls.unshift({ name: dialDigits, phone: dialDigits, type: "Keluar", time: "Baru" });
+            saveState();
+            runCmd(`/call ${dialDigits}`);
+            showToast("Memanggil " + dialDigits);
+        });
+    }
+
+    function showBankApp() {
+        activeView = "bank";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="bkBack">‹ Beranda</button>
+                <div class="app-bar-title">Bank Xyron</div>
+                <span style="width:48px"></span>
+            </div>
+            <div class="scroll-pane">
+                <div class="rp-card" style="background:linear-gradient(135deg,#1d4ed8,#0f172a);">
+                    <div style="font-size:11px;color:#cbd5e1;">Rekening ${escapeHtml(state.profile.name)}</div>
+                    <div style="font-size:24px;font-weight:800;margin:4px 0;">Rp ${state.bankBalance.toLocaleString("id-ID")}</div>
+                    <button class="rp-btn" id="bkSyncCmd" style="background:rgba(255,255,255,0.16);height:32px;">Cek Saldo Server (/bank)</button>
+                </div>
+                <div class="rp-card">
+                    <div style="font-weight:700;margin-bottom:6px;">Transfer Warga</div>
+                    <input class="set-input" id="bkTarget" type="text" placeholder="ID / Nama Pemain" style="margin-bottom:6px;">
+                    <input class="set-input" id="bkAmount" type="number" placeholder="Jumlah Rp">
+                    <button class="rp-btn" id="bkSend">Kirim Transfer</button>
+                </div>
+                <div class="set-section-label">Mutasi Terakhir</div>
+                <div class="set-card">
+                    ${state.bankHistory.map((h) => `<div class="set-row"><div><div style="font-weight:700;">${escapeHtml(h.title)}</div><div style="font-size:10.5px;color:#94a3b8;">${escapeHtml(h.time)}</div></div><span class="set-val">${escapeHtml(h.amount)}</span></div>`).join("")}
+                </div>
+            </div>
+        `;
+        document.getElementById("bkBack").addEventListener("click", showHome);
+        document.getElementById("bkSyncCmd").addEventListener("click", () => { runCmd("/bank"); closePhone(); });
+        document.getElementById("bkSend").addEventListener("click", () => {
+            const tgt = (document.getElementById("bkTarget").value || "").trim();
+            const amt = Number(document.getElementById("bkAmount").value || 0);
+            if (!tgt || amt <= 0) { showToast("Isi tujuan & nominal valid"); return; }
+            runCmd(`/transfer ${tgt} ${amt}`);
+            state.bankHistory.unshift({ title: `Transfer ke ${tgt}`, amount: `-Rp ${amt.toLocaleString("id-ID")}`, time: "Baru saja" });
+            saveState();
+            showBankApp();
+            showToast("Permintaan transfer dikirim");
+        });
+    }
+
+    function showAirDropApp() {
+        activeView = "airdrop";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        const s = state.settings;
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="adBack">‹ Beranda</button>
+                <div class="app-bar-title">AirDrop</div>
+                <span style="width:48px"></span>
+            </div>
+            <div class="scroll-pane">
+                <div class="rp-card" style="text-align:center;">
+                    <div style="width:68px;height:68px;border-radius:50%;background:rgba(56,189,248,0.18);border:2px solid #38bdf8;margin:4px auto 10px;display:grid;place-items:center;font-size:26px;">◎</div>
+                    <div style="font-weight:800;font-size:15px;">Status: ${escapeHtml(s.airdrop)}</div>
+                    <div style="font-size:11.5px;color:#94a3b8;margin-top:4px;">Berbagi cepat foto Galeri, kontak, atau item ke warga sekitar.</div>
+                    <button class="rp-btn" id="adCycleBtn">Ubah Mode Penerimaan</button>
+                    <button class="rp-btn" id="adCmdBtn" style="background:#334155;">Jalankan (/airdrop)</button>
+                </div>
+            </div>
+        `;
+        document.getElementById("adBack").addEventListener("click", showHome);
+        document.getElementById("adCycleBtn").addEventListener("click", () => {
+            const opts = ["Mati", "Hanya Kontak", "Semua Orang"];
+            s.airdrop = opts[(opts.indexOf(s.airdrop) + 1) % opts.length];
+            saveState();
+            showAirDropApp();
+        });
+        document.getElementById("adCmdBtn").addEventListener("click", () => { runCmd("/airdrop"); closePhone(); });
+    }
+
+    function showGenericApp(app) {
+        activeView = "app";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="genBack">‹ Beranda</button>
+                <div class="app-bar-title">${escapeHtml(app.label || app.key.toUpperCase())}</div>
+                <span style="width:48px"></span>
+            </div>
+            <div class="scroll-pane">
+                <div class="rp-card">
+                    <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(app.label || app.key)}</div>
+                    <div style="color:#cbd5e1;">Terhubung langsung dengan sistem server Xyron Roleplay.</div>
+                    ${app.cmd ? `<button class="rp-btn" id="genRun">Buka di Server (${escapeHtml(app.cmd)})</button>` : ""}
+                </div>
+            </div>
+        `;
+        document.getElementById("genBack").addEventListener("click", showHome);
+        const runBtn = document.getElementById("genRun");
+        if (runBtn) runBtn.addEventListener("click", () => { runCmd(app.cmd); closePhone(); });
+    }
+
+    // Tap outside phone frame to close
+    phoneStage.addEventListener("click", (e) => {
+        if (e.target === phoneStage) closePhone();
+    });
+    phoneFrame.addEventListener("click", (e) => e.stopPropagation());
 
     document.getElementById("homeBar").addEventListener("click", () => {
         if (activeView === "home") {
@@ -811,8 +2786,14 @@
         if (e.key === "Escape") closePhone();
     });
 
-    window.XyronHydrate = () => renderHome();
+    window.XyronHydrate = () => {
+        updatePhoneScale();
+        renderHome();
+    };
+
+    updatePhoneScale();
     renderHome();
+})();
 </script>
 </body>
 </html>

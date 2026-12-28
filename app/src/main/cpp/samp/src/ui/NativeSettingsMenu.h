@@ -55,12 +55,16 @@ private:
     };
 
     struct HudControlItem {
+        int widgetId;
         const char* id;
         const char* label;
         float normX;
         float normY;
+        float defaultNormW;
+        float defaultNormH;
         float sizeScale;  // 0.5..1.5
         float opacity;    // 0.25..1.0
+        bool customized;
     };
 
     Layout ComputeLayout(const ImVec2& displaySize) const;
@@ -71,13 +75,15 @@ private:
                      NativeRadarCrosshair& radar, NativeChatBox& chat, NativeScoreboard& scoreboard);
 
     void EnsureHudEditorDefaultsLoaded();
+    void RefreshLiveWidgetRects(EditorPage page);
+    void SyncHudOverridesToWidgetGta(EditorPage page) const;
     void ResetHudEditorPage(EditorPage page);
     void SaveHudEditorLayout() const;
     void RenderHudEditor(ImDrawList* draw, const ImVec2& displaySize);
     bool OnHudEditorTouch(int type, float fx, float fy);
 
-    std::array<HudControlItem, 6> m_onFootItems{};
-    std::array<HudControlItem, 7> m_vehicleItems{};
+    std::array<HudControlItem, 7> m_onFootItems{};
+    std::array<HudControlItem, 8> m_vehicleItems{};
     bool m_hudDefaultsLoaded = false;
 
     EditorPage m_editorPage = EditorNone;

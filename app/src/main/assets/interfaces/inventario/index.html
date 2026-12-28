@@ -2,16 +2,16 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Inventaris</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <title>Xyron Inventory</title>
     <style>
         :root {
-            --bg-panel: rgba(20, 23, 29, 0.90);
-            --bg-header: rgba(13, 15, 20, 0.95);
-            --bg-slot: rgba(34, 38, 46, 0.78);
-            --bg-slot-hover: rgba(46, 52, 64, 0.92);
+            --bg-panel: rgba(24, 27, 34, 0.93);
+            --bg-header: rgba(16, 19, 24, 0.96);
+            --bg-slot: rgba(34, 38, 46, 0.88);
+            --bg-slot-hover: rgba(46, 51, 62, 0.96);
             --border-panel: rgba(255, 255, 255, 0.08);
-            --border-slot: rgba(255, 255, 255, 0.07);
+            --border-slot: rgba(255, 255, 255, 0.06);
             --crimson: #c81e2f;
             --crimson-bright: #e11d48;
             --crimson-dark: #7f121e;
@@ -19,21 +19,24 @@
             --text-muted: rgba(210, 214, 224, 0.65);
             --bar-green: #7cc94f;
         }
+
         * {
             box-sizing: border-box;
             user-select: none;
             -webkit-user-select: none;
             -webkit-tap-highlight-color: transparent;
         }
+
         html, body {
             margin: 0;
             width: 100%;
             height: 100%;
             overflow: hidden;
-            background: transparent;
+            background: transparent !important;
             font-family: "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
             color: var(--text-main);
         }
+
         .stage {
             position: relative;
             width: 100%;
@@ -41,55 +44,72 @@
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 20px 24px 16px;
-            background: radial-gradient(circle at center, rgba(0, 0, 0, 0.08) 0%, rgba(0, 0, 0, 0.34) 100%);
+            padding: clamp(14px, 3vh, 28px) clamp(18px, 3.6vw, 44px) clamp(12px, 2.2vh, 20px);
+            background: transparent !important;
         }
+
         .inv-layout {
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
-            gap: 20px;
+            align-items: center;
+            gap: 24px;
             flex: 1;
             min-height: 0;
+            perspective: 1180px;
+            perspective-origin: 50% 48%;
         }
+
         .left-column {
             display: flex;
             flex-direction: column;
-            gap: 12px;
-            width: min(41%, 520px);
+            gap: clamp(8px, 1.8vh, 14px);
+            width: min(37.5%, 520px);
             max-height: 100%;
+            transform: rotateY(10deg);
+            transform-origin: left center;
+            transform-style: preserve-3d;
         }
+
         .right-column {
-            width: min(41%, 520px);
+            width: min(37.5%, 520px);
             max-height: 100%;
             display: flex;
             flex-direction: column;
+            transform: rotateY(-10deg);
+            transform-origin: right center;
+            transform-style: preserve-3d;
         }
+
         .panel {
             background: var(--bg-panel);
             border: 1px solid var(--border-panel);
-            border-radius: 6px;
+            border-radius: 5px;
             overflow: hidden;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
             display: flex;
             flex-direction: column;
+            min-height: 0;
         }
+
         .panel-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            height: 44px;
+            height: clamp(36px, 7.2vh, 46px);
             background: var(--bg-header);
             border-bottom: 1px solid rgba(255, 255, 255, 0.06);
             padding-right: 14px;
+            flex-shrink: 0;
         }
+
         .panel-header.reverse {
             padding-right: 0;
             padding-left: 14px;
         }
+
         .header-badge {
-            width: 44px;
-            height: 44px;
+            width: clamp(36px, 7.2vh, 46px);
+            height: 100%;
             background: linear-gradient(135deg, var(--crimson-bright), var(--crimson-dark));
             display: flex;
             align-items: center;
@@ -97,76 +117,145 @@
             flex-shrink: 0;
             color: #fff;
         }
+
         .header-badge svg {
-            width: 20px;
-            height: 20px;
+            width: 19px;
+            height: 19px;
         }
+
         .header-left-group {
             display: flex;
             align-items: center;
             gap: 12px;
+            height: 100%;
         }
+
         .header-weight {
             display: flex;
             flex-direction: column;
             line-height: 1.1;
         }
+
         .header-weight-label {
-            font-size: 10px;
+            font-size: 9.5px;
             color: var(--text-muted);
             letter-spacing: 0.03em;
         }
+
         .header-weight-val {
             font-size: 12px;
-            font-weight: 700;
+            font-weight: 800;
             color: #fff;
         }
+
         .header-title-block {
             display: flex;
             flex-direction: column;
             align-items: flex-end;
-            line-height: 1.12;
+            line-height: 1.14;
         }
+
         .header-title-block.left {
             align-items: flex-start;
         }
+
         .header-title {
-            font-size: 13px;
+            font-size: clamp(11px, 2.2vh, 14px);
             font-weight: 800;
             letter-spacing: 0.06em;
             text-transform: uppercase;
             color: #fff;
         }
+
         .header-sub {
-            font-size: 10px;
+            font-size: 9.5px;
             color: var(--text-muted);
         }
+
         .weight-bar-track {
-            height: 4px;
+            height: 3.5px;
             width: 100%;
             background: rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
         }
+
         .weight-bar-fill {
             height: 100%;
             width: 18%;
             background: var(--bar-green);
             transition: width 0.2s ease, background 0.2s ease;
         }
-        .grid-wrap {
-            padding: 8px;
-            overflow-y: auto;
+
+        .grid-scroll-shell {
+            position: relative;
+            display: flex;
+            min-height: 0;
         }
+
+        .grid-wrap {
+            flex: 1;
+            padding: 7px 11px 7px 7px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            touch-action: pan-y;
+            scrollbar-width: thin;
+            scrollbar-color: #c81e2f rgba(255, 255, 255, 0.06);
+        }
+
+        .grid-wrap.scrollable {
+            height: clamp(156px, 37vh, 250px);
+        }
+
+        .grid-wrap::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .grid-wrap::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 3px;
+        }
+
+        .grid-wrap::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, #e11d48, #b91c2c);
+            border-radius: 3px;
+        }
+
+        /* Visible crimson scroll track/thumb overlay matching 185143 reference */
+        .scroll-rail {
+            position: absolute;
+            top: 7px;
+            bottom: 7px;
+            right: 4px;
+            width: 4px;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.06);
+            pointer-events: none;
+        }
+
+        .scroll-thumb {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 0;
+            height: 55%;
+            border-radius: 99px;
+            background: linear-gradient(180deg, #ef233c, #b91c2c);
+            box-shadow: 0 0 6px rgba(225, 29, 72, 0.55);
+        }
+
         .grid {
             display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 6px;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 5px;
         }
+
         .slot {
             position: relative;
-            aspect-ratio: 0.88 / 1;
-            min-height: 58px;
+            aspect-ratio: 0.96 / 1;
+            min-height: 46px;
             border: 1px solid var(--border-slot);
-            border-radius: 4px;
+            border-radius: 3px;
             background: var(--bg-slot);
             padding: 4px;
             cursor: pointer;
@@ -175,17 +264,30 @@
             flex-direction: column;
             justify-content: space-between;
             transition: border-color 0.12s ease, background 0.12s ease;
+            touch-action: pan-y;
         }
+
+        .slot.filled {
+            touch-action: none;
+        }
+
         .slot.filled:hover,
         .slot.selected {
             background: var(--bg-slot-hover);
             border-color: var(--crimson-bright);
-            box-shadow: inset 0 0 0 1px rgba(225, 29, 72, 0.5);
+            box-shadow: inset 0 0 0 1px rgba(225, 29, 72, 0.55);
         }
+
+        .slot.drag-source {
+            opacity: 0.28;
+        }
+
         .slot.drag-target {
             border-color: #38bdf8;
-            box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.6);
+            box-shadow: inset 0 0 0 1.5px rgba(56, 189, 248, 0.78);
+            background: rgba(56, 189, 248, 0.12);
         }
+
         .slot-content {
             position: relative;
             width: 100%;
@@ -195,19 +297,22 @@
             justify-content: space-between;
             pointer-events: none;
         }
+
         .slot-top {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 9px;
+            font-size: clamp(8px, 1.5vh, 10px);
             font-weight: 700;
-            color: rgba(240, 242, 248, 0.88);
+            color: rgba(240, 242, 248, 0.92);
             line-height: 1;
         }
+
         .slot-weight {
-            color: rgba(200, 206, 220, 0.72);
+            color: rgba(200, 206, 220, 0.74);
             font-weight: 600;
         }
+
         .slot-figure {
             flex: 1;
             display: flex;
@@ -216,13 +321,16 @@
             min-height: 0;
             padding: 2px;
         }
+
         .slot-figure img {
             max-width: 82%;
-            max-height: 38px;
+            max-height: clamp(24px, 5.2vh, 42px);
             object-fit: contain;
+            pointer-events: none;
         }
+
         .slot-name {
-            font-size: 8.5px;
+            font-size: clamp(7px, 1.35vh, 9px);
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.03em;
@@ -232,40 +340,45 @@
             text-overflow: ellipsis;
             color: #fff;
         }
-        /* Bottom action bar matching reference */
+
+        /* Bottom center controls matching reference 185143 */
         .bottom-controls {
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 8px;
-            padding-top: 8px;
+            gap: 6px;
+            padding-top: 6px;
+            flex-shrink: 0;
         }
+
         .btn-close-top {
             min-width: 148px;
-            height: 34px;
+            height: clamp(28px, 5.5vh, 34px);
             border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 4px;
             background: linear-gradient(180deg, #b91c2c, #88121f);
             color: #fff;
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: 700;
             letter-spacing: 0.03em;
             cursor: pointer;
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
         }
+
         .action-row {
             display: flex;
             align-items: center;
-            gap: 8px;
-            background: rgba(18, 20, 26, 0.92);
+            gap: 6px;
+            background: rgba(18, 20, 26, 0.94);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 4px;
             padding: 4px;
-            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
         }
+
         .btn-act {
             min-width: 72px;
-            height: 34px;
+            height: clamp(28px, 5.5vh, 34px);
             border: none;
             border-radius: 3px;
             background: linear-gradient(180deg, #b91c2c, #88121f);
@@ -274,14 +387,16 @@
             font-weight: 700;
             cursor: pointer;
         }
+
         .btn-act:active,
         .btn-close-top:active {
             opacity: 0.85;
             transform: scale(0.98);
         }
+
         .qty-input {
-            width: 92px;
-            height: 34px;
+            width: 96px;
+            height: clamp(28px, 5.5vh, 34px);
             border: 1px solid rgba(255, 255, 255, 0.12);
             border-radius: 3px;
             background: rgba(34, 38, 46, 0.95);
@@ -291,50 +406,53 @@
             font-weight: 700;
             outline: none;
         }
-        .hidden-legacy {
-            display: none !important;
-        }
+
         .drag-ghost {
             position: fixed;
+            left: 0;
+            top: 0;
             z-index: 9999;
             pointer-events: none;
-            width: 60px;
-            height: 60px;
-            object-fit: contain;
-            transform: translate(-50%, -50%);
-            opacity: 0.9;
+            will-change: transform;
+            filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.65));
+        }
+
+        .drag-ghost .slot {
+            width: 100%;
+            height: 100%;
+            border-color: var(--crimson-bright);
+            background: rgba(46, 51, 62, 0.96);
         }
     </style>
 </head>
 <body>
-<main class="stage" id="stageRoot">
+<main class="stage" aria-label="Inventory">
     <div class="inv-layout">
-        <!-- Kiri: HOTBAR + PLAYER BACKPACK -->
+        <!-- LEFT: HOTBAR + PLAYER BACKPACK (3D tilted inward) -->
         <div class="left-column">
-            <section class="panel">
-                <header class="panel-header">
+            <section class="panel" aria-label="Hotbar">
+                <div class="panel-header">
                     <div class="header-badge" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a6 6 0 0 0 12 0v-3a2 2 0 0 0-4 0"/>
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M18 11V6a1.5 1.5 0 0 0-3 0v5h-1V4a1.5 1.5 0 0 0-3 0v7h-1V5.5a1.5 1.5 0 0 0-3 0V13l-1.8-1.6a1.4 1.4 0 0 0-1.9 2.1l4.3 4.8A4.5 4.5 0 0 0 11 20h4.5A4.5 4.5 0 0 0 20 15.5V11a1.5 1.5 0 0 0-2 0Z"/>
                         </svg>
                     </div>
                     <div class="header-title-block">
                         <span class="header-title">HOTBAR</span>
                         <span class="header-sub">Quick equip your items</span>
                     </div>
-                </header>
+                </div>
                 <div class="grid-wrap">
-                    <div class="grid" id="hotbarGrid"></div>
+                    <div id="hotbarGrid" class="grid"></div>
                 </div>
             </section>
 
-            <section class="panel" style="flex:1; min-height:0;">
-                <header class="panel-header">
+            <section class="panel" aria-label="Player Inventory">
+                <div class="panel-header">
                     <div class="header-left-group">
                         <div class="header-badge" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="currentColor">
-                                <circle cx="12" cy="8" r="4"/>
-                                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+                                <path d="M12 12a4.2 4.2 0 1 0-4.2-4.2A4.2 4.2 0 0 0 12 12Zm0 2c-4 0-7.2 2.2-7.2 5v1h14.4v-1c0-2.8-3.2-5-7.2-5Z"/>
                             </svg>
                         </div>
                         <div class="header-weight">
@@ -343,23 +461,26 @@
                         </div>
                     </div>
                     <div class="header-title-block">
-                        <span class="header-title" id="playerNameHeader">PLAYER</span>
+                        <span id="playerNameTitle" class="header-title">DAVID RENALDY</span>
                         <span class="header-sub">Your personal belongings</span>
                     </div>
-                </header>
-                <div class="weight-bar-track">
-                    <div class="weight-bar-fill" id="weightBarFill"></div>
                 </div>
-                <div class="grid-wrap" style="flex:1;">
-                    <div class="grid" id="bagGrid"></div>
+                <div class="weight-bar-track">
+                    <div id="weightBarFill" class="weight-bar-fill"></div>
+                </div>
+                <div class="grid-scroll-shell">
+                    <div id="bagScrollWrap" class="grid-wrap scrollable">
+                        <div id="bagGrid" class="grid"></div>
+                    </div>
+                    <div class="scroll-rail"><div id="bagScrollThumb" class="scroll-thumb"></div></div>
                 </div>
             </section>
         </div>
 
-        <!-- Kanan: GROUND -->
+        <!-- RIGHT: GROUND (3D tilted inward) -->
         <div class="right-column">
-            <section class="panel" style="flex:1; min-height:0;">
-                <header class="panel-header reverse">
+            <section class="panel" aria-label="Ground Inventory">
+                <div class="panel-header reverse">
                     <div class="header-title-block left">
                         <span class="header-title">GROUND</span>
                         <span class="header-sub">Other type of inventory</span>
@@ -367,55 +488,41 @@
                     <div class="header-left-group">
                         <div class="header-weight" style="align-items:flex-end;">
                             <span class="header-weight-label">Weight</span>
-                            <span class="header-weight-val" id="dropWeightVal">0.00 / 85 KG</span>
+                            <span id="dropWeightVal" class="header-weight-val">0.00 / 85 KG</span>
                         </div>
                         <div class="header-badge" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <path d="M7 17L17 7M9 11l4-4M11 17l4-4"/>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                                <line x1="8" y1="6" x2="14" y2="18"/>
+                                <line x1="13" y1="6" x2="17" y2="14"/>
                             </svg>
                         </div>
                     </div>
-                </header>
-                <div class="grid-wrap" style="flex:1;">
-                    <div class="grid" id="dropGrid"></div>
+                </div>
+                <div class="grid-scroll-shell">
+                    <div id="dropScrollWrap" class="grid-wrap scrollable">
+                        <div id="dropGrid" class="grid"></div>
+                    </div>
+                    <div class="scroll-rail"><div id="dropScrollThumb" class="scroll-thumb"></div></div>
                 </div>
             </section>
         </div>
     </div>
 
-    <!-- Bottom center controls -->
+    <!-- Bottom Center Controls matching Screenshot_20261228-185143 -->
     <div class="bottom-controls">
-        <button class="btn-close-top" id="closeButton" type="button">Close</button>
+        <button id="closeButton" class="btn-close-top" type="button">Close</button>
         <div class="action-row">
-            <button class="btn-act" id="useButton" type="button">Use</button>
-            <input class="qty-input" id="qtyInput" type="text" inputmode="numeric" value="0" placeholder="0">
-            <button class="btn-act" id="moveButton" type="button">Give</button>
+            <button id="useButton" class="btn-act" type="button">Use</button>
+            <input id="qtyInput" class="qty-input" type="number" min="0" inputmode="numeric" value="0" placeholder="0" aria-label="Jumlah">
+            <button id="moveButton" class="btn-act" type="button">Give</button>
         </div>
-    </div>
-
-    <!-- Keep legacy IDs hidden to avoid null refs in shared runtime -->
-    <div class="hidden-legacy">
-        <div id="runtimeStrip"></div>
-        <button id="craftButton" type="button"></button>
-        <button id="trashButton" type="button"></button>
     </div>
 </main>
 
-<script src="../shared/xyron-runtime.js"></script>
 <script>
-    const bridge = window.Android || null;
-    const isPreview = !bridge;
+    const bridge = window.Android || window.samp || null;
     const maxWeight = 80;
     const maxDropWeight = 85;
-    const runtime = window.XyronRuntime.boot({
-        page: "inventory",
-        bridge,
-        preview: isPreview
-    });
-    const runtimeLowRamMode = !!(runtime.config && runtime.config.performance && runtime.config.performance.lowRam);
-    document.body.classList.toggle("preview", isPreview);
-    document.body.classList.toggle("runtime-app", !isPreview);
-    document.body.classList.toggle("runtime-lite", !isPreview && runtimeLowRamMode);
 
     const ITEM_TYPES = {
         sanduiche: { id: "sanduiche", name: "ROTI LAPIS", weight: 0.2, displayWeight: 0.2, image: "images/sandwich.png" },
@@ -429,7 +536,8 @@
         lockpick: { id: "lockpick", name: "LOCKPICK", weight: 0.1, displayWeight: 0.1, image: "images/lockpick.png" }
     };
 
-    const bagSlots = Array.from({ length: 20 }, () => null);
+    // 5 hotbar slots (0..4) + 25 backpack slots (5..29) = 30 total; 25 ground slots (5x5 scrollable)
+    const bagSlots = Array.from({ length: 30 }, () => null);
     bagSlots[0] = { type: ITEM_TYPES.sanduiche, qty: 5, action: "/comer" };
     bagSlots[1] = { type: ITEM_TYPES.radio, qty: 1, action: "/radio" };
     bagSlots[2] = { type: ITEM_TYPES.celular, qty: 1, mode: "phone" };
@@ -440,26 +548,39 @@
     bagSlots[7] = { type: ITEM_TYPES.repairkit, qty: 1, action: "/repair" };
     bagSlots[8] = { type: ITEM_TYPES.lockpick, qty: 3, action: "/lockpick" };
 
-    const dropSlots = Array.from({ length: 15 }, () => null);
+    const dropSlots = Array.from({ length: 25 }, () => null);
 
     const hotbarGrid = document.getElementById("hotbarGrid");
     const bagGrid = document.getElementById("bagGrid");
     const dropGrid = document.getElementById("dropGrid");
+    const bagScrollWrap = document.getElementById("bagScrollWrap");
+    const dropScrollWrap = document.getElementById("dropScrollWrap");
+    const bagScrollThumb = document.getElementById("bagScrollThumb");
+    const dropScrollThumb = document.getElementById("dropScrollThumb");
     const weightCurrentElement = document.getElementById("weightCurrent");
     const weightMaxElement = document.getElementById("weightMax");
     const weightBarFill = document.getElementById("weightBarFill");
     const dropWeightVal = document.getElementById("dropWeightVal");
+    const playerNameTitle = document.getElementById("playerNameTitle");
     const qtyInput = document.getElementById("qtyInput");
 
-    const gridButtons = { hotbar: [], bag: [], drop: [] };
     let selectedArea = "bag";
     let selectedIndex = 0;
     let dragState = null;
+    let pendingDragPoint = null;
+    let pendingDragFrame = 0;
     let suppressClickUntil = 0;
 
     function callBridge(method, ...args) {
         if (!bridge || typeof bridge[method] !== "function") return null;
         try { return bridge[method](...args); } catch (_) { return null; }
+    }
+
+    function hydratePlayerName() {
+        const raw = callBridge("getPlayerName");
+        if (typeof raw === "string" && raw.trim()) {
+            playerNameTitle.textContent = raw.trim().replace(/_/g, " ").toUpperCase();
+        }
     }
 
     function slotsFor(area) {
@@ -492,6 +613,22 @@
         `;
     }
 
+    function syncScrollThumb(wrap, thumb) {
+        if (!wrap || !thumb) return;
+        const sh = wrap.scrollHeight;
+        const ch = wrap.clientHeight;
+        if (sh <= ch + 1) {
+            thumb.style.height = "100%";
+            thumb.style.top = "0%";
+            return;
+        }
+        const ratio = Math.max(0.2, Math.min(0.85, ch / sh));
+        const maxTop = 1 - ratio;
+        const progress = wrap.scrollTop / (sh - ch);
+        thumb.style.height = `${(ratio * 100).toFixed(1)}%`;
+        thumb.style.top = `${(progress * maxTop * 100).toFixed(1)}%`;
+    }
+
     function renderWeight() {
         const cur = totalWeight(bagSlots);
         weightCurrentElement.textContent = `${formatWeight(cur)} /`;
@@ -514,24 +651,22 @@
         const btn = document.createElement("button");
         btn.type = "button";
         const isSel = (selectedArea === area && selectedIndex === index && !!item);
-        btn.className = `slot${item ? " filled" : ""}${isSel ? " selected" : ""}`;
+        btn.className = `slot${item ? " filled" : " empty"}${isSel ? " selected" : ""}`;
         btn.dataset.area = area;
         btn.dataset.index = String(index);
         btn.innerHTML = item ? buildSlotMarkup(item) : "";
         btn.addEventListener("click", () => {
-            if (Date.now() < suppressClickUntil) return;
+            if (performance.now() < suppressClickUntil) return;
             if (!slotsFor(area)[index]) return;
             selectSlot(area, index);
         });
         btn.addEventListener("dblclick", () => {
+            if (performance.now() < suppressClickUntil) return;
             if (!slotsFor(area)[index]) return;
             selectSlot(area, index);
             useSelectedItem();
         });
-        btn.addEventListener("pointerdown", (e) => {
-            if (!slotsFor(area)[index]) return;
-            dragState = { area, index, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, dragging: false, ghost: null };
-        });
+        btn.addEventListener("pointerdown", (e) => handleSlotPointerDown(e, area, index, btn));
         return btn;
     }
 
@@ -549,6 +684,18 @@
         for (let i = 0; i < dropSlots.length; i++) {
             dropGrid.appendChild(makeSlotButton("drop", i, dropSlots[i]));
         }
+        requestAnimationFrame(() => {
+            syncScrollThumb(bagScrollWrap, bagScrollThumb);
+            syncScrollThumb(dropScrollWrap, dropScrollThumb);
+        });
+    }
+
+    function moveAmountFor(item) {
+        const parsed = Number.parseInt(qtyInput.value, 10);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+            return item.qty;
+        }
+        return Math.min(parsed, item.qty);
     }
 
     function useSelectedItem() {
@@ -560,7 +707,7 @@
             return;
         }
         if (item.action) {
-            callBridge("sendCommand", item.action);
+            callBridge("runCommand", item.action);
         }
     }
 
@@ -568,14 +715,14 @@
         const existing = targetSlots.findIndex((s) => s && s.type.id === item.type.id);
         if (existing >= 0) {
             targetSlots[existing].qty += qty;
-            return true;
+            return existing;
         }
         const empty = targetSlots.findIndex((s) => !s);
         if (empty >= 0) {
             targetSlots[empty] = { type: item.type, qty, action: item.action, mode: item.mode };
-            return true;
+            return empty;
         }
-        return false;
+        return -1;
     }
 
     function moveSelectedItem() {
@@ -583,71 +730,259 @@
         const dstSlots = selectedArea === "bag" ? dropSlots : bagSlots;
         const item = srcSlots[selectedIndex];
         if (!item) return;
-        const parsed = parseInt(qtyInput.value, 10);
+        const parsed = Number.parseInt(qtyInput.value, 10);
         const amt = (Number.isFinite(parsed) && parsed > 0) ? Math.min(parsed, item.qty) : 1;
-        if (mergeOrPlace(dstSlots, item, amt)) {
+        const dstIdx = mergeOrPlace(dstSlots, item, amt);
+        if (dstIdx !== -1) {
             item.qty -= amt;
             if (item.qty <= 0) srcSlots[selectedIndex] = null;
+            selectedArea = selectedArea === "bag" ? "drop" : "bag";
+            selectedIndex = dstIdx;
             render();
         }
     }
 
+    function createDragGhost(sourceButton) {
+        const rect = sourceButton.getBoundingClientRect();
+        const wrapper = document.createElement("div");
+        wrapper.className = "drag-ghost";
+        wrapper.style.width = `${rect.width}px`;
+        wrapper.style.height = `${rect.height}px`;
+        const clone = sourceButton.cloneNode(true);
+        clone.classList.remove("selected", "drag-source", "drag-target");
+        clone.style.width = "100%";
+        clone.style.height = "100%";
+        wrapper.appendChild(clone);
+        document.body.appendChild(wrapper);
+        return { wrapper, rect };
+    }
+
+    function updateGhostPosition(x, y) {
+        if (!dragState || !dragState.ghost) return;
+        const gx = x - dragState.rect.width * 0.5;
+        const gy = y - dragState.rect.height * 0.5;
+        dragState.ghost.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
+    }
+
+    function getSlotTargetAtPoint(x, y) {
+        const el = document.elementFromPoint(x, y);
+        const slot = el ? el.closest(".slot") : null;
+        if (!slot) return null;
+        const area = slot.dataset.area;
+        const index = Number.parseInt(slot.dataset.index, 10);
+        if (!area || !Number.isFinite(index)) return null;
+        return { area, index, element: slot };
+    }
+
+    function setDragTarget(target) {
+        if (!dragState) return;
+        if (dragState.targetElement && dragState.targetElement !== dragState.sourceButton) {
+            dragState.targetElement.classList.remove("drag-target");
+        }
+        dragState.targetElement = target ? target.element : null;
+        dragState.targetArea = target ? target.area : null;
+        dragState.targetIndex = target ? target.index : null;
+        if (dragState.targetElement && dragState.targetElement !== dragState.sourceButton) {
+            dragState.targetElement.classList.add("drag-target");
+        }
+    }
+
+    function cleanupOrphanGhosts() {
+        document.querySelectorAll(".drag-ghost").forEach((el) => el.remove());
+        document.querySelectorAll(".slot.drag-source").forEach((el) => el.classList.remove("drag-source"));
+        document.querySelectorAll(".slot.drag-target").forEach((el) => el.classList.remove("drag-target"));
+    }
+
+    function handleSlotPointerDown(event, area, index, button) {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (!slotsFor(area)[index]) return;
+        if (dragState) {
+            cancelDrag();
+        }
+        dragState = {
+            area,
+            index,
+            sourceButton: button,
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            dragging: false,
+            ghost: null,
+            rect: null,
+            targetElement: null,
+            targetArea: null,
+            targetIndex: null
+        };
+    }
+
+    function startDrag() {
+        if (!dragState || dragState.dragging) return;
+        dragState.dragging = true;
+        const { wrapper, rect } = createDragGhost(dragState.sourceButton);
+        dragState.ghost = wrapper;
+        dragState.rect = rect;
+        dragState.sourceButton.classList.add("drag-source");
+        try {
+            dragState.sourceButton.setPointerCapture(dragState.pointerId);
+        } catch (_) {}
+        updateGhostPosition(dragState.startX, dragState.startY);
+    }
+
+    function flushDragFrame() {
+        pendingDragFrame = 0;
+        if (!dragState || !dragState.dragging || !pendingDragPoint) return;
+        updateGhostPosition(pendingDragPoint.x, pendingDragPoint.y);
+        setDragTarget(getSlotTargetAtPoint(pendingDragPoint.x, pendingDragPoint.y));
+    }
+
+    function applyDragMove(sourceArea, sourceIndex, targetArea, targetIndex) {
+        if (targetArea == null || targetIndex == null) return;
+        const srcArr = slotsFor(sourceArea);
+        const dstArr = slotsFor(targetArea);
+        const srcItem = srcArr[sourceIndex];
+        if (!srcItem) return;
+
+        if (sourceArea === targetArea && sourceIndex === targetIndex) {
+            selectedArea = sourceArea;
+            selectedIndex = sourceIndex;
+            render();
+            return;
+        }
+
+        const amount = moveAmountFor(srcItem);
+        const dstItem = dstArr[targetIndex];
+
+        if (!dstItem) {
+            if (amount >= srcItem.qty) {
+                dstArr[targetIndex] = srcItem;
+                srcArr[sourceIndex] = null;
+            } else {
+                dstArr[targetIndex] = { ...srcItem, qty: amount };
+                srcItem.qty -= amount;
+            }
+            selectedArea = targetArea;
+            selectedIndex = targetIndex;
+            render();
+            return;
+        }
+
+        if (dstItem.type.id === srcItem.type.id) {
+            dstItem.qty += amount;
+            srcItem.qty -= amount;
+            if (srcItem.qty <= 0) {
+                srcArr[sourceIndex] = null;
+            }
+            selectedArea = targetArea;
+            selectedIndex = targetIndex;
+            render();
+            return;
+        }
+
+        if (amount < srcItem.qty) {
+            render();
+            return;
+        }
+
+        dstArr[targetIndex] = srcItem;
+        srcArr[sourceIndex] = dstItem;
+        selectedArea = targetArea;
+        selectedIndex = targetIndex;
+        render();
+    }
+
+    function cancelDrag() {
+        if (pendingDragFrame) {
+            cancelAnimationFrame(pendingDragFrame);
+            pendingDragFrame = 0;
+        }
+        pendingDragPoint = null;
+        if (dragState) {
+            if (dragState.sourceButton) {
+                try { dragState.sourceButton.releasePointerCapture(dragState.pointerId); } catch (_) {}
+            }
+            dragState = null;
+        }
+        cleanupOrphanGhosts();
+    }
+
+    function finalizeDrag(event) {
+        if (!dragState) return;
+        const state = dragState;
+        if (state.dragging && event && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+            setDragTarget(getSlotTargetAtPoint(event.clientX, event.clientY));
+        }
+        const targetArea = state.targetArea;
+        const targetIndex = state.targetIndex;
+        const wasDragging = state.dragging;
+
+        if (pendingDragFrame) {
+            cancelAnimationFrame(pendingDragFrame);
+            pendingDragFrame = 0;
+        }
+        pendingDragPoint = null;
+        dragState = null;
+        try { state.sourceButton.releasePointerCapture(state.pointerId); } catch (_) {}
+        cleanupOrphanGhosts();
+
+        if (!wasDragging) return;
+        suppressClickUntil = performance.now() + 140;
+        applyDragMove(state.area, state.index, targetArea, targetIndex);
+    }
+
     function closeInventory() {
+        cancelDrag();
         callBridge("closeInventory");
     }
 
+    bagScrollWrap.addEventListener("scroll", () => syncScrollThumb(bagScrollWrap, bagScrollThumb), { passive: true });
+    dropScrollWrap.addEventListener("scroll", () => syncScrollThumb(dropScrollWrap, dropScrollThumb), { passive: true });
+
     window.addEventListener("pointermove", (e) => {
         if (!dragState || e.pointerId !== dragState.pointerId) return;
-        if (!dragState.dragging && Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 10) {
-            dragState.dragging = true;
-            const item = slotsFor(dragState.area)[dragState.index];
-            if (item) {
-                const g = document.createElement("img");
-                g.src = item.type.image;
-                g.className = "drag-ghost";
-                document.body.appendChild(g);
-                dragState.ghost = g;
-            }
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+        if (!dragState.dragging && Math.hypot(dx, dy) > 8) {
+            startDrag();
         }
-        if (dragState.dragging && dragState.ghost) {
-            dragState.ghost.style.left = `${e.clientX}px`;
-            dragState.ghost.style.top = `${e.clientY}px`;
+        if (!dragState.dragging) return;
+        e.preventDefault();
+        pendingDragPoint = { x: e.clientX, y: e.clientY };
+        if (!pendingDragFrame) {
+            pendingDragFrame = requestAnimationFrame(flushDragFrame);
         }
-    });
+    }, { passive: false });
 
     window.addEventListener("pointerup", (e) => {
         if (!dragState || e.pointerId !== dragState.pointerId) return;
-        if (dragState.ghost) dragState.ghost.remove();
-        if (dragState.dragging) {
-            suppressClickUntil = Date.now() + 180;
-            const el = document.elementFromPoint(e.clientX, e.clientY);
-            const targetBtn = el && el.closest(".slot");
-            if (targetBtn) {
-                const tArea = targetBtn.dataset.area;
-                const tIdx = parseInt(targetBtn.dataset.index, 10);
-                const srcArr = slotsFor(dragState.area);
-                const dstArr = slotsFor(tArea);
-                if (tArea !== dragState.area || tIdx !== dragState.index) {
-                    const tmp = dstArr[tIdx];
-                    dstArr[tIdx] = srcArr[dragState.index];
-                    srcArr[dragState.index] = tmp;
-                    selectedArea = tArea;
-                    selectedIndex = tIdx;
-                    render();
-                }
-            }
-        }
-        dragState = null;
+        finalizeDrag(e);
+    });
+    window.addEventListener("pointercancel", (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        cancelDrag();
+    });
+    window.addEventListener("blur", cancelDrag);
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) cancelDrag();
     });
 
     document.getElementById("useButton").addEventListener("click", useSelectedItem);
     document.getElementById("moveButton").addEventListener("click", moveSelectedItem);
     document.getElementById("closeButton").addEventListener("click", closeInventory);
+
+    qtyInput.addEventListener("blur", () => {
+        const parsed = Number.parseInt(qtyInput.value, 10);
+        qtyInput.value = Number.isFinite(parsed) && parsed >= 0 ? String(parsed) : "0";
+    });
+
     window.addEventListener("keydown", (e) => {
         if (e.key === "Escape") closeInventory();
     });
 
-    window.XyronHydrate = () => render();
+    window.XyronHydrate = () => {
+        hydratePlayerName();
+        render();
+    };
+    hydratePlayerName();
     render();
 </script>
 </body>

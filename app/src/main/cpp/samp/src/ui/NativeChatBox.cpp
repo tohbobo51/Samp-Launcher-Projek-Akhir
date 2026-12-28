@@ -464,7 +464,7 @@ void NativeChatBox::ResolveLayout(const ImVec2& displaySize, ImVec2& origin, ImV
     }
 
     // Posisikan kotak chat rapi di sebelah kanan minimap + tombol lengkung kiri atas.
-    const float x = std::max(displaySize.x * 0.175f, 326.0f * scale);
+    const float x = std::max(displaySize.x * 0.205f, 368.0f * scale);
     const float y = 14.0f * scale;
     const float width = std::clamp(displaySize.x * 0.46f, 440.0f * scale, 1020.0f * scale);
     const float height = std::clamp(displaySize.y * 0.28f, 210.0f * scale, 300.0f * scale);

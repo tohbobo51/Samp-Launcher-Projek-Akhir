@@ -14,6 +14,14 @@
 #include "WidgetButton.h"
 #include "src/ui/SampUiController.h"
 #include "util/CUtil.h"
+#include "game/RW/RenderWare.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
 
 extern CNetGame *pNetGame;
 extern CGame *pGame;
@@ -487,6 +495,184 @@ void CWidget__SetEnabled_hook(CWidgetGta* pWidget, bool bEnabled)
     CWidget__SetEnabled(pWidget, bEnabled);
 }
 
+
+namespace {
+struct LiveDefaultRect {
+    bool valid = false;
+    float normX = 0.5f;
+    float normY = 0.5f;
+    float normW = 0.08f;
+    float normH = 0.14f;
+};
+
+struct WidgetOverrideEntry {
+    bool customized = false;
+    float normX = 0.5f;
+    float normY = 0.5f;
+    float sizeScale = 1.0f;
+    float opacity = 1.0f;
+};
+
+std::mutex g_hudOverrideMutex;
+std::array<LiveDefaultRect, WidgetIDs::NUM_WIDGETS> g_liveDefaultRects{};
+std::array<WidgetOverrideEntry, WidgetIDs::NUM_WIDGETS> g_footOverrides{};
+std::array<WidgetOverrideEntry, WidgetIDs::NUM_WIDGETS> g_vehOverrides{};
+bool g_hudDiskLoaded = false;
+
+int ResolveIniKeyToWidget(const char* id, bool& outInVehicle) {
+    if (!id) return -1;
+    outInVehicle = false;
+    if (!std::strcmp(id, "foot_attack")) return WidgetIDs::WIDGET_ATTACK;
+    if (!std::strcmp(id, "foot_sprint")) return WidgetIDs::WIDGET_SPRINT;
+    if (!std::strcmp(id, "foot_jump")) return WidgetIDs::WIDGET_BUTTON_SPRINT;
+    if (!std::strcmp(id, "foot_aim")) return WidgetIDs::WIDGET_ENTER_TARGETING;
+    if (!std::strcmp(id, "foot_crouch")) return WidgetIDs::WIDGET_BUTTON_CROUCH;
+    if (!std::strcmp(id, "foot_weapon")) return WidgetIDs::WIDGET_SWAP_WEAPONS;
+    if (!std::strcmp(id, "foot_enter")) return WidgetIDs::WIDGET_ENTER_CAR;
+
+    outInVehicle = true;
+    if (!std::strcmp(id, "veh_gas")) return WidgetIDs::WIDGET_ACCELERATE;
+    if (!std::strcmp(id, "veh_brake")) return WidgetIDs::WIDGET_BRAKE;
+    if (!std::strcmp(id, "veh_left")) return WidgetIDs::WIDGET_VEHICLE_STEER_LEFT;
+    if (!std::strcmp(id, "veh_right")) return WidgetIDs::WIDGET_VEHICLE_STEER_RIGHT;
+    if (!std::strcmp(id, "veh_handbrake")) return WidgetIDs::WIDGET_HANDBRAKE;
+    if (!std::strcmp(id, "veh_exit")) return WidgetIDs::WIDGET_ENTER_CAR;
+    if (!std::strcmp(id, "veh_horn")) return WidgetIDs::WIDGET_HORN;
+    if (!std::strcmp(id, "veh_cam")) return WidgetIDs::WIDGET_CAM_TOGGLE;
+    return -1;
+}
+
+void RecordLiveDefaultRectLocked(int wid, float cx, float cy, float w, float h) {
+    if (wid < 0 || wid >= WidgetIDs::NUM_WIDGETS) return;
+    if (w <= 0.005f || h <= 0.005f) return;
+    g_liveDefaultRects[wid].valid = true;
+    g_liveDefaultRects[wid].normX = std::clamp(cx, 0.02f, 0.98f);
+    g_liveDefaultRects[wid].normY = std::clamp(cy, 0.04f, 0.96f);
+    g_liveDefaultRects[wid].normW = std::clamp(w, 0.03f, 0.35f);
+    g_liveDefaultRects[wid].normH = std::clamp(h, 0.04f, 0.45f);
+}
+
+void ApplyOrderedRect(CRect& rect, float minX, float maxX, float minY, float maxY,
+                      bool xNormal, bool yNormal) {
+    if (xNormal) {
+        rect.left = minX;
+        rect.right = maxX;
+    } else {
+        rect.right = minX;
+        rect.left = maxX;
+    }
+    if (yNormal) {
+        rect.top = minY;
+        rect.bottom = maxY;
+    } else {
+        rect.bottom = minY;
+        rect.top = maxY;
+    }
+}
+}  // namespace
+
+void EnsureHudWidgetOverridesLoadedFromDisk() {
+    std::lock_guard<std::mutex> lock(g_hudOverrideMutex);
+    if (g_hudDiskLoaded) return;
+    g_hudDiskLoaded = true;
+
+    if (!g_pszStorage || !g_pszStorage[0]) return;
+    char path[512]{};
+    std::snprintf(path, sizeof(path), "%sSAMP/hud_layout.ini", g_pszStorage);
+    std::FILE* fp = std::fopen(path, "r");
+    if (!fp) return;
+
+    char line[160]{};
+    bool isV2 = false;
+    while (std::fgets(line, sizeof(line), fp)) {
+        if (std::strncmp(line, "# xyron_hud_v2", 14) == 0) {
+            isV2 = true;
+            continue;
+        }
+        if (!isV2) continue;
+        char id[32]{};
+        float x = 0.0f, y = 0.0f, sz = 1.0f, op = 1.0f;
+        int custom = 0;
+        if (std::sscanf(line, "%31[^=]=%f,%f,%f,%f,%d", id, &x, &y, &sz, &op, &custom) == 6) {
+            bool inVeh = false;
+            const int wid = ResolveIniKeyToWidget(id, inVeh);
+            if (wid >= 0 && wid < WidgetIDs::NUM_WIDGETS && custom != 0) {
+                auto& table = inVeh ? g_vehOverrides : g_footOverrides;
+                table[wid].customized = true;
+                table[wid].normX = std::clamp(x, 0.04f, 0.96f);
+                table[wid].normY = std::clamp(y, 0.08f, 0.92f);
+                table[wid].sizeScale = std::clamp(sz, 0.5f, 1.5f);
+                table[wid].opacity = std::clamp(op, 0.25f, 1.0f);
+            }
+        }
+    }
+    std::fclose(fp);
+}
+
+void SetHudWidgetOverrides(const HudWidgetOverride* items, int count, bool inVehicle) {
+    std::lock_guard<std::mutex> lock(g_hudOverrideMutex);
+    g_hudDiskLoaded = true;
+    auto& table = inVehicle ? g_vehOverrides : g_footOverrides;
+    if (!items || count <= 0) return;
+    for (int i = 0; i < count; ++i) {
+        const int wid = items[i].widgetId;
+        if (wid < 0 || wid >= WidgetIDs::NUM_WIDGETS) continue;
+        table[wid].customized = items[i].customized;
+        table[wid].normX = std::clamp(items[i].normX, 0.04f, 0.96f);
+        table[wid].normY = std::clamp(items[i].normY, 0.08f, 0.92f);
+        table[wid].sizeScale = std::clamp(items[i].sizeScale, 0.5f, 1.5f);
+        table[wid].opacity = std::clamp(items[i].opacity, 0.25f, 1.0f);
+    }
+}
+
+void ClearHudWidgetOverrides(bool inVehicle) {
+    std::lock_guard<std::mutex> lock(g_hudOverrideMutex);
+    g_hudDiskLoaded = true;
+    auto& table = inVehicle ? g_vehOverrides : g_footOverrides;
+    for (auto& entry : table) {
+        entry = WidgetOverrideEntry{};
+    }
+}
+
+bool GetLiveHudWidgetDefaultNormRect(int widgetId, float& outNormX, float& outNormY,
+                                     float& outNormW, float& outNormH) {
+    if (widgetId < 0 || widgetId >= WidgetIDs::NUM_WIDGETS) return false;
+    {
+        std::lock_guard<std::mutex> lock(g_hudOverrideMutex);
+        if (g_liveDefaultRects[widgetId].valid) {
+            outNormX = g_liveDefaultRects[widgetId].normX;
+            outNormY = g_liveDefaultRects[widgetId].normY;
+            outNormW = g_liveDefaultRects[widgetId].normW;
+            outNormH = g_liveDefaultRects[widgetId].normH;
+            return true;
+        }
+    }
+
+    CWidgetGta* w = m_pWidgets[widgetId];
+    if (!w && CTouchInterface::m_pWidgets) {
+        w = CTouchInterface::m_pWidgets[widgetId];
+    }
+    if (!w || !RsGlobal || RsGlobal->maximumWidth <= 0 || RsGlobal->maximumHeight <= 0) {
+        return false;
+    }
+
+    const float sw = static_cast<float>(RsGlobal->maximumWidth);
+    const float sh = static_cast<float>(RsGlobal->maximumHeight);
+    const float minX = std::min(w->m_RectScreen.left, w->m_RectScreen.right);
+    const float maxX = std::max(w->m_RectScreen.left, w->m_RectScreen.right);
+    const float minY = std::min(w->m_RectScreen.top, w->m_RectScreen.bottom);
+    const float maxY = std::max(w->m_RectScreen.top, w->m_RectScreen.bottom);
+    const float rw = maxX - minX;
+    const float rh = maxY - minY;
+    if (rw <= 2.0f || rh <= 2.0f) return false;
+
+    outNormX = std::clamp((minX + maxX) * 0.5f / sw, 0.04f, 0.96f);
+    outNormY = std::clamp((minY + maxY) * 0.5f / sh, 0.08f, 0.92f);
+    outNormW = std::clamp(rw / sw, 0.03f, 0.35f);
+    outNormH = std::clamp(rh / sh, 0.04f, 0.45f);
+    return true;
+}
+
 void (*CWidgetButton__Update)(CWidgetButton* thiz);
 void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     if(ShouldSuppressSourceHudNativeWidget(thiz))
@@ -505,6 +691,82 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     }
 
     CWidgetButton__Update(thiz);
+
+    if (!thiz || !RsGlobal || RsGlobal->maximumWidth <= 0 || RsGlobal->maximumHeight <= 0) {
+        return;
+    }
+
+    EnsureHudWidgetOverridesLoadedFromDisk();
+
+    const WidgetIDs wid = GetWidgetTypeFromWidget(thiz);
+    if (wid < 0 || wid >= WidgetIDs::NUM_WIDGETS) {
+        return;
+    }
+
+    const float sw = static_cast<float>(RsGlobal->maximumWidth);
+    const float sh = static_cast<float>(RsGlobal->maximumHeight);
+
+    const bool screenXNormal = (thiz->m_RectScreen.left <= thiz->m_RectScreen.right);
+    const bool screenYNormal = (thiz->m_RectScreen.top <= thiz->m_RectScreen.bottom);
+    const float defMinX = std::min(thiz->m_RectScreen.left, thiz->m_RectScreen.right);
+    const float defMaxX = std::max(thiz->m_RectScreen.left, thiz->m_RectScreen.right);
+    const float defMinY = std::min(thiz->m_RectScreen.top, thiz->m_RectScreen.bottom);
+    const float defMaxY = std::max(thiz->m_RectScreen.top, thiz->m_RectScreen.bottom);
+    const float defW = defMaxX - defMinX;
+    const float defH = defMaxY - defMinY;
+    if (defW <= 2.0f || defH <= 2.0f) {
+        return;
+    }
+
+    CPlayerPed* pPlayerPed = pGame ? pGame->FindPlayerPed() : nullptr;
+    const bool inVehicle = pPlayerPed && (pPlayerPed->IsInVehicle() || pPlayerPed->IsInJetpackMode());
+
+    WidgetOverrideEntry ov{};
+    {
+        std::lock_guard<std::mutex> lock(g_hudOverrideMutex);
+        RecordLiveDefaultRectLocked(wid, (defMinX + defMaxX) * 0.5f / sw,
+                                    (defMinY + defMaxY) * 0.5f / sh, defW / sw, defH / sh);
+        const auto& table = inVehicle ? g_vehOverrides : g_footOverrides;
+        ov = table[wid];
+    }
+
+    if (!ov.customized) {
+        return;
+    }
+
+    const bool padXNormal = (thiz->m_RectPaddedScreen.left <= thiz->m_RectPaddedScreen.right);
+    const bool padYNormal = (thiz->m_RectPaddedScreen.top <= thiz->m_RectPaddedScreen.bottom);
+    const float padMinX = std::min(thiz->m_RectPaddedScreen.left, thiz->m_RectPaddedScreen.right);
+    const float padMaxX = std::max(thiz->m_RectPaddedScreen.left, thiz->m_RectPaddedScreen.right);
+    const float padMinY = std::min(thiz->m_RectPaddedScreen.top, thiz->m_RectPaddedScreen.bottom);
+    const float padMaxY = std::max(thiz->m_RectPaddedScreen.top, thiz->m_RectPaddedScreen.bottom);
+    const float extraL = std::max(0.0f, defMinX - padMinX);
+    const float extraR = std::max(0.0f, padMaxX - defMaxX);
+    const float extraT = std::max(0.0f, defMinY - padMinY);
+    const float extraB = std::max(0.0f, padMaxY - defMaxY);
+
+    const float newW = defW * ov.sizeScale;
+    const float newH = defH * ov.sizeScale;
+    const float newCx = std::clamp(ov.normX * sw, newW * 0.5f, std::max(newW * 0.5f, sw - newW * 0.5f));
+    const float newCy = std::clamp(ov.normY * sh, newH * 0.5f, std::max(newH * 0.5f, sh - newH * 0.5f));
+
+    const float nMinX = newCx - newW * 0.5f;
+    const float nMaxX = newCx + newW * 0.5f;
+    const float nMinY = newCy - newH * 0.5f;
+    const float nMaxY = newCy + newH * 0.5f;
+
+    ApplyOrderedRect(thiz->m_RectScreen, nMinX, nMaxX, nMinY, nMaxY, screenXNormal, screenYNormal);
+    ApplyOrderedRect(thiz->m_RectPaddedScreen,
+                     nMinX - extraL * ov.sizeScale,
+                     nMaxX + extraR * ov.sizeScale,
+                     nMinY - extraT * ov.sizeScale,
+                     nMaxY + extraB * ov.sizeScale,
+                     padXNormal, padYNormal);
+
+    if (thiz->m_Color.a > 0) {
+        const float scaledA = std::clamp(static_cast<float>(thiz->m_Color.a) * ov.opacity, 20.0f, 255.0f);
+        thiz->m_Color.a = static_cast<uint8_t>(scaledA);
+    }
 }
 
 void CWidgetGta::InjectHooks() {

@@ -503,9 +503,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         final File radarDir = new File(externalRoot, "SAMP/nexion_radar");
         final File mapTarget = new File(radarDir, "map_minimap.rgba");
         final File nodesTarget = new File(radarDir, "nodes.json");
+        final File nodesStamp = new File(radarDir, "nodes_v2.stamp");
         final long expectedMapBytes = 1024L * 1024L * 4L;
         final boolean needMap = !(mapTarget.exists() && mapTarget.length() == expectedMapBytes);
-        final boolean needNodes = !(nodesTarget.exists() && nodesTarget.length() > 1000000L);
+        final boolean needNodes = !(nodesTarget.exists() && nodesTarget.length() > 1000000L && nodesStamp.exists());
         if (!needMap && !needNodes) {
             return;
         }
@@ -552,6 +553,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 if (tempNodes.exists() && tempNodes.length() > 1000000L) {
                     if (nodesTarget.exists()) nodesTarget.delete();
                     tempNodes.renameTo(nodesTarget);
+                    try {
+                        new FileOutputStream(nodesStamp).close();
+                    } catch (IOException ignored) {}
                     Log.i(TAG, "GPS road nodes extracted: " + nodesTarget.length());
                 } else if (tempNodes.exists()) {
                     tempNodes.delete();
@@ -2430,8 +2434,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
 
     private void setOverlayBlurEnabledInternal(boolean enabled) {
         if (overlayBlurScrim != null) {
-            overlayBlurScrim.setVisibility(enabled ? View.VISIBLE : View.GONE);
-            overlayBlurScrim.setAlpha(enabled ? 1.0f : 0.0f);
+            overlayBlurScrim.setVisibility(View.GONE);
+            overlayBlurScrim.setAlpha(0.0f);
         }
 
         ViewGroup contentRoot = findViewById(android.R.id.content);
@@ -2444,11 +2448,11 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             if (child == null || child == hud_main) {
                 continue;
             }
-            child.setAlpha(enabled ? 0.88f : 1.0f);
+            if (child.getAlpha() != 1.0f) {
+                child.setAlpha(1.0f);
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                child.setRenderEffect(enabled && !runtimeLowRamMode
-                        ? RenderEffect.createBlurEffect(8f, 8f, Shader.TileMode.CLAMP)
-                        : null);
+                child.setRenderEffect(null);
             }
         }
     }

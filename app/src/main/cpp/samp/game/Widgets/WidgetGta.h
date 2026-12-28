@@ -11,6 +11,22 @@
 #include "game/Enums/HIDMapping.h"
 #include "../common.h"
 
+struct HudWidgetOverride {
+    int widgetId;
+    bool inVehicle;
+    bool customized;
+    float normX;
+    float normY;
+    float sizeScale;
+    float opacity;
+};
+
+void SetHudWidgetOverrides(const HudWidgetOverride* items, int count, bool inVehicle);
+void ClearHudWidgetOverrides(bool inVehicle);
+bool GetLiveHudWidgetDefaultNormRect(int widgetId, float& outNormX, float& outNormY,
+                                     float& outNormW, float& outNormH);
+void EnsureHudWidgetOverridesLoadedFromDisk();
+
 class CWidgetGta {
 public:
     uintptr* vtable;

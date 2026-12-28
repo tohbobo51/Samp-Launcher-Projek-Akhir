@@ -80,7 +80,7 @@ public class RadialMenu {
                 new RadialWheelView.WheelItem("doc_bpjs_show", "Perlihatkan Kartu BPJS", "Perlihatkan Kartu BPJS", "heart_card"),
                 new RadialWheelView.WheelItem("doc_sks_see", "Lihat Surat Keterangan Sehat (SKS)", "Lihat Surat Keterangan Sehat (SKS)", "doc"),
                 new RadialWheelView.WheelItem("doc_sks_show", "Perlihatkan SKS", "Perlihatkan Surat Keterangan Sehat", "doc"),
-                new RadialWheelView.WheelItem("back_main", "Berikut", "Kembali ke Menu Utama", "next")
+                new RadialWheelView.WheelItem("back_main", "Kembali", "Kembali ke Menu Utama", "back")
         );
     }
 
@@ -91,7 +91,7 @@ public class RadialMenu {
                 new RadialWheelView.WheelItem("veh_light", "Light", "Lampu Kendaraan", "light"),
                 new RadialWheelView.WheelItem("veh_bagasi", "Bagasi", "Bagasi Kendaraan", "bag"),
                 new RadialWheelView.WheelItem("veh_lock", "Kunci", "Kunci Kendaraan", "lock"),
-                new RadialWheelView.WheelItem("back_main", "Close", "Kembali ke Menu Utama", "back")
+                new RadialWheelView.WheelItem("back_main", "Kembali", "Kembali ke Menu Utama", "back")
         );
     }
 
