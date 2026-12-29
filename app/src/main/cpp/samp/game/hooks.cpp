@@ -1,4 +1,5 @@
 #include <GLES2/gl2.h>
+#include <sys/stat.h>
 #include "../main.h"
 #include "../vendor/armhook/patch.h"
 #include "game.h"
@@ -2965,16 +2966,19 @@ static void BuildStoragePath(char* out, size_t outSize, const char* relativePath
     }
 
     out[0] = '\0';
-    if (!relativePath || !g_pszStorage) {
+    if (!relativePath || !relativePath[0] || !g_pszStorage) {
         return;
     }
 
-    char normalized[255]{};
+    char normalized[256]{};
     NormalizeFilesystemPath(normalized, sizeof(normalized), relativePath, lowercasePath);
 
     const char* rel = normalized;
     while (*rel == '/') {
         ++rel;
+    }
+    if (!rel[0]) {
+        return;
     }
 
     snprintf(out, outSize, "%s%s", g_pszStorage, rel);
@@ -3100,6 +3104,11 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
             return;
         }
 
+        const size_t len = strlen(candidatePath);
+        if (len == 0 || candidatePath[len - 1] == '/') {
+            return;
+        }
+
         for (int i = 0; i < candidateCount; ++i) {
             if (!strcmp(candidates[i], candidatePath)) {
                 return;
@@ -3124,8 +3133,9 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
         snprintf(dataFallback, sizeof(dataFallback), "%sdata/%s", g_pszStorage ? g_pszStorage : "", r1);
         appendCandidate(dataFallback);
         char dataFallbackLower[512]{};
-        snprintf(dataFallbackLower, sizeof(dataFallbackLower), "data/%s", r1);
-        BuildStoragePath(dataFallbackLower, sizeof(dataFallbackLower), dataFallbackLower, true);
+        char relLower[256]{};
+        snprintf(relLower, sizeof(relLower), "data/%s", r1);
+        BuildStoragePath(dataFallbackLower, sizeof(dataFallbackLower), relLower, true);
         appendCandidate(dataFallbackLower);
         char sampFallback[512]{};
         snprintf(sampFallback, sizeof(sampFallback), "%sSAMP/%s", g_pszStorage ? g_pszStorage : "", r1);
@@ -3157,9 +3167,19 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
     FILE *f = nullptr;
     const char* openedPath = nullptr;
     for (int i = 0; i < candidateCount; ++i) {
-        f = fopen(candidates[i], "rb");
+        const char* cp = candidates[i];
+        if (!cp || !cp[0]) continue;
+        const size_t cLen = strlen(cp);
+        if (cp[cLen - 1] == '/') continue;
+
+        struct stat stBuf{};
+        if (stat(cp, &stBuf) != 0 || S_ISDIR(stBuf.st_mode)) {
+            continue;
+        }
+
+        f = fopen(cp, "rb");
         if (f) {
-            openedPath = candidates[i];
+            openedPath = cp;
             break;
         }
     }
