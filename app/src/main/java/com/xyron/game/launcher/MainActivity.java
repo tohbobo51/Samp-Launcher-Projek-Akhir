@@ -29,15 +29,35 @@ import com.xyron.game.main.SAMP;
 import com.xyron.game.updater.AssetQueueDownloader;
 import com.xyron.game.updater.UpdateCallback;
 
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.util.Locale;
 
 public class MainActivity extends SampActivity implements UpdateCallback {
     private static final String SCOPE_LOADING = "loading";
     private static final String SCOPE_MENU = "menu";
 
+    private static final long SERVER_STATUS_POLL_MS = 15000L;
+    private static final int SERVER_QUERY_TIMEOUT_MS = 2500;
+    private static final int COLOR_IP_ONLINE = Color.parseColor("#8EE6C5");
+    private static final int COLOR_IP_OFFLINE = Color.parseColor("#FF4D4D");
+
+    private View viewServerDot;
     private TextView tvServerName;
     private TextView tvServerAddress;
     private TextView tvManifestVersion;
+    private boolean statusPolling = false;
+    private final Runnable statusPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!statusPolling || isFinishing() || isDestroyed()) {
+                return;
+            }
+            checkServerStatusAsync();
+            mainHandler.postDelayed(this, SERVER_STATUS_POLL_MS);
+        }
+    };
 
     private View pageLoading;
     private View pageMenu;
@@ -82,6 +102,7 @@ public class MainActivity extends SampActivity implements UpdateCallback {
     }
 
     private void bindViews() {
+        viewServerDot = findViewById(R.id.view_server_dot);
         tvServerName = findViewById(R.id.tv_server_name);
         tvServerAddress = findViewById(R.id.tv_server_address);
         tvManifestVersion = findViewById(R.id.tv_manifest_version);
@@ -372,16 +393,100 @@ public class MainActivity extends SampActivity implements UpdateCallback {
         return formatBytes(bytesPerSec) + "/s";
     }
 
+    private void startServerStatusPolling() {
+        if (statusPolling) {
+            return;
+        }
+        statusPolling = true;
+        mainHandler.removeCallbacks(statusPollRunnable);
+        mainHandler.post(statusPollRunnable);
+    }
+
+    private void stopServerStatusPolling() {
+        statusPolling = false;
+        mainHandler.removeCallbacks(statusPollRunnable);
+    }
+
+    private void checkServerStatusAsync() {
+        final String host = ServerConfig.SERVER_HOST;
+        final int port = ServerConfig.SERVER_PORT;
+        Thread pingThread = new Thread(() -> {
+            final boolean online = querySampServerOnline(host, port);
+            mainHandler.post(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                applyServerStatusUi(online);
+            });
+        }, "samp-status-ping");
+        pingThread.setDaemon(true);
+        pingThread.start();
+    }
+
+    private void applyServerStatusUi(boolean online) {
+        if (tvServerAddress != null) {
+            tvServerAddress.setTextColor(online ? COLOR_IP_ONLINE : COLOR_IP_OFFLINE);
+        }
+        if (viewServerDot != null) {
+            viewServerDot.setBackgroundResource(online ? R.drawable.home_online_dot : R.drawable.home_offline_dot);
+        }
+    }
+
+    private static boolean querySampServerOnline(String host, int port) {
+        DatagramSocket socket = null;
+        try {
+            InetAddress address = InetAddress.getByName(host);
+            byte[] ipBytes = address.getAddress();
+            if (ipBytes == null || ipBytes.length != 4) {
+                return false;
+            }
+            byte[] packet = new byte[11];
+            packet[0] = 'S';
+            packet[1] = 'A';
+            packet[2] = 'M';
+            packet[3] = 'P';
+            packet[4] = ipBytes[0];
+            packet[5] = ipBytes[1];
+            packet[6] = ipBytes[2];
+            packet[7] = ipBytes[3];
+            packet[8] = (byte) (port & 0xFF);
+            packet[9] = (byte) ((port >> 8) & 0xFF);
+            packet[10] = 'i';
+
+            socket = new DatagramSocket();
+            socket.setSoTimeout(SERVER_QUERY_TIMEOUT_MS);
+            DatagramPacket sendPacket = new DatagramPacket(packet, packet.length, address, port);
+            socket.send(sendPacket);
+
+            byte[] recvBuf = new byte[256];
+            DatagramPacket recvPacket = new DatagramPacket(recvBuf, recvBuf.length);
+            socket.receive(recvPacket);
+            return recvPacket.getLength() >= 11
+                    && recvBuf[0] == 'S'
+                    && recvBuf[1] == 'A'
+                    && recvBuf[2] == 'M'
+                    && recvBuf[3] == 'P';
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (socket != null) {
+                socket.close();
+            }
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         if (mediaHelper != null) {
             mediaHelper.onResume();
         }
+        startServerStatusPolling();
     }
 
     @Override
     protected void onPause() {
+        stopServerStatusPolling();
         if (mediaHelper != null) {
             mediaHelper.onPause();
         }
@@ -390,6 +495,7 @@ public class MainActivity extends SampActivity implements UpdateCallback {
 
     @Override
     protected void onDestroy() {
+        stopServerStatusPolling();
         mainHandler.removeCallbacksAndMessages(null);
         if (mediaHelper != null) {
             mediaHelper.release();
