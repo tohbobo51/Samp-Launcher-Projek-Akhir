@@ -44,39 +44,41 @@
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: clamp(14px, 3vh, 28px) clamp(18px, 3.6vw, 44px) clamp(12px, 2.2vh, 20px);
+            padding: clamp(8px, 1.8vh, 18px) clamp(14px, 2.5vw, 36px) clamp(10px, 2.2vh, 20px);
             background: transparent !important;
         }
 
         .inv-layout {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 24px;
+            justify-content: center;
+            align-items: flex-end;
+            gap: clamp(44px, 9.5vw, 150px);
             flex: 1;
             min-height: 0;
-            perspective: 1180px;
-            perspective-origin: 50% 48%;
+            padding-top: clamp(22px, 6.5vh, 52px);
+            padding-bottom: clamp(4px, 1.4vh, 12px);
+            perspective: 1260px;
+            perspective-origin: 50% 54%;
         }
 
         .left-column {
             display: flex;
             flex-direction: column;
-            gap: clamp(8px, 1.8vh, 14px);
-            width: min(37.5%, 520px);
+            gap: clamp(7px, 1.5vh, 12px);
+            width: clamp(292px, 35.5vw, 680px);
             max-height: 100%;
-            transform: rotateY(10deg);
-            transform-origin: left center;
+            transform: rotateY(7.5deg);
+            transform-origin: right center;
             transform-style: preserve-3d;
         }
 
         .right-column {
-            width: min(37.5%, 520px);
+            width: clamp(292px, 35.5vw, 680px);
             max-height: 100%;
             display: flex;
             flex-direction: column;
-            transform: rotateY(-10deg);
-            transform-origin: right center;
+            transform: rotateY(-7.5deg);
+            transform-origin: left center;
             transform-style: preserve-3d;
         }
 
@@ -204,7 +206,7 @@
         }
 
         .grid-wrap.scrollable {
-            height: clamp(156px, 37vh, 250px);
+            height: clamp(160px, 41vh, 305px);
         }
 
         .grid-wrap::-webkit-scrollbar {
@@ -252,8 +254,8 @@
 
         .slot {
             position: relative;
-            aspect-ratio: 0.96 / 1;
-            min-height: 46px;
+            aspect-ratio: 0.95 / 1;
+            min-height: 50px;
             border: 1px solid var(--border-slot);
             border-radius: 3px;
             background: var(--bg-slot);
@@ -302,7 +304,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: clamp(8px, 1.5vh, 10px);
+            font-size: clamp(8.5px, 1.75vh, 11.5px);
             font-weight: 700;
             color: rgba(240, 242, 248, 0.92);
             line-height: 1;
@@ -323,14 +325,14 @@
         }
 
         .slot-figure img {
-            max-width: 82%;
-            max-height: clamp(24px, 5.2vh, 42px);
+            max-width: 86%;
+            max-height: clamp(28px, 6.2vh, 48px);
             object-fit: contain;
             pointer-events: none;
         }
 
         .slot-name {
-            font-size: clamp(7px, 1.35vh, 9px);
+            font-size: clamp(7.5px, 1.55vh, 10.5px);
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.03em;
@@ -352,13 +354,13 @@
         }
 
         .btn-close-top {
-            min-width: 148px;
-            height: clamp(28px, 5.5vh, 34px);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 4px;
-            background: linear-gradient(180deg, #b91c2c, #88121f);
+            min-width: 178px;
+            height: clamp(32px, 6.2vh, 42px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 5px;
+            background: linear-gradient(180deg, #c81e2f, #88121f);
             color: #fff;
-            font-size: 12.5px;
+            font-size: 13.5px;
             font-weight: 700;
             letter-spacing: 0.03em;
             cursor: pointer;
@@ -377,13 +379,13 @@
         }
 
         .btn-act {
-            min-width: 72px;
-            height: clamp(28px, 5.5vh, 34px);
+            min-width: 86px;
+            height: clamp(32px, 6.2vh, 42px);
             border: none;
-            border-radius: 3px;
-            background: linear-gradient(180deg, #b91c2c, #88121f);
+            border-radius: 4px;
+            background: linear-gradient(180deg, #c81e2f, #88121f);
             color: #fff;
-            font-size: 12px;
+            font-size: 13px;
             font-weight: 700;
             cursor: pointer;
         }
@@ -395,14 +397,14 @@
         }
 
         .qty-input {
-            width: 96px;
-            height: clamp(28px, 5.5vh, 34px);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 3px;
+            width: 112px;
+            height: clamp(32px, 6.2vh, 42px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 4px;
             background: rgba(34, 38, 46, 0.95);
             color: #fff;
             text-align: center;
-            font-size: 13px;
+            font-size: 14px;
             font-weight: 700;
             outline: none;
         }

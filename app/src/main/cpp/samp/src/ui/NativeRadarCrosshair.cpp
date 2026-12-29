@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <queue>
 #include <string>
@@ -37,26 +39,104 @@ constexpr int kTouchPush = 2;
 
 constexpr ImU32 kGpsOutline = IM_COL32(28, 8, 44, 235);
 constexpr ImU32 kGpsLine = IM_COL32(192, 74, 255, 245);
+constexpr ImU32 kGpsPendingLine = IM_COL32(192, 74, 255, 165);
 
-struct RoadEdge {
+struct CompactRoadNode {
+    float x = 0.0f;
+    float y = 0.0f;
+    uint32_t edgeStart = 0;
+    uint16_t edgeCount = 0;
+    uint16_t compId = 0xFFFF;
+};
+
+struct JsonRoadEdge {
     int nodeId = 0;
     float distance = 0.0f;
 };
 
-struct RoadNode {
+struct JsonRoadNode {
     float x = 0.0f;
     float y = 0.0f;
     int compId = -1;
-    std::vector<RoadEdge> neighbours;
+    std::vector<JsonRoadEdge> neighbours;
 };
 }  // namespace
 
 struct NativeRadarCrosshair::RoadGraph {
-    std::unordered_map<int, RoadNode> nodes;
-    int mainCompId = -1;
+    std::vector<CompactRoadNode> nodes;
+    std::vector<uint16_t> edges;
+    uint16_t mainCompId = 0;
+    std::string source;
 };
 
 namespace {
+// Locale-independent ASCII float parser (immune to comma decimal separators like id_ID).
+bool ParseAsciiFloat(const char* begin, const char* end, float& outValue, const char*& outNext) {
+    const char* p = begin;
+    if (p >= end) return false;
+    bool neg = false;
+    if (*p == '-') {
+        neg = true;
+        ++p;
+    } else if (*p == '+') {
+        ++p;
+    }
+    if (p >= end) return false;
+
+    double intPart = 0.0;
+    bool hasDigit = false;
+    while (p < end && *p >= '0' && *p <= '9') {
+        hasDigit = true;
+        intPart = intPart * 10.0 + static_cast<double>(*p - '0');
+        ++p;
+    }
+
+    double fracPart = 0.0;
+    double fracScale = 1.0;
+    if (p < end && *p == '.') {
+        ++p;
+        while (p < end && *p >= '0' && *p <= '9') {
+            hasDigit = true;
+            fracPart = fracPart * 10.0 + static_cast<double>(*p - '0');
+            fracScale *= 10.0;
+            ++p;
+        }
+    }
+    if (!hasDigit) return false;
+
+    double val = intPart + (fracPart / fracScale);
+    if (p < end && (*p == 'e' || *p == 'E')) {
+        const char* expStart = p;
+        ++p;
+        bool expNeg = false;
+        if (p < end && *p == '-') {
+            expNeg = true;
+            ++p;
+        } else if (p < end && *p == '+') {
+            ++p;
+        }
+        int expVal = 0;
+        bool hasExp = false;
+        while (p < end && *p >= '0' && *p <= '9') {
+            hasExp = true;
+            if (expVal < 300) {
+                expVal = expVal * 10 + (*p - '0');
+            }
+            ++p;
+        }
+        if (hasExp) {
+            double mult = std::pow(10.0, expNeg ? -expVal : expVal);
+            val *= mult;
+        } else {
+            p = expStart;
+        }
+    }
+
+    outValue = static_cast<float>(neg ? -val : val);
+    outNext = p;
+    return true;
+}
+
 class JsonCursor {
 public:
     JsonCursor(const char* begin, const char* end) : m_cur(begin), m_end(end) {}
@@ -70,10 +150,10 @@ public:
 
     bool ReadString(std::string& value) {
         SkipWs();
-        if (m_cur >= m_end || *m_cur != '\"') return false;
+        if (m_cur >= m_end || *m_cur != '"') return false;
         ++m_cur;
         value.clear();
-        while (m_cur < m_end && *m_cur != '\"') {
+        while (m_cur < m_end && *m_cur != '"') {
             if (*m_cur == '\\') return false;
             value.push_back(*m_cur++);
         }
@@ -84,11 +164,9 @@ public:
 
     bool ReadNumber(float& value) {
         SkipWs();
-        if (m_cur >= m_end) return false;
-        char* endPtr = nullptr;
-        value = std::strtof(m_cur, &endPtr);
-        if (!endPtr || endPtr == m_cur) return false;
-        m_cur = endPtr;
+        const char* next = nullptr;
+        if (!ParseAsciiFloat(m_cur, m_end, value, next)) return false;
+        m_cur = next;
         return true;
     }
 
@@ -101,14 +179,25 @@ private:
 };
 
 bool ParseIntKey(const std::string& text, int& outVal) {
-    char* endPtr = nullptr;
-    const long val = std::strtol(text.c_str(), &endPtr, 10);
-    if (!endPtr || endPtr == text.c_str() || *endPtr != '\0') return false;
-    outVal = static_cast<int>(val);
+    if (text.empty()) return false;
+    size_t i = 0;
+    bool neg = false;
+    if (text[0] == '-') {
+        neg = true;
+        i = 1;
+    }
+    if (i >= text.size()) return false;
+    long val = 0;
+    for (; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c < '0' || c > '9') return false;
+        val = val * 10 + (c - '0');
+    }
+    outVal = static_cast<int>(neg ? -val : val);
     return true;
 }
 
-bool ParseNeighbours(JsonCursor& json, std::vector<RoadEdge>& outEdges) {
+bool ParseNeighbours(JsonCursor& json, std::vector<JsonRoadEdge>& outEdges) {
     if (!json.Consume('{')) return false;
     bool first = true;
     for (;;) {
@@ -126,7 +215,7 @@ bool ParseNeighbours(JsonCursor& json, std::vector<RoadEdge>& outEdges) {
     }
 }
 
-bool ParseEdgesArray(JsonCursor& json, std::vector<RoadEdge>& outEdges) {
+bool ParseEdgesArray(JsonCursor& json, std::vector<JsonRoadEdge>& outEdges) {
     if (!json.Consume('[')) return false;
     bool first = true;
     for (;;) {
@@ -144,7 +233,7 @@ bool ParseEdgesArray(JsonCursor& json, std::vector<RoadEdge>& outEdges) {
     }
 }
 
-bool ParseRoadNode(JsonCursor& json, int& outId, RoadNode& outNode) {
+bool ParseRoadNode(JsonCursor& json, int& outId, JsonRoadNode& outNode) {
     if (!json.Consume('{')) return false;
     bool first = true;
     bool hasId = false, hasX = false, hasY = false, hasNeighbours = false;
@@ -181,69 +270,88 @@ bool ParseRoadNode(JsonCursor& json, int& outId, RoadNode& outNode) {
     return hasId && hasX && hasY && hasNeighbours;
 }
 
-float DistBetween(const RoadNode& a, const RoadNode& b) {
-    const float dx = a.x - b.x;
-    const float dy = a.y - b.y;
+inline float DistBetweenCoords(float x1, float y1, float x2, float y2) {
+    const float dx = x1 - x2;
+    const float dy = y1 - y2;
     return std::sqrt(dx * dx + dy * dy);
 }
 
-void FinalizeRoadGraph(NativeRadarCrosshair::RoadGraph& graph) {
-    struct PendingEdge { int target; int from; float dist; };
-    std::vector<PendingEdge> toAdd;
-    for (const auto& kv : graph.nodes) {
-        const int u = kv.first;
-        for (const RoadEdge& e : kv.second.neighbours) {
-            auto vIt = graph.nodes.find(e.nodeId);
-            if (vIt == graph.nodes.end() || e.nodeId == u) continue;
-            bool exists = false;
-            for (const RoadEdge& rev : vIt->second.neighbours) {
-                if (rev.nodeId == u) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (!exists) {
-                const float d = e.distance > 0.5f ? e.distance : DistBetween(kv.second, vIt->second);
-                toAdd.push_back({e.nodeId, u, std::max(1.0f, d)});
-            }
-        }
-    }
-    for (const auto& pe : toAdd) {
-        graph.nodes[pe.target].neighbours.push_back({pe.from, pe.dist});
-    }
-
-    int nextComp = 0;
-    int bestComp = -1;
-    size_t bestSize = 0;
-    std::vector<int> bfs;
-    bfs.reserve(1024);
-    for (auto& kv : graph.nodes) {
-        if (kv.second.compId >= 0 || kv.second.neighbours.empty()) continue;
-        const int compId = nextComp++;
-        kv.second.compId = compId;
-        bfs.clear();
-        bfs.push_back(kv.first);
-        size_t head = 0;
-        while (head < bfs.size()) {
-            const int cur = bfs[head++];
-            auto curIt = graph.nodes.find(cur);
-            if (curIt == graph.nodes.end()) continue;
-            for (const RoadEdge& e : curIt->second.neighbours) {
-                auto nbIt = graph.nodes.find(e.nodeId);
-                if (nbIt == graph.nodes.end() || nbIt->second.compId >= 0) continue;
-                nbIt->second.compId = compId;
-                bfs.push_back(e.nodeId);
-            }
-        }
-        if (bfs.size() > bestSize) {
-            bestSize = bfs.size();
-            bestComp = compId;
-        }
-    }
-    graph.mainCompId = bestComp;
+inline uint32_t ReadU32LE(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) |
+           (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
 }
 
-std::shared_ptr<NativeRadarCrosshair::RoadGraph> LoadRoadGraphFromFile(const std::string& path) {
+inline uint16_t ReadU16LE(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0]) |
+           (static_cast<uint16_t>(p[1]) << 8);
+}
+
+inline float ReadF32LE(const uint8_t* p) {
+    const uint32_t bits = ReadU32LE(p);
+    float f = 0.0f;
+    std::memcpy(&f, &bits, sizeof(f));
+    return f;
+}
+
+std::shared_ptr<NativeRadarCrosshair::RoadGraph> LoadRoadGraphFromBinary(const std::string& path) {
+    std::FILE* fp = std::fopen(path.c_str(), "rb");
+    if (!fp) return nullptr;
+    std::fseek(fp, 0, SEEK_END);
+    const long size = std::ftell(fp);
+    std::fseek(fp, 0, SEEK_SET);
+    if (size < 16 || size > 16 * 1024 * 1024) {
+        std::fclose(fp);
+        return nullptr;
+    }
+
+    std::vector<uint8_t> buf(static_cast<size_t>(size));
+    const size_t read = std::fread(buf.data(), 1, static_cast<size_t>(size), fp);
+    std::fclose(fp);
+    if (read != static_cast<size_t>(size)) return nullptr;
+
+    if (std::memcmp(buf.data(), "NRG1", 4) != 0) return nullptr;
+    const uint32_t version = ReadU32LE(buf.data() + 4);
+    const uint32_t nodeCount = ReadU32LE(buf.data() + 8);
+    const uint32_t edgeCount = ReadU32LE(buf.data() + 12);
+    if (version != 1 || nodeCount == 0 || nodeCount > 65534 || edgeCount == 0) return nullptr;
+
+    const size_t expectedSize = 16u + static_cast<size_t>(nodeCount) * 16u + static_cast<size_t>(edgeCount) * 2u;
+    if (static_cast<size_t>(size) != expectedSize) return nullptr;
+
+    auto graph = std::make_shared<NativeRadarCrosshair::RoadGraph>();
+    graph->nodes.resize(nodeCount);
+    graph->edges.resize(edgeCount);
+
+    const uint8_t* nodePtr = buf.data() + 16;
+    for (uint32_t i = 0; i < nodeCount; ++i) {
+        const uint8_t* rec = nodePtr + static_cast<size_t>(i) * 16u;
+        CompactRoadNode n{};
+        n.x = ReadF32LE(rec);
+        n.y = ReadF32LE(rec + 4);
+        n.edgeStart = ReadU32LE(rec + 8);
+        n.edgeCount = ReadU16LE(rec + 12);
+        n.compId = ReadU16LE(rec + 14);
+        if (static_cast<uint64_t>(n.edgeStart) + n.edgeCount > edgeCount) {
+            return nullptr;
+        }
+        graph->nodes[i] = n;
+    }
+
+    const uint8_t* edgePtr = nodePtr + static_cast<size_t>(nodeCount) * 16u;
+    for (uint32_t i = 0; i < edgeCount; ++i) {
+        const uint16_t toIdx = ReadU16LE(edgePtr + static_cast<size_t>(i) * 2u);
+        if (toIdx >= nodeCount) return nullptr;
+        graph->edges[i] = toIdx;
+    }
+
+    graph->mainCompId = 0;
+    graph->source = "bin";
+    return graph;
+}
+
+std::shared_ptr<NativeRadarCrosshair::RoadGraph> LoadRoadGraphFromJson(const std::string& path) {
     std::FILE* fp = std::fopen(path.c_str(), "rb");
     if (!fp) return nullptr;
     std::fseek(fp, 0, SEEK_END);
@@ -259,9 +367,9 @@ std::shared_ptr<NativeRadarCrosshair::RoadGraph> LoadRoadGraphFromFile(const std
     std::fclose(fp);
     if (read != static_cast<size_t>(size)) return nullptr;
 
+    std::unordered_map<int, JsonRoadNode> rawNodes;
+    rawNodes.reserve(32000);
     JsonCursor json(data.data(), data.data() + data.size());
-    auto graph = std::make_shared<NativeRadarCrosshair::RoadGraph>();
-    graph->nodes.reserve(32000);
     if (json.Consume('{')) {
         bool first = true;
         for (;;) {
@@ -274,9 +382,9 @@ std::shared_ptr<NativeRadarCrosshair::RoadGraph> LoadRoadGraphFromFile(const std
                 return nullptr;
             }
             int nodeId = keyId;
-            RoadNode node;
+            JsonRoadNode node;
             if (!ParseRoadNode(json, nodeId, node)) return nullptr;
-            graph->nodes.emplace(nodeId, std::move(node));
+            rawNodes.emplace(nodeId, std::move(node));
         }
     } else {
         JsonCursor arrJson(data.data(), data.data() + data.size());
@@ -287,121 +395,191 @@ std::shared_ptr<NativeRadarCrosshair::RoadGraph> LoadRoadGraphFromFile(const std
             if (!first && !arrJson.Consume(',')) return nullptr;
             first = false;
             int nodeId = 0;
-            RoadNode node;
+            JsonRoadNode node;
             if (!ParseRoadNode(arrJson, nodeId, node)) return nullptr;
-            graph->nodes.emplace(nodeId, std::move(node));
+            rawNodes.emplace(nodeId, std::move(node));
         }
     }
-    if (graph->nodes.empty()) return nullptr;
-    FinalizeRoadGraph(*graph);
+    if (rawNodes.empty() || rawNodes.size() > 65534) return nullptr;
+
+    // Remap arbitrary IDs to dense indices 0..N-1
+    std::unordered_map<int, uint16_t> idToIdx;
+    idToIdx.reserve(rawNodes.size());
+    std::vector<std::pair<int, const JsonRoadNode*>> ordered;
+    ordered.reserve(rawNodes.size());
+    for (const auto& kv : rawNodes) {
+        const uint16_t idx = static_cast<uint16_t>(ordered.size());
+        idToIdx.emplace(kv.first, idx);
+        ordered.emplace_back(kv.first, &kv.second);
+    }
+
+    const size_t nCount = ordered.size();
+    std::vector<std::vector<uint16_t>> adj(nCount);
+    for (size_t u = 0; u < nCount; ++u) {
+        for (const JsonRoadEdge& e : ordered[u].second->neighbours) {
+            auto it = idToIdx.find(e.nodeId);
+            if (it == idToIdx.end() || it->second == u) continue;
+            const uint16_t v = it->second;
+            auto& au = adj[u];
+            if (std::find(au.begin(), au.end(), v) == au.end()) au.push_back(v);
+            auto& av = adj[v];
+            if (std::find(av.begin(), av.end(), static_cast<uint16_t>(u)) == av.end()) {
+                av.push_back(static_cast<uint16_t>(u));
+            }
+        }
+    }
+
+    auto graph = std::make_shared<NativeRadarCrosshair::RoadGraph>();
+    graph->nodes.resize(nCount);
+    for (size_t u = 0; u < nCount; ++u) {
+        CompactRoadNode cn{};
+        cn.x = ordered[u].second->x;
+        cn.y = ordered[u].second->y;
+        cn.edgeStart = static_cast<uint32_t>(graph->edges.size());
+        cn.edgeCount = static_cast<uint16_t>(adj[u].size());
+        cn.compId = 0xFFFF;
+        graph->edges.insert(graph->edges.end(), adj[u].begin(), adj[u].end());
+        graph->nodes[u] = cn;
+    }
+
+    // Connected components BFS
+    uint16_t nextComp = 0;
+    uint16_t bestComp = 0;
+    size_t bestSize = 0;
+    std::vector<uint16_t> bfs;
+    bfs.reserve(4096);
+    for (size_t u = 0; u < nCount; ++u) {
+        if (graph->nodes[u].compId != 0xFFFF || graph->nodes[u].edgeCount == 0) continue;
+        const uint16_t cid = nextComp < 0xFFFE ? nextComp++ : static_cast<uint16_t>(0xFFFE);
+        graph->nodes[u].compId = cid;
+        bfs.clear();
+        bfs.push_back(static_cast<uint16_t>(u));
+        size_t head = 0;
+        while (head < bfs.size()) {
+            const uint16_t cur = bfs[head++];
+            const CompactRoadNode& cn = graph->nodes[cur];
+            for (uint32_t ei = 0; ei < cn.edgeCount; ++ei) {
+                const uint16_t nb = graph->edges[cn.edgeStart + ei];
+                if (graph->nodes[nb].compId != 0xFFFF) continue;
+                graph->nodes[nb].compId = cid;
+                bfs.push_back(nb);
+            }
+        }
+        if (bfs.size() > bestSize) {
+            bestSize = bfs.size();
+            bestComp = cid;
+        }
+    }
+    graph->mainCompId = bestComp;
+    graph->source = "json";
     return graph;
 }
 
-const RoadNode* FindNearestNode(const NativeRadarCrosshair::RoadGraph& graph,
-                                float wx, float wy, int requiredCompId, int& outId) {
-    const RoadNode* best = nullptr;
+int FindNearestNodeIdx(const NativeRadarCrosshair::RoadGraph& graph,
+                       float wx, float wy, int requiredCompId) {
+    int bestIdx = -1;
     float bestDistSq = std::numeric_limits<float>::infinity();
-    outId = -1;
-    for (const auto& kv : graph.nodes) {
-        if (kv.second.neighbours.empty()) continue;
-        if (requiredCompId >= 0 && kv.second.compId != requiredCompId) continue;
-        const float dx = kv.second.x - wx;
-        const float dy = kv.second.y - wy;
+    const size_t n = graph.nodes.size();
+    for (size_t i = 0; i < n; ++i) {
+        const CompactRoadNode& node = graph.nodes[i];
+        if (node.edgeCount == 0) continue;
+        if (requiredCompId >= 0 && static_cast<int>(node.compId) != requiredCompId) continue;
+        const float dx = node.x - wx;
+        const float dy = node.y - wy;
         const float d2 = dx * dx + dy * dy;
         if (d2 < bestDistSq) {
             bestDistSq = d2;
-            best = &kv.second;
-            outId = kv.first;
+            bestIdx = static_cast<int>(i);
         }
     }
-    return best;
+    return bestIdx;
 }
 
 std::vector<NativeRadarCrosshair::WorldPoint> FindRoadRoute(
         const NativeRadarCrosshair::RoadGraph& graph,
         float startX, float startY, float targetX, float targetY) {
-    int anyStartId = -1, anyTargetId = -1;
-    const RoadNode* anyStart = FindNearestNode(graph, startX, startY, -1, anyStartId);
-    const RoadNode* anyTarget = FindNearestNode(graph, targetX, targetY, -1, anyTargetId);
-    if (!anyStart || !anyTarget) return {};
+    const int anyStart = FindNearestNodeIdx(graph, startX, startY, -1);
+    const int anyTarget = FindNearestNodeIdx(graph, targetX, targetY, -1);
+    if (anyStart < 0 || anyTarget < 0) return {};
 
-    int startId = anyStartId;
-    int targetId = anyTargetId;
-    const RoadNode* startNode = anyStart;
-    const RoadNode* targetNode = anyTarget;
+    int startIdx = anyStart;
+    int targetIdx = anyTarget;
+    const CompactRoadNode& aStart = graph.nodes[anyStart];
+    const CompactRoadNode& aTarget = graph.nodes[anyTarget];
 
-    // Jika node terdekat berada di fragmen/ramp terpisah, snap keduanya ke jaringan jalan utama!
-    if (anyStart->compId != anyTarget->compId || anyStart->compId != graph.mainCompId) {
-        const bool sameSmallLocal = (anyStart->compId == anyTarget->compId) &&
-                ((anyStart->x - startX) * (anyStart->x - startX) + (anyStart->y - startY) * (anyStart->y - startY) < 160.0f * 160.0f) &&
-                ((anyTarget->x - targetX) * (anyTarget->x - targetX) + (anyTarget->y - targetY) * (anyTarget->y - targetY) < 160.0f * 160.0f);
-        if (!sameSmallLocal && graph.mainCompId >= 0) {
-            int mainStartId = -1, mainTargetId = -1;
-            const RoadNode* mainStart = FindNearestNode(graph, startX, startY, graph.mainCompId, mainStartId);
-            const RoadNode* mainTarget = FindNearestNode(graph, targetX, targetY, graph.mainCompId, mainTargetId);
-            if (mainStart && mainTarget) {
-                startId = mainStartId;
-                targetId = mainTargetId;
-                startNode = mainStart;
-                targetNode = mainTarget;
+    if (aStart.compId != aTarget.compId || aStart.compId != graph.mainCompId) {
+        const float ds = (aStart.x - startX) * (aStart.x - startX) + (aStart.y - startY) * (aStart.y - startY);
+        const float dt = (aTarget.x - targetX) * (aTarget.x - targetX) + (aTarget.y - targetY) * (aTarget.y - targetY);
+        const bool sameSmallLocal = (aStart.compId == aTarget.compId) &&
+                ds < (160.0f * 160.0f) && dt < (160.0f * 160.0f);
+        if (!sameSmallLocal) {
+            const int mainStart = FindNearestNodeIdx(graph, startX, startY, graph.mainCompId);
+            const int mainTarget = FindNearestNodeIdx(graph, targetX, targetY, graph.mainCompId);
+            if (mainStart >= 0 && mainTarget >= 0) {
+                startIdx = mainStart;
+                targetIdx = mainTarget;
             }
         }
     }
-    if (!startNode || !targetNode) return {};
 
-    using Entry = std::pair<float, int>;
+    const size_t nCount = graph.nodes.size();
+    const float tx = graph.nodes[targetIdx].x;
+    const float ty = graph.nodes[targetIdx].y;
+
+    // Flat arrays: zero hashing overhead, exact Euclidean edge weights => strictly admissible A*
+    std::vector<float> gScore(nCount, std::numeric_limits<float>::infinity());
+    std::vector<int32_t> prev(nCount, -1);
+    std::vector<uint8_t> closed(nCount, 0);
+
+    using Entry = std::pair<float, int32_t>;
     std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
-    std::unordered_map<int, float> gScore;
-    std::unordered_map<int, int> prev;
-    gScore.reserve(graph.nodes.size() / 2);
-    prev.reserve(graph.nodes.size() / 2);
 
-    gScore.emplace(startId, 0.0f);
-    open.emplace(DistBetween(*startNode, *targetNode), startId);
+    gScore[startIdx] = 0.0f;
+    open.emplace(DistBetweenCoords(graph.nodes[startIdx].x, graph.nodes[startIdx].y, tx, ty), startIdx);
 
-    bool reached = (startId == targetId);
+    bool reached = (startIdx == targetIdx);
     while (!open.empty() && !reached) {
         const Entry top = open.top();
         open.pop();
-        const int curId = top.second;
-        auto curG = gScore.find(curId);
-        auto curIt = graph.nodes.find(curId);
-        if (curG == gScore.end() || curIt == graph.nodes.end()) continue;
-        const float expectedF = curG->second + DistBetween(curIt->second, *targetNode);
-        if (top.first > expectedF + 0.01f) continue;
-        if (curId == targetId) {
+        const int32_t cur = top.second;
+        if (closed[cur]) continue;
+        closed[cur] = 1;
+        if (cur == targetIdx) {
             reached = true;
             break;
         }
-        for (const RoadEdge& e : curIt->second.neighbours) {
-            auto nextIt = graph.nodes.find(e.nodeId);
-            if (nextIt == graph.nodes.end()) continue;
-            const float ng = curG->second + e.distance;
-            auto oldG = gScore.find(e.nodeId);
-            if (oldG != gScore.end() && ng >= oldG->second) continue;
-            prev[e.nodeId] = curId;
-            gScore[e.nodeId] = ng;
-            open.emplace(ng + DistBetween(nextIt->second, *targetNode), e.nodeId);
+        const CompactRoadNode& cn = graph.nodes[cur];
+        const float curG = gScore[cur];
+        for (uint32_t ei = 0; ei < cn.edgeCount; ++ei) {
+            const int32_t nb = static_cast<int32_t>(graph.edges[cn.edgeStart + ei]);
+            if (closed[nb]) continue;
+            const CompactRoadNode& nn = graph.nodes[nb];
+            const float ng = curG + DistBetweenCoords(cn.x, cn.y, nn.x, nn.y);
+            if (ng < gScore[nb]) {
+                gScore[nb] = ng;
+                prev[nb] = cur;
+                open.emplace(ng + DistBetweenCoords(nn.x, nn.y, tx, ty), nb);
+            }
         }
     }
     if (!reached) return {};
 
-    std::vector<int> rev;
+    std::vector<int32_t> rev;
     rev.reserve(512);
-    for (int cur = targetId; cur != startId;) {
+    for (int32_t cur = targetIdx; cur != startIdx;) {
         rev.push_back(cur);
-        auto p = prev.find(cur);
-        if (p == prev.end()) return {};
-        cur = p->second;
+        const int32_t p = prev[cur];
+        if (p < 0) return {};
+        cur = p;
     }
-    rev.push_back(startId);
+    rev.push_back(startIdx);
 
     std::vector<NativeRadarCrosshair::WorldPoint> route;
     route.reserve(rev.size() + 2);
     route.push_back({startX, startY});
     for (auto it = rev.rbegin(); it != rev.rend(); ++it) {
-        const RoadNode& n = graph.nodes.at(*it);
-        route.push_back({n.x, n.y});
+        const CompactRoadNode& node = graph.nodes[*it];
+        route.push_back({node.x, node.y});
     }
     route.push_back({targetX, targetY});
     return route;
@@ -585,12 +763,27 @@ void NativeRadarCrosshair::EnsureRoadGraphLoaded(uint32_t nowMs) {
         m_graphLoading = true;
     }
 
-    char pathBuf[512]{};
-    std::snprintf(pathBuf, sizeof(pathBuf), "%sSAMP/nexion_radar/nodes.json", g_pszStorage);
-    std::string path(pathBuf);
+    char binPathBuf[512]{};
+    char jsonPathBuf[512]{};
+    std::snprintf(binPathBuf, sizeof(binPathBuf), "%sSAMP/nexion_radar/road_graph.bin", g_pszStorage);
+    std::snprintf(jsonPathBuf, sizeof(jsonPathBuf), "%sSAMP/nexion_radar/nodes.json", g_pszStorage);
+    std::string binPath(binPathBuf);
+    std::string jsonPath(jsonPathBuf);
 
-    std::thread([this, path]() {
-        auto graph = LoadRoadGraphFromFile(path);
+    std::thread([this, binPath, jsonPath]() {
+        auto graph = LoadRoadGraphFromBinary(binPath);
+        if (!graph) {
+            FLog("[GPS] binary graph unavailable (%s), trying JSON fallback", binPath.c_str());
+            graph = LoadRoadGraphFromJson(jsonPath);
+        }
+        if (graph) {
+            FLog("[GPS] loaded road graph src=%s nodes=%zu edges=%zu mainComp=%u",
+                 graph->source.c_str(), graph->nodes.size(), graph->edges.size(),
+                 static_cast<unsigned>(graph->mainCompId));
+        } else {
+            FLog("[GPS] failed to load road graph from both %s and %s",
+                 binPath.c_str(), jsonPath.c_str());
+        }
         std::lock_guard<std::mutex> lock(m_gpsMutex);
         m_roadGraph = std::move(graph);
         m_graphLoading = false;
@@ -637,6 +830,8 @@ void NativeRadarCrosshair::MaybeUpdateGpsRoute(const CVector& local, uint32_t no
 
     std::thread([this, graph, gen, sx, sy, tx, ty]() {
         auto route = FindRoadRoute(*graph, sx, sy, tx, ty);
+        FLog("[GPS] route gen=%u pts=%zu (%.0f,%.0f -> %.0f,%.0f)",
+             gen, route.size(), sx, sy, tx, ty);
         std::lock_guard<std::mutex> lock(m_gpsMutex);
         if (gen == m_routeGeneration) {
             m_activeRoute = std::move(route);
@@ -673,36 +868,59 @@ void NativeRadarCrosshair::DrawGpsRouteOnRadar(ImDrawList* draw, const ImVec2& c
     const float outerThick = 6.8f * scale;
     const float innerThick = 4.2f * scale;
 
-    auto drawClippedSegment = [&](ImVec2 a, ImVec2 b) {
-        // Exact line-segment vs circle intersection agar ruas jalan panjang tetap lurus & akurat
+    auto drawDashedPending = [&](ImVec2 a, ImVec2 b) {
         const float dx = b.x - a.x;
         const float dy = b.y - a.y;
-        const float fx = a.x - center.x;
-        const float fy = a.y - center.y;
-        const float aa = dx * dx + dy * dy;
-        if (aa < 0.0001f) return;
-        const float bb = 2.0f * (fx * dx + fy * dy);
-        const float cc = (fx * fx + fy * fy) - maxRSq;
-        const float disc = bb * bb - 4.0f * aa * cc;
-        if (disc <= 0.0f) return;
-        const float sqrtDisc = std::sqrt(disc);
-        const float t0 = std::max(0.0f, (-bb - sqrtDisc) / (2.0f * aa));
-        const float t1 = std::min(1.0f, (-bb + sqrtDisc) / (2.0f * aa));
-        if (t0 >= t1) return;
-        const ImVec2 ca(a.x + dx * t0, a.y + dy * t0);
-        const ImVec2 cb(a.x + dx * t1, a.y + dy * t1);
-        draw->AddLine(ca, cb, kGpsOutline, outerThick);
-        draw->AddLine(ca, cb, kGpsLine, innerThick);
+        const float len = std::sqrt(dx * dx + dy * dy);
+        if (len < 1.0f) return;
+        const float dash = 9.0f * scale;
+        const float gap = 8.0f * scale;
+        const float step = dash + gap;
+        const float nx = dx / len;
+        const float ny = dy / len;
+        const float clampedLen = std::min(len, maxR);
+        for (float d = 0.0f; d < clampedLen; d += step) {
+            const float dEnd = std::min(d + dash, clampedLen);
+            draw->AddLine(ImVec2(a.x + nx * d, a.y + ny * d),
+                          ImVec2(a.x + nx * dEnd, a.y + ny * dEnd),
+                          kGpsPendingLine, 3.0f * scale);
+        }
     };
 
     if (routeCopy.size() >= 2) {
+        // Outline pass first, then fill pass so corners merge smoothly without dark seams.
+        std::vector<std::pair<ImVec2, ImVec2>> clipped;
+        clipped.reserve(routeCopy.size());
         for (size_t i = 1; i < routeCopy.size(); ++i) {
-            drawClippedSegment(project(routeCopy[i - 1].x, routeCopy[i - 1].y),
-                               project(routeCopy[i].x, routeCopy[i].y));
+            const ImVec2 a = project(routeCopy[i - 1].x, routeCopy[i - 1].y);
+            const ImVec2 b = project(routeCopy[i].x, routeCopy[i].y);
+            const float dx = b.x - a.x;
+            const float dy = b.y - a.y;
+            const float fx = a.x - center.x;
+            const float fy = a.y - center.y;
+            const float aa = dx * dx + dy * dy;
+            if (aa < 0.0001f) continue;
+            const float bb = 2.0f * (fx * dx + fy * dy);
+            const float cc = (fx * fx + fy * fy) - maxRSq;
+            const float disc = bb * bb - 4.0f * aa * cc;
+            if (disc <= 0.0f) continue;
+            const float sqrtDisc = std::sqrt(disc);
+            const float t0 = std::max(0.0f, (-bb - sqrtDisc) / (2.0f * aa));
+            const float t1 = std::min(1.0f, (-bb + sqrtDisc) / (2.0f * aa));
+            if (t0 >= t1) continue;
+            clipped.emplace_back(ImVec2(a.x + dx * t0, a.y + dy * t0),
+                                 ImVec2(a.x + dx * t1, a.y + dy * t1));
+        }
+        for (const auto& seg : clipped) {
+            draw->AddLine(seg.first, seg.second, kGpsOutline, outerThick);
+            draw->AddCircleFilled(seg.first, outerThick * 0.48f, kGpsOutline, 8);
+        }
+        for (const auto& seg : clipped) {
+            draw->AddLine(seg.first, seg.second, kGpsLine, innerThick);
+            draw->AddCircleFilled(seg.first, innerThick * 0.48f, kGpsLine, 8);
         }
     } else {
-        // Fallback garis lurus ke tujuan saat graph jalan belum selesai dimuat
-        drawClippedSegment(center, project(m_waypointWorld.x, m_waypointWorld.y));
+        drawDashedPending(center, project(m_waypointWorld.x, m_waypointWorld.y));
     }
 }
 
@@ -727,21 +945,32 @@ void NativeRadarCrosshair::DrawGpsRouteOnLargeMap(ImDrawList* draw, const LargeM
     const float innerThick = 3.8f * s;
 
     if (routeCopy.size() >= 2) {
-        for (size_t i = 1; i < routeCopy.size(); ++i) {
-            const ImVec2 p1 = toScreen(routeCopy[i - 1].x, routeCopy[i - 1].y);
-            const ImVec2 p2 = toScreen(routeCopy[i].x, routeCopy[i].y);
-            draw->AddLine(p1, p2, kGpsOutline, outerThick);
+        std::vector<ImVec2> pts;
+        pts.reserve(routeCopy.size());
+        for (const WorldPoint& wp : routeCopy) {
+            pts.push_back(toScreen(wp.x, wp.y));
         }
-        for (size_t i = 1; i < routeCopy.size(); ++i) {
-            const ImVec2 p1 = toScreen(routeCopy[i - 1].x, routeCopy[i - 1].y);
-            const ImVec2 p2 = toScreen(routeCopy[i].x, routeCopy[i].y);
-            draw->AddLine(p1, p2, kGpsLine, innerThick);
-        }
+        draw->AddPolyline(pts.data(), static_cast<int>(pts.size()), kGpsOutline, false, outerThick);
+        draw->AddPolyline(pts.data(), static_cast<int>(pts.size()), kGpsLine, false, innerThick);
     } else {
         const ImVec2 a = toScreen(playerX, playerY);
         const ImVec2 b = toScreen(m_waypointWorld.x, m_waypointWorld.y);
-        draw->AddLine(a, b, kGpsOutline, outerThick);
-        draw->AddLine(a, b, kGpsLine, innerThick);
+        const float dx = b.x - a.x;
+        const float dy = b.y - a.y;
+        const float len = std::sqrt(dx * dx + dy * dy);
+        if (len > 1.0f) {
+            const float dash = 10.0f * s;
+            const float gap = 8.0f * s;
+            const float step = dash + gap;
+            const float nx = dx / len;
+            const float ny = dy / len;
+            for (float d = 0.0f; d < len; d += step) {
+                const float dEnd = std::min(d + dash, len);
+                draw->AddLine(ImVec2(a.x + nx * d, a.y + ny * d),
+                              ImVec2(a.x + nx * dEnd, a.y + ny * dEnd),
+                              kGpsPendingLine, 3.0f * s);
+            }
+        }
     }
 }
 

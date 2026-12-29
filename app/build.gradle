@@ -83,7 +83,7 @@ android {
     }
 
     androidResources {
-        noCompress += ["opus", "ogg", "mp3", "m4a", "wav", "mp4", "gz"]
+        noCompress += ["opus", "ogg", "mp3", "m4a", "wav", "mp4", "gz", "bin"]
     }
 
     externalNativeBuild {

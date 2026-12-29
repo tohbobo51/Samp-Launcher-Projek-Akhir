@@ -501,9 +501,47 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             return;
         }
         final File radarDir = new File(externalRoot, "SAMP/nexion_radar");
+        if (!radarDir.exists() && !radarDir.mkdirs()) {
+            Log.w(TAG, "Unable to create radar directory: " + radarDir.getAbsolutePath());
+            return;
+        }
+
+        // Extract compact binary GPS road graph synchronously (~600KB, <10ms) so routing is ready on frame 1.
+        final File graphTarget = new File(radarDir, "road_graph.bin");
+        final File graphStamp = new File(radarDir, "road_graph_v1.stamp");
+        final boolean needGraph = !(graphTarget.exists() && graphTarget.length() > 400000L && graphStamp.exists());
+        if (needGraph) {
+            byte[] graphBuf = new byte[64 * 1024];
+            File tempGraph = new File(radarDir, "road_graph.bin.tmp");
+            try (InputStream in = getAssets().open("nexion_radar/road_graph.bin");
+                 FileOutputStream out = new FileOutputStream(tempGraph)) {
+                int read;
+                while ((read = in.read(graphBuf)) != -1) {
+                    out.write(graphBuf, 0, read);
+                }
+                out.flush();
+            } catch (IOException e) {
+                Log.w(TAG, "Failed extracting GPS binary road graph: " + e.getMessage());
+                if (tempGraph.exists()) tempGraph.delete();
+            }
+            if (tempGraph.exists() && tempGraph.length() > 400000L) {
+                if (graphTarget.exists()) graphTarget.delete();
+                if (tempGraph.renameTo(graphTarget)) {
+                    try {
+                        new FileOutputStream(graphStamp).close();
+                    } catch (IOException ignored) {}
+                    Log.i(TAG, "GPS road graph extracted: " + graphTarget.length());
+                } else if (tempGraph.exists()) {
+                    tempGraph.delete();
+                }
+            } else if (tempGraph.exists()) {
+                tempGraph.delete();
+            }
+        }
+
         final File mapTarget = new File(radarDir, "map_minimap.rgba");
         final File nodesTarget = new File(radarDir, "nodes.json");
-        final File nodesStamp = new File(radarDir, "nodes_v2.stamp");
+        final File nodesStamp = new File(radarDir, "nodes_v3.stamp");
         final long expectedMapBytes = 1024L * 1024L * 4L;
         final boolean needMap = !(mapTarget.exists() && mapTarget.length() == expectedMapBytes);
         final boolean needNodes = !(nodesTarget.exists() && nodesTarget.length() > 1000000L && nodesStamp.exists());
@@ -511,10 +549,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             return;
         }
         final Thread worker = new Thread(() -> {
-            if (!radarDir.exists() && !radarDir.mkdirs()) {
-                Log.w(TAG, "Unable to create radar directory: " + radarDir.getAbsolutePath());
-                return;
-            }
             byte[] buffer = new byte[64 * 1024];
             if (needMap) {
                 File tempMap = new File(radarDir, "map_minimap.rgba.tmp");
@@ -552,11 +586,14 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 }
                 if (tempNodes.exists() && tempNodes.length() > 1000000L) {
                     if (nodesTarget.exists()) nodesTarget.delete();
-                    tempNodes.renameTo(nodesTarget);
-                    try {
-                        new FileOutputStream(nodesStamp).close();
-                    } catch (IOException ignored) {}
-                    Log.i(TAG, "GPS road nodes extracted: " + nodesTarget.length());
+                    if (tempNodes.renameTo(nodesTarget)) {
+                        try {
+                            new FileOutputStream(nodesStamp).close();
+                        } catch (IOException ignored) {}
+                        Log.i(TAG, "GPS road nodes extracted: " + nodesTarget.length());
+                    } else if (tempNodes.exists()) {
+                        tempNodes.delete();
+                    }
                 } else if (tempNodes.exists()) {
                     tempNodes.delete();
                 }
