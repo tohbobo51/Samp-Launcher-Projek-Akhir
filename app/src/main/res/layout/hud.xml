@@ -530,6 +530,112 @@
         app:layout_constraintEnd_toStartOf="@+id/hud_money_row"
         app:layout_constraintTop_toTopOf="@+id/hud_money_row" />
 
+    <!-- Tombol Aksi On-Foot (Lari, Lompat, Pukul, Jongkok, Naik Mobil) -->
+    <LinearLayout
+        android:id="@+id/hud_action_pad"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="54dp"
+        android:gravity="end|bottom"
+        android:orientation="vertical"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btn_act_crouch"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="8dp"
+                android:alpha="0.88"
+                android:background="@drawable/hud_status_tile_bg"
+                android:clickable="true"
+                android:elevation="6dp"
+                android:focusable="true"
+                android:fontFamily="@font/roboto_black"
+                android:gravity="center"
+                android:text="DUCK"
+                android:textColor="#CBD5E1"
+                android:textSize="9.5sp" />
+
+            <TextView
+                android:id="@+id/btn_act_enter_car"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:alpha="0.90"
+                android:background="@drawable/hud_status_tile_bg"
+                android:clickable="true"
+                android:elevation="6dp"
+                android:focusable="true"
+                android:fontFamily="@font/roboto_black"
+                android:gravity="center"
+                android:text="NAIK"
+                android:textColor="#38BDF8"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btn_act_jump"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
+                android:layout_marginEnd="8dp"
+                android:alpha="0.88"
+                android:background="@drawable/hud_status_tile_bg"
+                android:clickable="true"
+                android:elevation="6dp"
+                android:focusable="true"
+                android:fontFamily="@font/roboto_black"
+                android:gravity="center"
+                android:text="LOMPAT"
+                android:textColor="#FACC15"
+                android:textSize="9sp" />
+
+            <TextView
+                android:id="@+id/btn_act_attack"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:alpha="0.90"
+                android:background="@drawable/hud_status_tile_bg"
+                android:clickable="true"
+                android:elevation="6dp"
+                android:focusable="true"
+                android:fontFamily="@font/roboto_black"
+                android:gravity="center"
+                android:text="PUKUL"
+                android:textColor="#EF4444"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btn_act_sprint"
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:alpha="0.92"
+            android:background="@drawable/hud_status_tile_bg"
+            android:clickable="true"
+            android:elevation="7dp"
+            android:focusable="true"
+            android:fontFamily="@font/roboto_black"
+            android:gravity="center"
+            android:text="LARI"
+            android:textColor="#4CD964"
+            android:textSize="11sp" />
+    </LinearLayout>
+
     <View
         android:id="@+id/overlay_blur_scrim"
         android:layout_width="0dp"
@@ -840,6 +946,27 @@
             android:layout_height="match_parent"
             android:background="@android:color/transparent"
             android:backgroundTint="@android:color/transparent" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/framewebshop"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@android:color/transparent"
+        android:backgroundTint="@android:color/transparent"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <WebView
+            android:id="@+id/webshop"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@android:color/transparent"
+            android:backgroundTint="@android:color/transparent"
+            android:visibility="visible" />
     </FrameLayout>
 
     <FrameLayout

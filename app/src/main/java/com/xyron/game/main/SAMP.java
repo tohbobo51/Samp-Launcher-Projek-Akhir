@@ -23,8 +23,14 @@ import android.util.TypedValue;
 //import android.media.SoundPool;
 import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.util.Base64;
 import android.view.MotionEvent;
+import android.view.PixelCopy;
+import android.view.SurfaceView;
 import android.view.View;
+import java.io.ByteArrayOutputStream;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
@@ -99,6 +105,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private static final String INVENTORY_OVERLAY_URL = "file:///android_asset/interfaces/inventario/index.html";
     private static final String MAP_OVERLAY_URL = "file:///android_asset/interfaces/map/index.html";
     private static final String WEAPON_WHEEL_OVERLAY_URL = "file:///android_asset/interfaces/weapon_wheel/index.html";
+    private static final String SHOP_OVERLAY_URL = "file:///android_asset/interfaces/toko/index.html";
     private static final long AUTOMATIC_PAUSE_RESUME_SUPPRESSION_RELEASE_DELAY_MS = 1600L;
     private static final long[] NATIVE_MENU_RESUME_AFTER_BACKGROUND_DELAYS_MS = new long[]{220L, 760L, 1420L, 2200L};
     private static final long NATIVE_MENU_RESUME_AFTER_SYSTEM_UI_DELAY_MS = 450L;
@@ -152,6 +159,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private FrameLayout framewebMiniMap;
     private WebView webWeaponWheel;
     private FrameLayout framewebWeaponWheel;
+    private WebView webshop;
+    private FrameLayout framewebshop;
     private RuntimeOverlayBridge runtimeOverlayBridge;
     private View overlayBlurScrim;
     private WebView pendingVoiceTarget;
@@ -160,9 +169,19 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private boolean inventoryOverlayConfigured;
     private boolean mapOverlayConfigured;
     private boolean weaponWheelOverlayConfigured;
+    private boolean shopOverlayConfigured;
     private boolean receivedNativeWeaponWheelSnapshot;
     private String lastWeaponWheelJson = "[{\"id\":0,\"ammo\":0,\"current\":true}]";
     private volatile String lastInventorySyncPacket;
+    private volatile String lastPhoneSyncPacket;
+    private volatile String lastBankPacket;
+    private volatile String lastTaxiPacket;
+    private volatile String lastTwitPacket;
+    private volatile String lastNearbyPacket;
+    private volatile String lastGpsPacket;
+    private volatile String lastShopPacket;
+    private volatile String lastIncomingAirdropPacket;
+    private volatile String pendingPhoneAppTarget;
     private View hudSettingsPanel;
     private TextView hudSettingsSummary;
     private TextView hudRenderDistanceValue;
@@ -1637,6 +1656,19 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                         openSafeHudSettings();
                     }
                 });
+                bindHoldActionButton(hud_main.findViewById(R.id.btn_act_sprint), 7);
+                bindHoldActionButton(hud_main.findViewById(R.id.btn_act_jump), 8);
+                bindHoldActionButton(hud_main.findViewById(R.id.btn_act_attack), 2);
+                bindHoldActionButton(hud_main.findViewById(R.id.btn_act_crouch), 11);
+                View enterCarBtn = hud_main.findViewById(R.id.btn_act_enter_car);
+                if (enterCarBtn != null) {
+                    enterCarBtn.setOnClickListener(v -> {
+                        try {
+                            setNativeActionButtonState(1, true);
+                            setNativeActionButtonState(1, false);
+                        } catch (UnsatisfiedLinkError ignored) {}
+                    });
+                }
             }
         });
     }
@@ -1655,6 +1687,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 hideInventoryOverlayInternal();
                 hideMapOverlayInternal();
                 hideWeaponWheelOverlayInternal();
+                hideShopOverlayInternal();
                 setOverlayBlurEnabledInternal(false);
                 hideHudSettingsPanel();
                 hud_main.setVisibility(View.GONE);
@@ -1799,6 +1832,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         webMiniMap = hud_main.findViewById(R.id.webmap);
         framewebWeaponWheel = hud_main.findViewById(R.id.framewebweaponwheel);
         webWeaponWheel = hud_main.findViewById(R.id.webweaponwheel);
+        framewebshop = hud_main.findViewById(R.id.framewebshop);
+        webshop = hud_main.findViewById(R.id.webshop);
         overlayBlurScrim = hud_main.findViewById(R.id.overlay_blur_scrim);
         runtimeOverlayBridge = new RuntimeOverlayBridge();
 
@@ -1816,6 +1851,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         inventoryOverlayConfigured = false;
         mapOverlayConfigured = false;
         weaponWheelOverlayConfigured = false;
+        shopOverlayConfigured = false;
         hidePhoneOverlayInternal();
         hideInventoryOverlayInternal();
         hideMapOverlayInternal();
@@ -1836,7 +1872,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 ? "inventory"
                 : MAP_OVERLAY_URL.equals(assetUrl)
                 ? "map"
-                : WEAPON_WHEEL_OVERLAY_URL.equals(assetUrl) ? "weaponWheel" : assetUrl;
+                : WEAPON_WHEEL_OVERLAY_URL.equals(assetUrl) ? "weaponWheel"
+                : SHOP_OVERLAY_URL.equals(assetUrl) ? "shop" : assetUrl;
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -1897,6 +1934,15 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 }
                 if (view == webcell) {
                     webcellcarregada = true;
+                    replayCachedPhonePackets();
+                    if (pendingPhoneAppTarget != null && !pendingPhoneAppTarget.isEmpty()) {
+                        final String target = pendingPhoneAppTarget;
+                        pendingPhoneAppTarget = null;
+                        evaluateOverlayJavascript(webcell, "window.XyronOpenApp&&window.XyronOpenApp(" + JSONObject.quote(target) + ");");
+                    }
+                }
+                if (view == webshop && lastShopPacket != null) {
+                    evaluateOverlayJavascript(webshop, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastShopPacket) + ");");
                 }
             }
         });
@@ -1952,19 +1998,72 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         );
     }
 
+    private void bindHoldActionButton(View button, int nativeAction) {
+        if (button == null) return;
+        button.setOnTouchListener((v, ev) -> {
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
+                v.setPressed(true);
+                try { setNativeActionButtonState(nativeAction, true); } catch (UnsatisfiedLinkError ignored) {}
+                return true;
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_UP) {
+                v.setPressed(false);
+                try { setNativeActionButtonState(nativeAction, false); } catch (UnsatisfiedLinkError ignored) {}
+                return true;
+            }
+            return true;
+        });
+    }
+
+    private void replayCachedPhonePackets() {
+        if (webcell == null || !phoneOverlayConfigured) return;
+        String[] cached = new String[] {
+                lastPhoneSyncPacket,
+                lastBankPacket,
+                lastTaxiPacket,
+                lastTwitPacket,
+                lastNearbyPacket,
+                lastGpsPacket
+        };
+        for (String pkt : cached) {
+            if (pkt != null && !pkt.isEmpty()) {
+                evaluateOverlayJavascript(
+                        webcell,
+                        "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(pkt) + ");"
+                );
+            }
+        }
+        if (lastIncomingAirdropPacket != null && !lastIncomingAirdropPacket.isEmpty()) {
+            String ad = lastIncomingAirdropPacket;
+            lastIncomingAirdropPacket = null;
+            evaluateOverlayJavascript(
+                    webcell,
+                    "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(ad) + ");"
+            );
+        }
+    }
+
     public void showPhoneOverlay() {
+        showPhoneOverlayOnApp(null);
+    }
+
+    public void showPhoneOverlayOnApp(String appTarget) {
         if (USE_NATIVE_IMGUI_OVERLAYS) {
             runOnUiThread(() -> {
                 hideHudSettingsPanel();
                 hideInventoryOverlayInternal();
                 hideMapOverlayInternal();
                 hideWeaponWheelOverlayInternal();
+                hideShopOverlayInternal();
                 setNativeOverlayState(NATIVE_OVERLAY_PHONE);
                 refreshRuntimeChrome();
             });
             return;
         }
         runOnUiThread(() -> {
+            if (appTarget != null && !appTarget.isEmpty()) {
+                pendingPhoneAppTarget = appTarget;
+            }
             WebView overlay = ensureRuntimeOverlayConfigured("phone");
             if (framewebcell == null || overlay == null) {
                 return;
@@ -1973,12 +2072,54 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             hideInventoryOverlayInternal();
             hideMapOverlayInternal();
             hideWeaponWheelOverlayInternal();
+            hideShopOverlayInternal();
+            framewebcell.setAlpha(1.0f);
             framewebcell.bringToFront();
             framewebcell.setVisibility(View.VISIBLE);
             overlay.setVisibility(View.VISIBLE);
             updateRuntimeOverlayExecutionState();
             refreshRuntimeChrome();
+            replayCachedPhonePackets();
+            if (appTarget != null && !appTarget.isEmpty() && webcellcarregada) {
+                pendingPhoneAppTarget = null;
+                evaluateOverlayJavascript(
+                        overlay,
+                        "window.XyronOpenApp&&window.XyronOpenApp(" + JSONObject.quote(appTarget) + ");"
+                );
+            }
         });
+    }
+
+    public void showShopOverlay(String packetJson) {
+        runOnUiThread(() -> {
+            if (packetJson != null && !packetJson.isEmpty()) {
+                lastShopPacket = packetJson;
+            }
+            WebView overlay = ensureRuntimeOverlayConfigured("shop");
+            if (framewebshop == null || overlay == null) {
+                return;
+            }
+            hideHudSettingsPanel();
+            hidePhoneOverlayInternal();
+            hideInventoryOverlayInternal();
+            hideMapOverlayInternal();
+            hideWeaponWheelOverlayInternal();
+            framewebshop.bringToFront();
+            framewebshop.setVisibility(View.VISIBLE);
+            overlay.setVisibility(View.VISIBLE);
+            updateRuntimeOverlayExecutionState();
+            refreshRuntimeChrome();
+            if (lastShopPacket != null) {
+                evaluateOverlayJavascript(
+                        overlay,
+                        "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastShopPacket) + ");"
+                );
+            }
+        });
+    }
+
+    public void hideShopOverlay() {
+        runOnUiThread(this::hideShopOverlayInternal);
     }
 
     public void hidePhoneOverlay() {
@@ -2111,6 +2252,12 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         refreshRuntimeChrome();
     }
 
+    private void hideShopOverlayInternal() {
+        setShopOverlayHiddenState(shopOverlayConfigured ? View.INVISIBLE : View.GONE);
+        updateRuntimeOverlayExecutionState();
+        refreshRuntimeChrome();
+    }
+
     private boolean isPhoneOverlayVisible() {
         if (USE_NATIVE_IMGUI_OVERLAYS) {
             return getNativeOverlayState() == NATIVE_OVERLAY_PHONE;
@@ -2129,6 +2276,12 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         return !USE_NATIVE_IMGUI_OVERLAYS
                 && framewebWeaponWheel != null
                 && framewebWeaponWheel.getVisibility() == View.VISIBLE;
+    }
+
+    private boolean isShopOverlayVisible() {
+        return !USE_NATIVE_IMGUI_OVERLAYS
+                && framewebshop != null
+                && framewebshop.getVisibility() == View.VISIBLE;
     }
 
     private boolean isLegacyCreatorVisible() { return false; }
@@ -2158,6 +2311,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             hideWeaponWheelOverlay();
             return true;
         }
+        if (isShopOverlayVisible()) {
+            hideShopOverlay();
+            return true;
+        }
         if (RadialMenu.menuVisible) {
             mRadialMenu.hide();
             return true;
@@ -2178,6 +2335,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         destroyWebView(webInventory);
         destroyWebView(webMiniMap);
         destroyWebView(webWeaponWheel);
+        destroyWebView(webshop);
     }
 
     private void destroyWebView(WebView webView) {
@@ -2260,6 +2418,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         boolean modalVisible = isPhoneOverlayVisible()
                 || isInventoryOverlayVisible()
                 || isWeaponWheelOverlayVisible()
+                || isShopOverlayVisible()
                 || isLegacyCreatorVisible()
                 || isHudSettingsVisible();
         setOverlayBlurEnabledInternal(modalVisible);
@@ -2433,6 +2592,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 && !isLegacyCreatorVisible()
                 && !isPhoneOverlayVisible()
                 && !isInventoryOverlayVisible()
+                && !isShopOverlayVisible()
                 && !RadialMenu.menuVisible
                 && !Radinho.radinhoVisible;
     }
@@ -2443,6 +2603,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 && !isLegacyCreatorVisible()
                 && !isPhoneOverlayVisible()
                 && !isInventoryOverlayVisible()
+                && !isShopOverlayVisible()
                 && !RadialMenu.menuVisible
                 && !Radinho.radinhoVisible;
     }
@@ -2602,6 +2763,15 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
     }
 
+    private void setShopOverlayHiddenState(int visibility) {
+        if (framewebshop != null) {
+            framewebshop.setVisibility(visibility);
+        }
+        if (webshop != null) {
+            webshop.setVisibility(visibility);
+        }
+    }
+
     private void schedulePhoneOverlayWarmup() {
         if (USE_NATIVE_IMGUI_OVERLAYS || phoneOverlayConfigured || handler == null) {
             return;
@@ -2700,6 +2870,13 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             }
             return webWeaponWheel;
         }
+        if ("shop".equalsIgnoreCase(overlayName)) {
+            if (!shopOverlayConfigured && webshop != null) {
+                configureRuntimeOverlay(webshop, SHOP_OVERLAY_URL);
+                shopOverlayConfigured = true;
+            }
+            return webshop;
+        }
 
         return null;
     }
@@ -2773,6 +2950,15 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                             && webWeaponWheel.getVisibility() == View.VISIBLE
             );
         }
+        if (shopOverlayConfigured) {
+            setRuntimeOverlayActive(
+                    webshop,
+                    framewebshop != null
+                            && framewebshop.getVisibility() == View.VISIBLE
+                            && webshop != null
+                            && webshop.getVisibility() == View.VISIBLE
+            );
+        }
     }
 
     private WebView resolveOverlayWebView(String overlayName) {
@@ -2781,6 +2967,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
         if ("weaponWheel".equalsIgnoreCase(overlayName)) {
             return ensureRuntimeOverlayConfigured("weaponWheel");
+        }
+        if ("shop".equalsIgnoreCase(overlayName)) {
+            return ensureRuntimeOverlayConfigured("shop");
         }
         if ("map".equalsIgnoreCase(overlayName)) {
             return null;
@@ -2983,6 +3172,72 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
 
         @JavascriptInterface
+        public String getLastShopSync() {
+            return lastShopPacket != null ? lastShopPacket : "";
+        }
+
+        @JavascriptInterface
+        public void closeShop() {
+            hideShopOverlay();
+        }
+
+        @JavascriptInterface
+        public void captureGamePhoto() {
+            runOnUiThread(() -> {
+                final SurfaceView sv = (mSurfaceView != null) ? mSurfaceView
+                        : (view != null ? view : (SurfaceView) findViewById(R.id.main_sv));
+                if (sv == null || sv.getWidth() <= 0 || sv.getHeight() <= 0) {
+                    evaluateOverlayJavascript(webcell, "window.XyronOnCameraCapture&&window.XyronOnCameraCapture('');");
+                    return;
+                }
+                final float prevPhoneAlpha = framewebcell != null ? framewebcell.getAlpha() : 1.0f;
+                final int prevHudVis = hud_main != null ? hud_main.getVisibility() : View.VISIBLE;
+                if (framewebcell != null) {
+                    framewebcell.setAlpha(0.0f);
+                }
+                uiHandler.postDelayed(() -> {
+                    int outW = Math.min(640, Math.max(320, sv.getWidth()));
+                    int outH = Math.max(240, Math.round(outW * (sv.getHeight() / (float) Math.max(1, sv.getWidth()))));
+                    final Bitmap bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+                    Runnable restorePhone = () -> {
+                        if (framewebcell != null) {
+                            framewebcell.setAlpha(prevPhoneAlpha);
+                        }
+                        if (hud_main != null && prevHudVis == View.VISIBLE) {
+                            hud_main.setVisibility(View.VISIBLE);
+                        }
+                    };
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        try {
+                            PixelCopy.request(sv, bmp, copyResult -> {
+                                restorePhone.run();
+                                if (copyResult == PixelCopy.SUCCESS) {
+                                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                                    bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos);
+                                    bmp.recycle();
+                                    String dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                                    evaluateOverlayJavascript(
+                                            webcell,
+                                            "window.XyronOnCameraCapture&&window.XyronOnCameraCapture(" + JSONObject.quote(dataUrl) + ");"
+                                    );
+                                } else {
+                                    bmp.recycle();
+                                    evaluateOverlayJavascript(webcell, "window.XyronOnCameraCapture&&window.XyronOnCameraCapture('');");
+                                }
+                            }, uiHandler);
+                            return;
+                        } catch (Throwable err) {
+                            Log.w(TAG, "PixelCopy failed", err);
+                        }
+                    }
+                    restorePhone.run();
+                    bmp.recycle();
+                    evaluateOverlayJavascript(webcell, "window.XyronOnCameraCapture&&window.XyronOnCameraCapture('');");
+                }, 70L);
+            });
+        }
+
+        @JavascriptInterface
         public void setOverlayBlurEnabled(boolean enabled) {
             runOnUiThread(() -> setOverlayBlurEnabledInternal(enabled));
         }
@@ -3084,14 +3339,61 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             try {
                 JSONObject wrapper = new JSONObject(jsonPayload);
                 int evId = wrapper.optInt("eventId", -1);
+                JSONObject dataObj = wrapper.optJSONObject("data");
+                final String forwardPayload = jsonPayload;
                 if (evId == 2) {
-                    lastInventorySyncPacket = jsonPayload;
+                    lastInventorySyncPacket = forwardPayload;
+                } else if (evId == 3) {
+                    lastPhoneSyncPacket = forwardPayload;
+                } else if (evId == 6) {
+                    lastGpsPacket = forwardPayload;
+                } else if (evId == 13) {
+                    lastNearbyPacket = forwardPayload;
+                } else if (evId == 15) {
+                    lastBankPacket = forwardPayload;
+                } else if (evId == 18) {
+                    lastTaxiPacket = forwardPayload;
+                } else if (evId == 21) {
+                    lastTwitPacket = forwardPayload;
+                } else if (evId == 23) {
+                    lastIncomingAirdropPacket = forwardPayload;
+                } else if (evId == 24) {
+                    lastShopPacket = forwardPayload;
+                    showShopOverlay(forwardPayload);
                 }
+
+                if (evId == 9 && dataObj != null) {
+                    String uiName = dataObj.optString("ui", "").trim().toLowerCase(Locale.US);
+                    if ("inventory".equals(uiName)) {
+                        showInventoryOverlay();
+                    } else if ("toko".equals(uiName) || "elektronik".equals(uiName)) {
+                        showShopOverlay("{\"eventId\":24,\"data\":{\"mode\":\"" + uiName + "\"}}");
+                    } else if (!uiName.isEmpty()) {
+                        showPhoneOverlayOnApp(uiName);
+                    }
+                }
+
+                if (evId == 23) {
+                    showPhoneOverlayOnApp("airdrop");
+                }
+
                 if (evId == 2 || evId == 13) {
-                    final String forwardPayload = jsonPayload;
                     runOnUiThread(() -> {
                         if (webInventory != null && inventoryOverlayConfigured) {
                             webInventory.evaluateJavascript(
+                                    "window.XyronOnServerPacket&&window.XyronOnServerPacket("
+                                            + JSONObject.quote(forwardPayload) + ");",
+                                    null
+                            );
+                        }
+                    });
+                }
+
+                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23) {
+                    runOnUiThread(() -> {
+                        if (webcell != null && webcellcarregada && phoneOverlayConfigured) {
+                            if (evId == 23) lastIncomingAirdropPacket = null;
+                            webcell.evaluateJavascript(
                                     "window.XyronOnServerPacket&&window.XyronOnServerPacket("
                                             + JSONObject.quote(forwardPayload) + ");",
                                     null

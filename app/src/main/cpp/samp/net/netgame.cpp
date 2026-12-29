@@ -1,6 +1,7 @@
 #include "../main.h"
 #include "../game/game.h"
 #include "netgame.h"
+#include "src/ui/SampUiController.h"
 #include "../gui/gui.h"
 #include "../audiostream.h"
 #include "../game/util.h"
@@ -430,6 +431,24 @@ void CNetGame::UpdateNetwork()
                     if (jsonLen > 0 && jsonLen <= 4096 && (1 + 4 + 2 + jsonLen) <= pkt->length) {
                         std::string jsonStr(jsonLen, '\0');
                         bsCef.Read(&jsonStr[0], jsonLen);
+                        if (evId == 6) {
+                            const bool isOff = (jsonStr.find("\"active\":false") != std::string::npos);
+                            if (isOff) {
+                                SampUiController::RadarCrosshair().ClearWaypoint();
+                            } else {
+                                auto parseNum = [&](const char* key, float& outVal) -> bool {
+                                    const std::string pat = std::string("\"") + key + "\":";
+                                    const size_t pos = jsonStr.find(pat);
+                                    if (pos == std::string::npos) return false;
+                                    outVal = std::strtof(jsonStr.c_str() + pos + pat.size(), nullptr);
+                                    return true;
+                                };
+                                float wx = 0.0f, wy = 0.0f;
+                                if (parseNum("x", wx) && parseNum("y", wy)) {
+                                    SampUiController::RadarCrosshair().SetWaypoint(wx, wy);
+                                }
+                            }
+                        }
                         std::string wrapper = "{\"eventId\":" + std::to_string(evId) + ",\"data\":" + jsonStr + "}";
                         pJavaWrapper->OnServerEvent("packet", wrapper.c_str());
                     }

@@ -35,7 +35,90 @@ constexpr int kMapWidth = 1024;
 constexpr int kMapHeight = 1024;
 constexpr size_t kMapBytesPerPixel = 4;
 
+constexpr int kTouchPop = 1;
 constexpr int kTouchPush = 2;
+constexpr int kTouchMove = 3;
+
+struct MapPoi {
+    const char* name;
+    float x;
+    float y;
+};
+struct MapCategory {
+    const char* label;
+    ImU32 color;
+    const MapPoi* items;
+    int count;
+};
+
+static const MapPoi kPoisHospital[] = {
+    {"RS All Saints (LS)",   1178.9f, -1323.5f},
+    {"RS County (Jefferson)",2035.8f, -1405.8f},
+    {"RS San Fierro",       -2655.1f,   635.7f},
+};
+static const MapPoi kPoisShop[] = {
+    {"24/7 Idlewood",    1929.5f, -1776.2f},
+    {"24/7 Vinewood",    1315.4f,  -898.6f},
+    {"24/7 Mulholland",  1352.3f, -1759.2f},
+    {"24/7 Commerce",    1000.3f,  -919.9f},
+    {"24/7 Marina",       811.4f, -1616.0f},
+    {"24/7 East Beach",  2884.9f, -1521.1f},
+    {"24/7 Blueberry",    254.9f,   -55.0f},
+    {"24/7 Palomino",    2244.4f,    -5.0f},
+    {"24/7 Dillimore",    662.2f,  -573.3f},
+    {"24/7 Angel Pine", -2162.8f, -2385.6f},
+    {"24/7 SF Juniper", -2442.7f,   754.8f},
+    {"24/7 SF Garcia",  -2225.4f,   -80.2f},
+    {"24/7 LV Strip",    2194.6f,  1991.0f},
+    {"24/7 LV Creek",    2884.8f,  2453.2f},
+};
+static const MapPoi kPoisElec[] = {
+    {"Tech Zone LS",      1466.2f, -1742.5f},
+    {"Tech Zone Market",  1124.2f, -1489.0f},
+    {"Tech Zone SF",     -1980.8f,   138.0f},
+    {"Tech Zone LV",      2104.5f,  2257.6f},
+};
+static const MapPoi kPoisBank[] = {
+    {"Bank Pusat LS",      1456.6f, -1010.8f},
+    {"Bank Market LS",     1116.5f, -1494.5f},
+    {"Bank San Fierro",   -1664.2f,  1207.8f},
+    {"Bank Las Venturas",  2441.5f,  2376.4f},
+    {"ATM Pershing Sq",    1481.2f, -1740.1f},
+};
+static const MapPoi kPoisPolice[] = {
+    {"LSPD Pershing Sq",   1544.5f, -1675.5f},
+    {"SFPD Downtown",     -1605.5f,   711.2f},
+    {"LVPD Roca Escalante",2290.1f,  2424.3f},
+};
+static const MapPoi kPoisAirport[] = {
+    {"Bandara LS (LSIA)",  1642.6f, -2241.2f},
+    {"Bandara SF (Easter)",-1421.7f, -290.9f},
+    {"Bandara LV",         1685.6f,  1447.8f},
+};
+static const MapPoi kPoisFuel[] = {
+    {"SPBU Idlewood",     1944.0f, -1772.9f},
+    {"SPBU Mulholland",   1004.0f,  -939.3f},
+    {"SPBU SF Juniper",  -2408.7f,   976.1f},
+    {"SPBU LV Strip",     2114.6f,   920.2f},
+    {"SPBU Angel Pine",  -2244.1f, -2560.6f},
+};
+static const MapPoi kPoisMech[] = {
+    {"Bengkel TransFender",1041.2f, -1025.6f},
+    {"Bengkel SF Wang",   -1935.7f,   245.5f},
+    {"Bengkel LV",         2386.6f,  1050.8f},
+};
+
+static const MapCategory kMapCategories[] = {
+    {"Rumah Sakit",     IM_COL32(239,  68,  68, 255), kPoisHospital, 3},
+    {"Toko 24/7",       IM_COL32( 34, 197,  94, 255), kPoisShop,    14},
+    {"Elektronik",      IM_COL32( 56, 189, 248, 255), kPoisElec,     4},
+    {"Bank / ATM",      IM_COL32(250, 204,  21, 255), kPoisBank,     5},
+    {"LSPD / Polisi",   IM_COL32( 96, 165, 250, 255), kPoisPolice,   3},
+    {"Bandara",         IM_COL32(192, 132, 252, 255), kPoisAirport,  3},
+    {"SPBU",            IM_COL32(251, 146,  60, 255), kPoisFuel,     5},
+    {"Bengkel",         IM_COL32(163, 230,  53, 255), kPoisMech,     3},
+};
+static constexpr int kMapCategoryCount = static_cast<int>(sizeof(kMapCategories) / sizeof(kMapCategories[0]));
 
 constexpr ImU32 kGpsOutline = IM_COL32(28, 8, 44, 235);
 constexpr ImU32 kGpsLine = IM_COL32(192, 74, 255, 245);
@@ -640,6 +723,16 @@ void NativeRadarCrosshair::ClearWaypoint() {
     m_activeRoute.clear();
 }
 
+void NativeRadarCrosshair::SetWaypoint(float worldX, float worldY) {
+    m_waypointWorld = CVector(worldX, worldY, 0.0f);
+    m_hasWaypoint = true;
+    m_hasRouteOrigin = false;
+    m_lastRouteCalcMs = 0;
+    std::lock_guard<std::mutex> lock(m_gpsMutex);
+    ++m_routeGeneration;
+    m_activeRoute.clear();
+}
+
 NativeRadarCrosshair::HudLayout NativeRadarCrosshair::ComputeHudLayout(const ImVec2& displaySize) const {
     HudLayout layout{};
     const float scale = std::clamp(displaySize.y / 1080.0f, 0.65f, 1.45f);
@@ -927,23 +1020,25 @@ void NativeRadarCrosshair::DrawGpsRouteOnRadar(ImDrawList* draw, const ImVec2& c
 void NativeRadarCrosshair::DrawGpsRouteOnLargeMap(ImDrawList* draw, const LargeMapLayout& layout,
                                                   float playerX, float playerY) {
     if (!m_hasWaypoint) return;
-
     std::vector<WorldPoint> routeCopy;
     {
         std::lock_guard<std::mutex> lock(m_gpsMutex);
         routeCopy = m_activeRoute;
     }
-
+    const float halfSpan = 0.5f / std::max(1.0f, m_mapZoom);
+    const float uMin = std::clamp(m_mapCenterU - halfSpan, 0.0f, 1.0f - 2.0f * halfSpan);
+    const float vMin = std::clamp(m_mapCenterV - halfSpan, 0.0f, 1.0f - 2.0f * halfSpan);
+    const float span = 2.0f * halfSpan;
     auto toScreen = [&](float wx, float wy) {
-        const float u = std::clamp((wx + kWorldHalf) / kWorldSize, 0.0f, 1.0f);
-        const float v = std::clamp((kWorldHalf - wy) / kWorldSize, 0.0f, 1.0f);
-        return ImVec2(layout.mapMin.x + u * layout.mapSize, layout.mapMin.y + v * layout.mapSize);
+        const float u = (wx + kWorldHalf) / kWorldSize;
+        const float v = (kWorldHalf - wy) / kWorldSize;
+        return ImVec2(layout.mapMin.x + ((u - uMin) / span) * layout.mapSize,
+                      layout.mapMin.y + ((v - vMin) / span) * layout.mapSize);
     };
-
     const float s = layout.scale;
     const float outerThick = 6.5f * s;
     const float innerThick = 3.8f * s;
-
+    draw->PushClipRect(layout.mapMin, layout.mapMax, true);
     if (routeCopy.size() >= 2) {
         std::vector<ImVec2> pts;
         pts.reserve(routeCopy.size());
@@ -972,6 +1067,7 @@ void NativeRadarCrosshair::DrawGpsRouteOnLargeMap(ImDrawList* draw, const LargeM
             }
         }
     }
+    draw->PopClipRect();
 }
 
 void NativeRadarCrosshair::UpdateSmoothedMotion(float targetHeading, bool inVehicle, uint32_t nowMs,
@@ -1315,66 +1411,93 @@ void NativeRadarCrosshair::RenderRadar(ImDrawList* draw, const ImVec2& displaySi
 
 void NativeRadarCrosshair::RenderLargeMap(ImDrawList* draw, const ImVec2& displaySize) {
     if (!m_largeMapOpen || !draw || !pGame || !pNetGame) return;
-
     m_lastDisplaySize = displaySize;
     m_hasLargeMapLayout = true;
     const LargeMapLayout layout = ComputeLargeMapLayout(displaySize);
     const float s = layout.scale;
     const uint32_t now = GetTickCount();
-
     const bool hasMapTexture = EnsureMapTextureLoaded(now);
     EnsureRoadGraphLoaded(now);
 
     CPlayerPed* localPed = pGame->FindPlayerPed();
     if (!localPed || !localPed->m_pPed) return;
-
     CPhysical* subject = localPed->m_pPed;
     if (localPed->IsInVehicle()) {
         CVehicle* currentVeh = localPed->GetCurrentVehicle();
-        if (currentVeh && currentVeh->m_pVehicle) {
-            subject = currentVeh->m_pVehicle;
-        }
+        if (currentVeh && currentVeh->m_pVehicle) subject = currentVeh->m_pVehicle;
     }
     const CVector local = subject->GetPosition();
     MaybeUpdateGpsRoute(local, now);
+
+    // Full dark GTA 5 backdrop
+    draw->AddRectFilled(ImVec2(0.0f, 0.0f), displaySize, IM_COL32(8, 11, 17, 215));
+
+    m_mapZoom = std::clamp(m_mapZoom, 1.0f, 4.5f);
+    const float halfSpan = 0.5f / m_mapZoom;
+    m_mapCenterU = std::clamp(m_mapCenterU, halfSpan, 1.0f - halfSpan);
+    m_mapCenterV = std::clamp(m_mapCenterV, halfSpan, 1.0f - halfSpan);
+    const float uMin = m_mapCenterU - halfSpan;
+    const float vMin = m_mapCenterV - halfSpan;
+    const float uMax = m_mapCenterU + halfSpan;
+    const float vMax = m_mapCenterV + halfSpan;
+    const float span = 2.0f * halfSpan;
+
+    auto worldToScreen = [&](float wx, float wy) {
+        const float u = (wx + kWorldHalf) / kWorldSize;
+        const float v = (kWorldHalf - wy) / kWorldSize;
+        return ImVec2(layout.mapMin.x + ((u - uMin) / span) * layout.mapSize,
+                      layout.mapMin.y + ((v - vMin) / span) * layout.mapSize);
+    };
+
+    draw->AddRectFilled(layout.mapMin, layout.mapMax, IM_COL32(18, 24, 34, 240), 10.0f * s);
+    draw->PushClipRect(layout.mapMin, layout.mapMax, true);
+    if (hasMapTexture && m_mapTexture && m_mapTexture->raster) {
+        draw->AddImage(reinterpret_cast<ImTextureID>(m_mapTexture->raster),
+                       layout.mapMin, layout.mapMax,
+                       ImVec2(uMin, vMin), ImVec2(uMax, vMax),
+                       IM_COL32_WHITE);
+    }
+
+    // Rute GPS di atas peta penuh (ikut zoom & pan)
+    DrawGpsRouteOnLargeMap(draw, layout, local.x, local.y);
+
+    // Draw all POIs for the selected category (highlighted active one!)
+    ImFont* font = ImGui::GetFont();
+    const int catIdx = std::clamp(m_selectedCategory, 0, kMapCategoryCount - 1);
+    const MapCategory& cat = kMapCategories[catIdx];
+    const int poiIdx = std::clamp(m_selectedPoiIdx, 0, std::max(0, cat.count - 1));
+    for (int i = 0; i < cat.count; ++i) {
+        const ImVec2 pt = worldToScreen(cat.items[i].x, cat.items[i].y);
+        const bool isActive = (i == poiIdx);
+        const float r = (isActive ? 11.0f : 6.5f) * s;
+        if (isActive) {
+            draw->AddCircle(pt, r + 6.0f * s, IM_COL32(255, 255, 255, 190), 24, 2.2f * s);
+        }
+        draw->AddCircleFilled(pt, r, cat.color, 20);
+        draw->AddCircle(pt, r, IM_COL32(10, 12, 16, 240), 20, 1.8f * s);
+        if (isActive && font) {
+            const float fs = 14.5f * s;
+            const ImVec2 tsz = font->CalcTextSizeA(fs, 360.0f, 0.0f, cat.items[i].name);
+            const ImVec2 bgMin(pt.x - tsz.x * 0.5f - 8.0f * s, pt.y - r - tsz.y - 16.0f * s);
+            const ImVec2 bgMax(pt.x + tsz.x * 0.5f + 8.0f * s, pt.y - r - 6.0f * s);
+            draw->AddRectFilled(bgMin, bgMax, IM_COL32(10, 14, 22, 232), 6.0f * s);
+            draw->AddRect(bgMin, bgMax, cat.color, 6.0f * s, 0, 1.4f * s);
+            draw->AddText(font, fs, ImVec2(bgMin.x + 8.0f * s, bgMin.y + 4.0f * s), IM_COL32(248, 250, 252, 255), cat.items[i].name);
+        }
+    }
 
     if (m_lastRadarCacheMs == 0 || now - m_lastRadarCacheMs >= kRadarCacheIntervalMs) {
         RefreshRadarCache(local, s);
         m_lastRadarCacheMs = now;
     }
-
-    if (hasMapTexture && m_mapTexture && m_mapTexture->raster) {
-        draw->AddImage(
-                reinterpret_cast<ImTextureID>(m_mapTexture->raster),
-                layout.mapMin,
-                layout.mapMax,
-                ImVec2(0.0f, 0.0f),
-                ImVec2(1.0f, 1.0f),
-                IM_COL32_WHITE);
-    } else {
-        draw->AddRectFilled(layout.mapMin, layout.mapMax, IM_COL32(18, 24, 34, 185), 10.0f * s);
-    }
-
-    // Rute GPS ala GTA 5 di atas peta penuh
-    DrawGpsRouteOnLargeMap(draw, layout, local.x, local.y);
-
-    auto worldToScreen = [&](const CVector& pos) {
-        const float u = std::clamp((pos.x + kWorldHalf) / kWorldSize, 0.0f, 1.0f);
-        const float v = std::clamp((kWorldHalf - pos.y) / kWorldSize, 0.0f, 1.0f);
-        return ImVec2(layout.mapMin.x + u * layout.mapSize, layout.mapMin.y + v * layout.mapSize);
-    };
-
-    for (int i = 0; i < m_vehicleBlipCount; ++i) {
-        DrawBlip(draw, worldToScreen(m_vehicleBlips[i].position), IM_COL32(235, 238, 244, 210), 2.8f * s);
-    }
     for (int i = 0; i < m_playerBlipCount; ++i) {
-        DrawBlip(draw, worldToScreen(m_playerBlips[i].position), IM_COL32(60, 215, 105, 255), 4.0f * s);
+        DrawBlip(draw, worldToScreen(m_playerBlips[i].position.x, m_playerBlips[i].position.y),
+                 IM_COL32(60, 215, 105, 255), 4.2f * s);
     }
     if (m_hasWaypoint) {
-        DrawWaypointPin(draw, worldToScreen(m_waypointWorld), s * 1.2f);
+        DrawWaypointPin(draw, worldToScreen(m_waypointWorld.x, m_waypointWorld.y), s * 1.25f);
     }
-
-    const ImVec2 playerScreen = worldToScreen(local);
+    const ImVec2 playerScreen = worldToScreen(local.x, local.y);
     const float heading = -subject->GetHeading();
     const float sinH = std::sin(heading);
     const float cosH = std::cos(heading);
@@ -1386,39 +1509,86 @@ void NativeRadarCrosshair::RenderLargeMap(ImDrawList* draw, const ImVec2& displa
                             IM_COL32(248, 250, 252, 255));
     draw->AddTriangle(rot(0.0f, -arrow), rot(-arrow * 0.72f, arrow * 0.72f), rot(arrow * 0.72f, arrow * 0.72f),
                       IM_COL32(14, 18, 26, 255), 1.8f * s);
+    draw->PopClipRect();
+    draw->AddRect(layout.mapMin, layout.mapMax, IM_COL32(255, 255, 255, 75), 10.0f * s, 0, 1.8f * s);
 
-    ImFont* font = ImGui::GetFont();
+    // ===== RIGHT-SIDE GTA 5 CATEGORY LEGEND PANEL =====
+    const float panelW = std::min(315.0f * s, displaySize.x * 0.28f);
+    const float panelPad = 12.0f * s;
+    const float pMaxX = displaySize.x - 20.0f * s;
+    const float pMinX = pMaxX - panelW;
+    const float pMinY = 20.0f * s;
+    const float rowH = 44.0f * s;
+    const float headerH = 46.0f * s;
+    const float footerH = 56.0f * s;
+    const float pMaxY = pMinY + headerH + kMapCategoryCount * rowH + footerH + panelPad * 2.0f;
+
+    draw->AddRectFilled(ImVec2(pMinX, pMinY), ImVec2(pMaxX, pMaxY), IM_COL32(12, 16, 24, 232), 10.0f * s);
+    draw->AddRect(ImVec2(pMinX, pMinY), ImVec2(pMaxX, pMaxY), IM_COL32(255, 255, 255, 52), 10.0f * s, 0, 1.4f * s);
+
     if (font) {
-        char hint[96]{};
-        if (m_hasWaypoint) {
-            const float dist = std::sqrt(DistSq(local.x, local.y, m_waypointWorld.x, m_waypointWorld.y));
-            char distBuf[32]{};
-            FormatDistance(dist, distBuf, sizeof(distBuf));
-            std::snprintf(hint, sizeof(hint), "GPS aktif: %s · ketuk tanda untuk hapus", distBuf);
-        } else {
-            std::snprintf(hint, sizeof(hint), "Ketuk peta untuk rute GPS");
+        char hdr[64];
+        std::snprintf(hdr, sizeof(hdr), "PETA LOKASI  %.1fx", m_mapZoom);
+        draw->AddText(font, 17.0f * s, ImVec2(pMinX + 14.0f * s, pMinY + 14.0f * s), IM_COL32(250, 204, 21, 255), hdr);
+    }
+
+    for (int i = 0; i < kMapCategoryCount; ++i) {
+        const float rMinY = pMinY + headerH + i * rowH;
+        const float rMaxY = rMinY + rowH - 4.0f * s;
+        const bool isSel = (i == catIdx);
+        draw->AddRectFilled(ImVec2(pMinX + 8.0f * s, rMinY), ImVec2(pMaxX - 8.0f * s, rMaxY),
+                            isSel ? IM_COL32(42, 52, 70, 240) : IM_COL32(22, 28, 38, 195), 7.0f * s);
+        if (isSel) {
+            draw->AddRect(ImVec2(pMinX + 8.0f * s, rMinY), ImVec2(pMaxX - 8.0f * s, rMaxY),
+                          kMapCategories[i].color, 7.0f * s, 0, 1.5f * s);
         }
-        const float hintFont = 15.0f * s;
-        const ImVec2 hsz = font->CalcTextSizeA(hintFont, 600.0f, 0.0f, hint);
-        const ImVec2 hMax(displaySize.x - 28.0f * s, 26.0f * s + hsz.y + 18.0f * s);
-        const ImVec2 hMin(hMax.x - hsz.x - 28.0f * s, 26.0f * s);
-        draw->AddRectFilled(hMin, hMax, m_hasWaypoint ? IM_COL32(28, 12, 42, 228) : IM_COL32(16, 22, 32, 215), 8.0f * s);
-        draw->AddRect(hMin, hMax, m_hasWaypoint ? IM_COL32(198, 78, 255, 220) : IM_COL32(255, 255, 255, 45), 8.0f * s, 0, 1.2f * s);
-        draw->AddText(font, hintFont, ImVec2(hMin.x + 14.0f * s, hMin.y + 9.0f * s), IM_COL32(248, 245, 255, 250), hint);
+        draw->AddCircleFilled(ImVec2(pMinX + 24.0f * s, (rMinY + rMaxY) * 0.5f), 7.0f * s, kMapCategories[i].color, 16);
+        if (font) {
+            draw->AddText(font, 15.0f * s, ImVec2(pMinX + 39.0f * s, rMinY + 10.0f * s),
+                          IM_COL32(248, 250, 252, 255), kMapCategories[i].label);
+            char cntBuf[32];
+            if (isSel) {
+                std::snprintf(cntBuf, sizeof(cntBuf), "< %d/%d >", poiIdx + 1, kMapCategories[i].count);
+            } else {
+                std::snprintf(cntBuf, sizeof(cntBuf), "%d", kMapCategories[i].count);
+            }
+            const ImVec2 csz = font->CalcTextSizeA(14.0f * s, 140.0f, 0.0f, cntBuf);
+            draw->AddText(font, 14.0f * s, ImVec2(pMaxX - 18.0f * s - csz.x, rMinY + 11.0f * s),
+                          isSel ? IM_COL32(250, 204, 21, 255) : IM_COL32(148, 163, 184, 255), cntBuf);
+        }
     }
 
-    // Tombol "Tutup" kiri bawah
-    draw->AddRectFilled(layout.closeMin, layout.closeMax, IM_COL32(16, 22, 32, 230), 10.0f * s);
-    draw->AddRect(layout.closeMin, layout.closeMax, IM_COL32(255, 255, 255, 70), 10.0f * s, 0, 1.3f * s);
+    // Button "PASANG GPS" inside legend footer
+    const float btnY0 = pMinY + headerH + kMapCategoryCount * rowH + 8.0f * s;
+    const float btnY1 = btnY0 + 42.0f * s;
+    draw->AddRectFilled(ImVec2(pMinX + 10.0f * s, btnY0), ImVec2(pMaxX - 10.0f * s, btnY1),
+                        IM_COL32(22, 163, 74, 240), 7.0f * s);
     if (font) {
-        const char* label = "Tutup";
-        const float fs = 17.5f * s;
-        const ImVec2 sz = font->CalcTextSizeA(fs, 200.0f, 0.0f, label);
-        draw->AddText(font, fs,
-                      ImVec2((layout.closeMin.x + layout.closeMax.x - sz.x) * 0.5f,
-                             (layout.closeMin.y + layout.closeMax.y - sz.y) * 0.5f),
-                      IM_COL32(248, 250, 252, 255), label);
+        const char* gLabel = "PASANG GPS";
+        const ImVec2 gsz = font->CalcTextSizeA(15.5f * s, 260.0f, 0.0f, gLabel);
+        draw->AddText(font, 15.5f * s, ImVec2((pMinX + pMaxX - gsz.x) * 0.5f, (btnY0 + btnY1 - gsz.y) * 0.5f),
+                      IM_COL32(255, 255, 255, 255), gLabel);
     }
+
+    // ===== LEFT-SIDE ZOOM / RESET / HAPUS GPS / TUTUP CONTROLS =====
+    const float bx = 22.0f * s;
+    const float bw = 116.0f * s;
+    const float bh = 44.0f * s;
+    const float gap = 8.0f * s;
+    auto drawLeftBtn = [&](float y, const char* lbl, ImU32 bg) {
+        draw->AddRectFilled(ImVec2(bx, y), ImVec2(bx + bw, y + bh), bg, 8.0f * s);
+        draw->AddRect(ImVec2(bx, y), ImVec2(bx + bw, y + bh), IM_COL32(255, 255, 255, 65), 8.0f * s, 0, 1.2f * s);
+        if (font) {
+            const ImVec2 sz = font->CalcTextSizeA(16.0f * s, bw, 0.0f, lbl);
+            draw->AddText(font, 16.0f * s, ImVec2(bx + (bw - sz.x) * 0.5f, y + (bh - sz.y) * 0.5f),
+                          IM_COL32(248, 250, 252, 255), lbl);
+        }
+    };
+    const float baseCloseY = displaySize.y - 24.0f * s - bh;
+    drawLeftBtn(baseCloseY, "Tutup", IM_COL32(185, 28, 44, 235));
+    drawLeftBtn(baseCloseY - (bh + gap), m_hasWaypoint ? "Hapus GPS" : "Reset", IM_COL32(30, 38, 52, 230));
+    drawLeftBtn(baseCloseY - 2.0f * (bh + gap), "Zoom -", IM_COL32(20, 26, 36, 230));
+    drawLeftBtn(baseCloseY - 3.0f * (bh + gap), "Zoom +", IM_COL32(20, 26, 36, 230));
 }
 
 NativeRadarCrosshair::HudAction NativeRadarCrosshair::OnHudTouchEvent(int type, int posX, int posY) {
@@ -1444,50 +1614,131 @@ NativeRadarCrosshair::HudAction NativeRadarCrosshair::OnHudTouchEvent(int type, 
 }
 
 bool NativeRadarCrosshair::OnLargeMapTouchEvent(int type, int posX, int posY) {
-    if (!m_largeMapOpen || !m_hasLargeMapLayout) {
-        return false;
-    }
-    if (type != kTouchPush) {
-        return true;
-    }
-
+    if (!m_largeMapOpen || !m_hasLargeMapLayout) return false;
     const float fx = static_cast<float>(posX);
     const float fy = static_cast<float>(posY);
     const LargeMapLayout layout = ComputeLargeMapLayout(m_lastDisplaySize);
     const float s = layout.scale;
 
-    if (PointInRect(fx, fy, ImVec2(layout.closeMin.x - 10.0f * s, layout.closeMin.y - 10.0f * s),
-                    ImVec2(layout.closeMax.x + 10.0f * s, layout.closeMax.y + 10.0f * s))) {
+    if (type == kTouchMove && m_mapDragging) {
+        const float dx = fx - m_dragLastX;
+        const float dy = fy - m_dragLastY;
+        if (std::sqrt(DistSq(fx, fy, m_dragStartX, m_dragStartY)) > 12.0f * s) {
+            m_mapMoved = true;
+        }
+        const float span = 1.0f / std::max(1.0f, m_mapZoom);
+        m_mapCenterU -= (dx / layout.mapSize) * span;
+        m_mapCenterV -= (dy / layout.mapSize) * span;
+        const float half = span * 0.5f;
+        m_mapCenterU = std::clamp(m_mapCenterU, half, 1.0f - half);
+        m_mapCenterV = std::clamp(m_mapCenterV, half, 1.0f - half);
+        m_dragLastX = fx;
+        m_dragLastY = fy;
+        return true;
+    }
+
+    if (type == kTouchPop) {
+        const bool wasTap = m_mapDragging && !m_mapMoved;
+        m_mapDragging = false;
+        m_mapMoved = false;
+        if (wasTap && PointInRect(fx, fy, layout.mapMin, layout.mapMax)) {
+            const float halfSpan = 0.5f / std::max(1.0f, m_mapZoom);
+            const float uMin = std::clamp(m_mapCenterU - halfSpan, 0.0f, 1.0f - 2.0f * halfSpan);
+            const float vMin = std::clamp(m_mapCenterV - halfSpan, 0.0f, 1.0f - 2.0f * halfSpan);
+            const float span = 2.0f * halfSpan;
+            const float u = uMin + ((fx - layout.mapMin.x) / layout.mapSize) * span;
+            const float v = vMin + ((fy - layout.mapMin.y) / layout.mapSize) * span;
+            const float worldX = u * kWorldSize - kWorldHalf;
+            const float worldY = kWorldHalf - v * kWorldSize;
+            SetWaypoint(worldX, worldY);
+        }
+        return true;
+    }
+
+    if (type != kTouchPush) return true;
+
+    // Left controls
+    const float bx = 22.0f * s;
+    const float bw = 116.0f * s;
+    const float bh = 44.0f * s;
+    const float gap = 8.0f * s;
+    const float baseCloseY = m_lastDisplaySize.y - 24.0f * s - bh;
+    if (PointInRect(fx, fy, ImVec2(bx, baseCloseY), ImVec2(bx + bw, baseCloseY + bh))) {
         m_largeMapOpen = false;
+        return true;
+    }
+    if (PointInRect(fx, fy, ImVec2(bx, baseCloseY - (bh + gap)), ImVec2(bx + bw, baseCloseY - gap))) {
+        if (m_hasWaypoint) ClearWaypoint();
+        else { m_mapZoom = 1.0f; m_mapCenterU = 0.5f; m_mapCenterV = 0.5f; }
+        return true;
+    }
+    if (PointInRect(fx, fy, ImVec2(bx, baseCloseY - 2.0f * (bh + gap)), ImVec2(bx + bw, baseCloseY - (bh + 2.0f * gap)))) {
+        m_mapZoom = std::max(1.0f, m_mapZoom - 0.5f);
+        return true;
+    }
+    if (PointInRect(fx, fy, ImVec2(bx, baseCloseY - 3.0f * (bh + gap)), ImVec2(bx + bw, baseCloseY - 2.0f * (bh + gap) - gap))) {
+        m_mapZoom = std::min(4.5f, m_mapZoom + 0.5f);
+        return true;
+    }
+
+    // Right legend panel
+    const float panelW = std::min(315.0f * s, m_lastDisplaySize.x * 0.28f);
+    const float panelPad = 12.0f * s;
+    const float pMaxX = m_lastDisplaySize.x - 20.0f * s;
+    const float pMinX = pMaxX - panelW;
+    const float pMinY = 20.0f * s;
+    const float rowH = 44.0f * s;
+    const float headerH = 46.0f * s;
+    const float footerH = 56.0f * s;
+    const float pMaxY = pMinY + headerH + kMapCategoryCount * rowH + footerH + panelPad * 2.0f;
+
+    auto focusPoi = [&](int cIdx, int pIdx) {
+        const MapCategory& c = kMapCategories[cIdx];
+        const MapPoi& poi = c.items[pIdx];
+        m_mapCenterU = std::clamp((poi.x + kWorldHalf) / kWorldSize, 0.0f, 1.0f);
+        m_mapCenterV = std::clamp((kWorldHalf - poi.y) / kWorldSize, 0.0f, 1.0f);
+        m_mapZoom = 2.6f;
+    };
+
+    if (PointInRect(fx, fy, ImVec2(pMinX, pMinY), ImVec2(pMaxX, pMaxY))) {
+        for (int i = 0; i < kMapCategoryCount; ++i) {
+            const float rMinY = pMinY + headerH + i * rowH;
+            const float rMaxY = rMinY + rowH - 4.0f * s;
+            if (PointInRect(fx, fy, ImVec2(pMinX + 8.0f * s, rMinY), ImVec2(pMaxX - 8.0f * s, rMaxY))) {
+                if (m_selectedCategory == i) {
+                    const float rightHalf = pMaxX - 115.0f * s;
+                    if (fx >= rightHalf && fx < pMaxX - 58.0f * s) {
+                        m_selectedPoiIdx = (m_selectedPoiIdx - 1 + kMapCategories[i].count) % kMapCategories[i].count;
+                    } else {
+                        m_selectedPoiIdx = (m_selectedPoiIdx + 1) % kMapCategories[i].count;
+                    }
+                } else {
+                    m_selectedCategory = i;
+                    m_selectedPoiIdx = 0;
+                }
+                focusPoi(m_selectedCategory, m_selectedPoiIdx);
+                return true;
+            }
+        }
+        const float btnY0 = pMinY + headerH + kMapCategoryCount * rowH + 8.0f * s;
+        const float btnY1 = btnY0 + 42.0f * s;
+        if (PointInRect(fx, fy, ImVec2(pMinX + 10.0f * s, btnY0), ImVec2(pMaxX - 10.0f * s, btnY1))) {
+            const MapCategory& c = kMapCategories[std::clamp(m_selectedCategory, 0, kMapCategoryCount - 1)];
+            const MapPoi& poi = c.items[std::clamp(m_selectedPoiIdx, 0, c.count - 1)];
+            SetWaypoint(poi.x, poi.y);
+            focusPoi(m_selectedCategory, m_selectedPoiIdx);
+            return true;
+        }
         return true;
     }
 
     if (PointInRect(fx, fy, layout.mapMin, layout.mapMax)) {
-        const float u = std::clamp((fx - layout.mapMin.x) / layout.mapSize, 0.0f, 1.0f);
-        const float v = std::clamp((fy - layout.mapMin.y) / layout.mapSize, 0.0f, 1.0f);
-        const float worldX = u * kWorldSize - kWorldHalf;
-        const float worldY = kWorldHalf - v * kWorldSize;
-
-        if (m_hasWaypoint) {
-            const float curU = (m_waypointWorld.x + kWorldHalf) / kWorldSize;
-            const float curV = (kWorldHalf - m_waypointWorld.y) / kWorldSize;
-            const float curX = layout.mapMin.x + curU * layout.mapSize;
-            const float curY = layout.mapMin.y + curV * layout.mapSize;
-            const float clearR = 32.0f * s;
-            if (DistSq(fx, fy, curX, curY) <= clearR * clearR) {
-                ClearWaypoint();
-                return true;
-            }
-        }
-        m_waypointWorld = CVector(worldX, worldY, 0.0f);
-        m_hasWaypoint = true;
-        m_hasRouteOrigin = false;
-        m_lastRouteCalcMs = 0;
-        {
-            std::lock_guard<std::mutex> lock(m_gpsMutex);
-            ++m_routeGeneration;
-            m_activeRoute.clear();
-        }
+        m_mapDragging = true;
+        m_mapMoved = false;
+        m_dragStartX = fx;
+        m_dragStartY = fy;
+        m_dragLastX = fx;
+        m_dragLastY = fy;
         return true;
     }
 

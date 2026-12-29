@@ -36,6 +36,7 @@ public:
 
     bool HasWaypoint() const { return m_hasWaypoint; }
     void ClearWaypoint();
+    void SetWaypoint(float worldX, float worldY);
 
     void RenderRadar(ImDrawList* draw, const ImVec2& displaySize, bool chatVisible, bool overlayOpen);
     void RenderLargeMap(ImDrawList* draw, const ImVec2& displaySize);
@@ -147,4 +148,17 @@ private:
     int m_playerBlipCount = 0;
     std::array<RadarBlip, kMaxCachedVehicles> m_vehicleBlips{};
     std::array<RadarBlip, kMaxCachedPlayers> m_playerBlips{};
+
+    // GTA 5 Large Map zoom/pan & category legend state
+    float m_mapZoom = 1.0f;
+    float m_mapCenterU = 0.5f;
+    float m_mapCenterV = 0.5f;
+    bool m_mapDragging = false;
+    bool m_mapMoved = false;
+    float m_dragStartX = 0.0f;
+    float m_dragStartY = 0.0f;
+    float m_dragLastX = 0.0f;
+    float m_dragLastY = 0.0f;
+    int m_selectedCategory = 1; // Default Toko 24/7
+    int m_selectedPoiIdx = 0;
 };

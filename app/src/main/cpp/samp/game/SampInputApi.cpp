@@ -28,6 +28,7 @@ namespace {
 
 static SourceHudState g_sourceHudState{};
 static bool g_sourceHudJumpJustPressed = false;
+static bool g_sourceHudCrouchJustPressed = false;
 
 static constexpr int SOURCE_ACTION_ATTACK = 2;
 static constexpr int SOURCE_ACTION_SECONDARY = 3;
@@ -37,6 +38,7 @@ static constexpr int SOURCE_ACTION_HANDBRAKE = 6;
 static constexpr int SOURCE_ACTION_SPRINT = 7;
 static constexpr int SOURCE_ACTION_JUMP = 8;
 static constexpr int SOURCE_ACTION_HORN = 9;
+static constexpr int SOURCE_ACTION_CROUCH = 11;
 static constexpr float SOURCE_CAMERA_MIN_PITCH = -0.75f;
 static constexpr float SOURCE_CAMERA_MAX_PITCH = 0.55f;
 static constexpr float SOURCE_CAMERA_YAW_SENSITIVITY = 0.0034f;
@@ -781,7 +783,7 @@ void ApplySourceHudDigitalKeys()
     SetMappedPadKey(ePadKeys::KEY_SPRINT, g_sourceHudState.sprintPressed || g_sourceHudState.acceleratePressed);
     SetMappedPadKey(ePadKeys::KEY_JUMP, g_sourceHudState.jumpPressed || g_sourceHudState.brakePressed);
     SetMappedPadKey(ePadKeys::KEY_HANDBRAKE, g_sourceHudState.handbrakePressed);
-    SetMappedPadKey(ePadKeys::KEY_CROUCH, g_sourceHudState.hornPressed);
+    SetMappedPadKey(ePadKeys::KEY_CROUCH, g_sourceHudState.hornPressed || g_sourceHudState.crouchPressed);
 }
 
 void ApplySourceHudInputKeys()
@@ -804,7 +806,7 @@ bool IsSourceButtonDownFromStore(SourceButton button)
         case SourceButton::Handbrake:
             return g_sourceHudState.handbrakePressed;
         case SourceButton::Crouch:
-            return g_sourceHudState.hornPressed;
+            return g_sourceHudState.hornPressed || g_sourceHudState.crouchPressed;
         case SourceButton::AnalogUp:
             return g_sourceHudState.analogUpDown < -16;
         case SourceButton::AnalogDown:
@@ -1051,6 +1053,12 @@ void SetHudActionState(int action, bool pressed)
         case SOURCE_ACTION_HORN:
             g_sourceHudState.hornPressed = pressed;
             break;
+        case SOURCE_ACTION_CROUCH:
+            if (pressed && !g_sourceHudState.crouchPressed) {
+                g_sourceHudCrouchJustPressed = true;
+            }
+            g_sourceHudState.crouchPressed = pressed;
+            break;
         default:
             break;
     }
@@ -1180,6 +1188,7 @@ void ResetHudControls()
 {
     g_sourceHudState = {};
     g_sourceHudJumpJustPressed = false;
+    g_sourceHudCrouchJustPressed = false;
     ApplySourceHudInputKeys();
 }
 
@@ -1260,6 +1269,18 @@ bool ConsumeJumpJustPressed()
     const bool pressed = g_sourceHudJumpJustPressed;
     g_sourceHudJumpJustPressed = false;
     return pressed;
+}
+
+bool ConsumeCrouchJustPressed()
+{
+    const bool pressed = g_sourceHudCrouchJustPressed;
+    g_sourceHudCrouchJustPressed = false;
+    return pressed;
+}
+
+bool IsSourceCrouchPressed()
+{
+    return g_sourceHudState.crouchPressed;
 }
 
 uint8_t ConsumeAdditionalKey()

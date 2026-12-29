@@ -1102,7 +1102,7 @@ void MainLoop()
 		CPlayerPed* pLocalPlayerPed = pLocalPlayer ? pLocalPlayer->GetPlayerPed() : nullptr;
 		if (pLocalPlayerPed && IsLocalPlayerHudReady())
 		{
-			pGame->DisplayHUD(false);
+			pGame->DisplayHUD(!g_bDialogVisible);
 			GTASAEngineApi::SetNativeHudDisabled(g_bDialogVisible);
 			if (pJavaWrapper) {
 				CWeapon* weaponSlot = pLocalPlayerPed->GetCurrentWeaponSlot();

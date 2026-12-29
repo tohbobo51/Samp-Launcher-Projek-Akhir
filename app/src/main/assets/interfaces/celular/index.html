@@ -1008,6 +1008,220 @@
             cursor: pointer;
         }
         .dial-key:active { background: #374151; }
+
+        /* Bank, Gojek, X, GPS & AirDrop CEF Apps */
+        .seg-tabs {
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: 1fr;
+            gap: 4px;
+            padding: 3px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        .seg-tab {
+            border: none;
+            border-radius: 8px;
+            height: 29px;
+            background: transparent;
+            color: #94a3b8;
+            font-size: 11.5px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .seg-tab.active {
+            background: #2563eb;
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+        }
+        .bank-hero {
+            background: linear-gradient(135deg, #1d4ed8 0%, #0f172a 65%, #065f46 100%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 16px;
+            padding: 13px;
+            margin-bottom: 10px;
+        }
+        .bank-balances {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .bank-bal-box {
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 7px 9px;
+        }
+        .chip-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 7px;
+        }
+        .mini-chip {
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.07);
+            color: #e2e8f0;
+            border-radius: 999px;
+            padding: 4px 9px;
+            font-size: 10.5px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .mini-chip.active {
+            background: #38bdf8;
+            color: #08121f;
+            border-color: #38bdf8;
+        }
+        .gps-map-box {
+            position: relative;
+            flex: 1;
+            min-height: 225px;
+            margin: 6px 10px;
+            border-radius: 16px;
+            overflow: hidden;
+            background: #0b1624;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            touch-action: none;
+        }
+        .gps-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .gps-zoom-col {
+            position: absolute;
+            right: 8px;
+            top: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            z-index: 5;
+        }
+        .gps-zbtn {
+            width: 30px;
+            height: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 9px;
+            background: rgba(11, 16, 26, 0.88);
+            color: #fff;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .gps-cat-bar {
+            display: flex;
+            gap: 6px;
+            padding: 4px 10px 6px;
+            overflow-x: auto;
+            flex-shrink: 0;
+        }
+        .gps-cat-bar::-webkit-scrollbar { display: none; }
+        .gps-poi-bar {
+            margin: 0 10px 10px;
+            padding: 9px 10px;
+            border-radius: 14px;
+            background: rgba(20, 27, 40, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            flex-shrink: 0;
+        }
+        .gps-poi-cyc {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 7px;
+        }
+        .gps-arrow-btn {
+            width: 30px;
+            height: 28px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        @keyframes adRipple {
+            0% { transform: scale(0.55); opacity: 0.9; }
+            100% { transform: scale(1.7); opacity: 0; }
+        }
+        .ad-sonar {
+            position: relative;
+            width: 112px;
+            height: 112px;
+            margin: 6px auto 10px;
+            display: grid;
+            place-items: center;
+        }
+        .ad-ring {
+            position: absolute;
+            inset: 12px;
+            border-radius: 50%;
+            border: 2px solid rgba(56, 189, 248, 0.65);
+            animation: adRipple 2.2s infinite ease-out;
+        }
+        .ad-ring.r2 { animation-delay: 0.75s; }
+        .ad-ring.r3 { animation-delay: 1.45s; }
+        .ad-core {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #38bdf8, #0284c7);
+            display: grid;
+            place-items: center;
+            color: #fff;
+            font-size: 23px;
+            font-weight: 800;
+            box-shadow: 0 6px 20px rgba(56, 189, 248, 0.45);
+            z-index: 2;
+        }
+        .ad-incoming-backdrop {
+            position: absolute;
+            inset: 0;
+            background: rgba(5, 10, 18, 0.76);
+            backdrop-filter: blur(8px);
+            z-index: 88;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+        }
+        .ad-incoming-backdrop.hidden { display: none; }
+        .ad-incoming-card {
+            width: 100%;
+            border-radius: 22px;
+            background: rgba(24, 31, 46, 0.96);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            padding: 16px;
+            text-align: center;
+            box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
+        }
+        .twt-post {
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .twt-like-btn {
+            border: none;
+            background: rgba(244, 63, 94, 0.14);
+            color: #fb7185;
+            border-radius: 999px;
+            padding: 3px 9px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 6px;
+        }
+        .go-order {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            border-radius: 13px;
+            padding: 10px;
+            margin-bottom: 8px;
+        }
+
     </style>
 </head>
 <body>
@@ -1020,6 +1234,7 @@
                     <div class="wallpaper-scrim" id="wallpaperScrim"></div>
                     <div class="brightness-mask" id="brightnessMask"></div>
                     <div class="phone-toast" id="phoneToast"></div>
+                    <div class="ad-incoming-backdrop hidden" id="adIncomingSheet"></div>
 
                     <div class="dynamic-island"><span class="di-cam"></span></div>
                     <header class="statusbar">
@@ -1087,6 +1302,191 @@
         setLandscapeVideo(false);
         callBridge("closePhone");
     }
+
+    const EV_PHONE_SYNC = 3;
+    const EV_GPS_SET = 6;
+    const EV_NEARBY_PLAYERS = 13;
+    const EV_BANK_DATA = 15;
+    const EV_BANK_ACTION = 16;
+    const EV_TAXI_ORDER = 17;
+    const EV_TAXI_LIST = 18;
+    const EV_TAXI_ACTION = 19;
+    const EV_TAXI_DUTY = 20;
+    const EV_TWT_FEED = 21;
+    const EV_TWT_POST = 22;
+    const EV_AIRDROP = 23;
+
+    function sendPacket(eventId, payloadObj) {
+        callBridge("sendCustomPacketJson", eventId, JSON.stringify(payloadObj || {}));
+    }
+
+    const serverBank = { synced: false, cash: 0, bank: 0, history: [] };
+    const serverTaxi = { duty: false, myStatus: "idle", myDriverId: -1, myDriverName: "", activeJob: null, orders: [] };
+    const serverTwit = { synced: false, posts: [] };
+    let nearbyPlayers = [];
+    const serverGps = { active: false, x: 0, y: 0, z: 13.5, label: "" };
+    let incomingAirdrop = null;
+
+    let bankTab = "transfer";
+    let uberTab = "passenger";
+    let adSendKind = "contact";
+    let pendingRealCamCapture = false;
+
+    const GTA5_MAP_CATEGORIES = [
+        {
+            label: "Rumah Sakit", color: "#ef4444",
+            items: [
+                { name: "RS All Saints (LS)", x: 1178.9, y: -1323.5 },
+                { name: "RS County (Jefferson)", x: 2035.8, y: -1405.8 },
+                { name: "RS San Fierro", x: -2655.1, y: 635.7 }
+            ]
+        },
+        {
+            label: "Toko 24/7", color: "#22c55e",
+            items: [
+                { name: "24/7 Idlewood", x: 1929.5, y: -1776.2 },
+                { name: "24/7 Vinewood", x: 1315.4, y: -898.6 },
+                { name: "24/7 Mulholland", x: 1352.3, y: -1759.2 },
+                { name: "24/7 Commerce", x: 1000.3, y: -919.9 },
+                { name: "24/7 Marina", x: 811.4, y: -1616.0 },
+                { name: "24/7 East Beach", x: 2884.9, y: -1521.1 },
+                { name: "24/7 Blueberry", x: 254.9, y: -55.0 },
+                { name: "24/7 Palomino", x: 2244.4, y: -5.0 },
+                { name: "24/7 Dillimore", x: 662.2, y: -573.3 },
+                { name: "24/7 Angel Pine", x: -2162.8, y: -2385.6 },
+                { name: "24/7 SF Juniper", x: -2442.7, y: 754.8 },
+                { name: "24/7 SF Garcia", x: -2225.4, y: -80.2 },
+                { name: "24/7 LV Strip", x: 2194.6, y: 1991.0 },
+                { name: "24/7 LV Creek", x: 2884.8, y: 2453.2 }
+            ]
+        },
+        {
+            label: "Elektronik", color: "#38bdf8",
+            items: [
+                { name: "Tech Zone LS", x: 1466.2, y: -1742.5 },
+                { name: "Tech Zone Market", x: 1124.2, y: -1489.0 },
+                { name: "Tech Zone SF", x: -1980.8, y: 138.0 },
+                { name: "Tech Zone LV", x: 2104.5, y: 2257.6 }
+            ]
+        },
+        {
+            label: "Bank / ATM", color: "#facc15",
+            items: [
+                { name: "Bank Pusat LS", x: 1456.6, y: -1010.8 },
+                { name: "Bank Market LS", x: 1116.5, y: -1494.5 },
+                { name: "Bank San Fierro", x: -1664.2, y: 1207.8 },
+                { name: "Bank Las Venturas", x: 2441.5, y: 2376.4 },
+                { name: "ATM Pershing Sq", x: 1481.2, y: -1740.1 }
+            ]
+        },
+        {
+            label: "LSPD / Polisi", color: "#60a5fa",
+            items: [
+                { name: "LSPD Pershing Sq", x: 1544.5, y: -1675.5 },
+                { name: "SFPD Downtown", x: -1605.5, y: 711.2 },
+                { name: "LVPD Roca Escalante", x: 2290.1, y: 2424.3 }
+            ]
+        },
+        {
+            label: "Bandara", color: "#c084fc",
+            items: [
+                { name: "Bandara LS (LSIA)", x: 1642.6, y: -2241.2 },
+                { name: "Bandara SF (Easter)", x: -1421.7, y: -290.9 },
+                { name: "Bandara LV", x: 1685.6, y: 1447.8 }
+            ]
+        },
+        {
+            label: "SPBU", color: "#fb923c",
+            items: [
+                { name: "SPBU Idlewood", x: 1944.0, y: -1772.9 },
+                { name: "SPBU Mulholland", x: 1004.0, y: -939.3 },
+                { name: "SPBU SF Juniper", x: -2408.7, y: 976.1 },
+                { name: "SPBU LV Strip", x: 2114.6, y: 920.2 },
+                { name: "SPBU Angel Pine", x: -2244.1, y: -2560.6 }
+            ]
+        },
+        {
+            label: "Bengkel", color: "#a3e635",
+            items: [
+                { name: "Bengkel TransFender", x: 1041.2, y: -1025.6 },
+                { name: "Bengkel SF Wang", x: -1935.7, y: 245.5 },
+                { name: "Bengkel LV", x: 2386.6, y: 1050.8 }
+            ]
+        }
+    ];
+    let gpsCatIdx = 1; // Default Toko 24/7 (14)
+    let gpsPoiIdx = 0;
+    let gpsZoom = 1.65;
+    let gpsCenterU = (1929.5 + 3000) / 6000;
+    let gpsCenterV = (3000 - (-1776.2)) / 6000;
+    let gpsCustomPin = null;
+    const gpsMapImage = new Image();
+    let gpsMapImageReady = false;
+    gpsMapImage.onload = () => {
+        gpsMapImageReady = true;
+        if (activeView === "gps") renderMapsCanvas();
+    };
+    gpsMapImage.src = "../shared/map_gta5.jpg";
+
+    function renderIncomingAirdropSheet() {
+        const el = document.getElementById("adIncomingSheet");
+        if (!el) return;
+        if (!incomingAirdrop) {
+            el.classList.add("hidden");
+            el.innerHTML = "";
+            return;
+        }
+        const ad = incomingAirdrop;
+        const kindMap = { contact: "Kartu Kontak", gps: "Pin Lokasi GPS", photo: "Foto Galeri", item: "Paket AirDrop" };
+        const kindTxt = kindMap[ad.kind] || "Berbagi AirDrop";
+        el.classList.remove("hidden");
+        el.innerHTML = `
+            <div class="ad-incoming-card">
+                <div style="font-size:11px;font-weight:800;color:#38bdf8;letter-spacing:0.06em;text-transform:uppercase;">AirDrop Masuk</div>
+                <div style="font-size:17px;font-weight:800;margin:6px 0 2px;">${escapeHtml(ad.fromName || "Warga")}</div>
+                <div style="font-size:11.5px;color:#94a3b8;margin-bottom:10px;">${escapeHtml(ad.fromPhone || "")} • ${escapeHtml(kindTxt)}</div>
+                <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:10px;font-size:12.5px;color:#f8fafc;margin-bottom:12px;">
+                    ${escapeHtml(ad.label || "Data dari warga sekitar")}
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <button class="rp-btn" id="adIncReject" style="background:#334155;margin-top:0;">Tolak</button>
+                    <button class="rp-btn" id="adIncAccept" style="background:#0284c7;margin-top:0;">Terima</button>
+                </div>
+            </div>
+        `;
+        document.getElementById("adIncReject").addEventListener("click", () => {
+            incomingAirdrop = null;
+            renderIncomingAirdropSheet();
+            showToast("AirDrop ditolak");
+        });
+        document.getElementById("adIncAccept").addEventListener("click", () => {
+            const accepted = incomingAirdrop;
+            incomingAirdrop = null;
+            renderIncomingAirdropSheet();
+            if (accepted && accepted.fromName && accepted.fromPhone) {
+                const exists = state.contacts.find((c) => c.phone === accepted.fromPhone);
+                if (!exists) {
+                    state.contacts.unshift({
+                        id: "ad_" + Date.now(),
+                        name: accepted.fromName,
+                        phone: accepted.fromPhone,
+                        bio: "Diterima via AirDrop",
+                        color: "#0284c7",
+                        blocked: false
+                    });
+                    saveState();
+                }
+            }
+            if (accepted && accepted.kind === "gps" && typeof accepted.label === "string") {
+                const m = accepted.label.match(/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+                if (m) {
+                    sendPacket(EV_GPS_SET, { active: true, x: parseFloat(m[1]), y: parseFloat(m[2]), z: 13.5, label: "AirDrop " + accepted.fromName });
+                }
+            }
+            showToast("AirDrop dari " + (accepted.fromName || "Warga") + " diterima!");
+        });
+    }
+
 
     const STORAGE_KEY = "xyron_phone_state_v3";
 
@@ -1497,8 +1897,11 @@
         if (key === "yt") { showYouTubeApp(); return; }
         if (key === "kontak") { showContactsApp(); return; }
         if (key === "call") { showDialerApp(); return; }
-        if (key === "bank") { showBankApp(); return; }
-        if (key === "airdrop") { showAirDropApp(); return; }
+        if (key === "bank") { sendPacket(EV_BANK_DATA, {}); showBankApp(); return; }
+        if (key === "uber") { sendPacket(EV_TAXI_LIST, {}); showUberApp(); return; }
+        if (key === "x") { sendPacket(EV_TWT_FEED, {}); showXApp(); return; }
+        if (key === "gps") { showMapsApp(); return; }
+        if (key === "airdrop") { sendPacket(EV_NEARBY_PLAYERS, {}); showAirDropApp(); return; }
         const app = [...HOME_APPS, ...DOCK_APPS].find((a) => a.key === key);
         if (app) showGenericApp(app);
     }
@@ -1573,6 +1976,83 @@
     document.getElementById("searchBtn").addEventListener("click", showSearch);
 
     /* ================= KAMERA ================= */
+    function processCapturedImage(sourceDataUrl) {
+        const cap = document.createElement("canvas");
+        cap.width = 640;
+        cap.height = 400;
+        const ctx = cap.getContext("2d");
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        const finishSave = (title) => {
+            const stamp = `${hhmm} • ${state.profile.name}`;
+            if (camFilter === "Warm") {
+                ctx.fillStyle = "rgba(251, 146, 60, 0.22)";
+                ctx.fillRect(0, 0, cap.width, cap.height);
+            } else if (camFilter === "B&W") {
+                const img = ctx.getImageData(0, 0, cap.width, cap.height);
+                const d = img.data;
+                for (let i = 0; i < d.length; i += 4) {
+                    const avg = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+                    d[i] = d[i + 1] = d[i + 2] = avg;
+                }
+                ctx.putImageData(img, 0, 0);
+            } else if (camFilter === "Retro") {
+                ctx.fillStyle = "rgba(34, 197, 94, 0.14)";
+                ctx.fillRect(0, 0, cap.width, cap.height);
+            }
+            ctx.fillStyle = "rgba(0,0,0,0.50)";
+            ctx.fillRect(14, cap.height - 40, cap.width - 28, 26);
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "700 13px sans-serif";
+            ctx.textAlign = "left";
+            ctx.fillText(title + "  •  " + stamp, 22, cap.height - 22);
+            const dataUrl = cap.toDataURL("image/jpeg", 0.88);
+            const id = "gal_" + Date.now();
+            state.galleryPhotos.unshift({
+                id,
+                title: title + (camFilter !== "Normal" ? ` (${camFilter})` : ""),
+                dataUrl,
+                createdAt: `Hari ini ${hhmm}`
+            });
+            if (state.galleryPhotos.length > 24) state.galleryPhotos.length = 24;
+            saveState();
+            showToast("Foto GTA asli tersimpan ke Galeri!");
+            if (activeView === "kamera") showCameraApp();
+        };
+
+        if (sourceDataUrl && sourceDataUrl.startsWith("data:image")) {
+            const im = new Image();
+            im.onload = () => {
+                const zw = im.width / camZoom;
+                const zh = im.height / camZoom;
+                const sx = (im.width - zw) * 0.5;
+                const sy = (im.height - zh) * 0.5;
+                ctx.drawImage(im, sx, sy, zw, zh, 0, 0, cap.width, cap.height);
+                finishSave("Foto Dunia GTA");
+            };
+            im.onerror = () => {
+                const sc = CAM_SCENES[camSceneIdx];
+                renderSceneCanvas(cap, sc, camFilter, camZoom, `${hhmm} • ${state.profile.name}`);
+                finishSave(sc.name);
+            };
+            im.src = sourceDataUrl;
+        } else {
+            const sc = CAM_SCENES[camSceneIdx];
+            renderSceneCanvas(cap, sc, camFilter, camZoom, `${hhmm} • ${state.profile.name}`);
+            finishSave(sc.name);
+        }
+    }
+
+    window.XyronOnCameraCapture = (dataUrl) => {
+        pendingRealCamCapture = false;
+        const flash = document.getElementById("camFlash");
+        if (flash) {
+            flash.classList.add("on");
+            setTimeout(() => flash.classList.remove("on"), 120);
+        }
+        processCapturedImage(dataUrl || "");
+    };
+
     function showCameraApp() {
         activeView = "kamera";
         homeScreen.classList.add("hidden");
@@ -1581,14 +2061,16 @@
         appViewport.innerHTML = `
             <div class="app-bar" style="border-bottom-color:rgba(255,255,255,0.06);">
                 <button class="nav-link-btn" id="camBack">‹ Beranda</button>
-                <div class="app-bar-title" style="font-size:14px;">Kamera</div>
+                <div class="app-bar-title" style="font-size:14px;">Kamera GTA</div>
                 <button class="nav-link-btn" id="camGridBtn" style="color:${camGrid ? "#facc15" : "#94a3b8"}">Grid</button>
             </div>
-            <div class="cam-pills" id="camSceneBar">
-                ${CAM_SCENES.map((sc, idx) => `<button class="cam-pill ${idx === camSceneIdx ? "active" : ""}" data-scene="${idx}">${sc.name}</button>`).join("")}
-            </div>
-            <div class="cam-viewfinder">
-                <canvas class="cam-canvas" id="camPreview" width="480" height="360"></canvas>
+            <div class="cam-viewfinder" style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at center, rgba(15,23,42,0.55), rgba(2,6,23,0.92));">
+                ${lastPhoto ? `<img src="${lastPhoto.dataUrl}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.42;">` : ""}
+                <div style="position:relative;z-index:2;text-align:center;padding:16px;">
+                    <div style="width:54px;height:54px;border-radius:50%;border:2px dashed rgba(250,204,21,0.75);margin:0 auto 10px;display:grid;place-items:center;color:#facc15;font-size:20px;">⌖</div>
+                    <div style="font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 4px #000;">Mode Foto Layar GTA:SA</div>
+                    <div style="font-size:11px;color:#cbd5e1;margin-top:4px;line-height:1.4;">Tekan tombol rana di bawah — HP disembunyikan sejenak untuk memotret dunia game asli.</div>
+                </div>
                 <div class="cam-grid ${camGrid ? "" : "hidden"}" id="camGridOverlay"></div>
                 <div class="cam-flash" id="camFlash"></div>
             </div>
@@ -1600,54 +2082,36 @@
                 <button class="cam-thumb-btn" id="camOpenGal" title="Buka Galeri">
                     ${lastPhoto ? `<img src="${lastPhoto.dataUrl}" alt="">` : ""}
                 </button>
-                <button class="cam-shutter" id="camShutter" title="Ambil Foto"></button>
-                <button class="nav-link-btn" id="camSyncSrv" style="font-size:11.5px;">/cam</button>
+                <button class="cam-shutter" id="camShutter" title="Ambil Foto Asli GTA"></button>
+                <button class="nav-link-btn" id="camSyncSrv" style="font-size:11.5px;">Tutup</button>
             </div>
         `;
-        const canvas = document.getElementById("camPreview");
-        const drawCam = () => renderSceneCanvas(canvas, CAM_SCENES[camSceneIdx], camFilter, camZoom, "");
-        drawCam();
-
         document.getElementById("camBack").addEventListener("click", showHome);
         document.getElementById("camGridBtn").addEventListener("click", () => { camGrid = !camGrid; showCameraApp(); });
         document.getElementById("camZoomBtn").addEventListener("click", () => {
             camZoom = camZoom < 1.4 ? 1.5 : (camZoom < 1.9 ? 2.0 : 1.0);
             showCameraApp();
         });
-        document.querySelectorAll("[data-scene]").forEach((b) => b.addEventListener("click", () => {
-            camSceneIdx = Number(b.dataset.scene) || 0;
-            showCameraApp();
-        }));
         document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => {
             camFilter = b.dataset.filter;
             showCameraApp();
         }));
         document.getElementById("camOpenGal").addEventListener("click", showGaleriApp);
-        document.getElementById("camSyncSrv").addEventListener("click", () => { runCmd("/cam"); closePhone(); });
+        document.getElementById("camSyncSrv").addEventListener("click", closePhone);
         document.getElementById("camShutter").addEventListener("click", () => {
-            const flash = document.getElementById("camFlash");
-            flash.classList.add("on");
-            setTimeout(() => flash.classList.remove("on"), 120);
-
-            const cap = document.createElement("canvas");
-            cap.width = 560;
-            cap.height = 420;
-            const now = new Date();
-            const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-            const sc = CAM_SCENES[camSceneIdx];
-            renderSceneCanvas(cap, sc, camFilter, camZoom, `${hhmm} • ${state.profile.name}`);
-            const dataUrl = cap.toDataURL("image/jpeg", 0.88);
-            const id = "gal_" + Date.now();
-            state.galleryPhotos.unshift({
-                id,
-                title: sc.name + (camFilter !== "Normal" ? ` (${camFilter})` : ""),
-                dataUrl,
-                createdAt: `Hari ini ${hhmm}`
-            });
-            if (state.galleryPhotos.length > 24) state.galleryPhotos.length = 24;
-            saveState();
-            showToast("Foto tersimpan ke Galeri!");
-            setTimeout(showCameraApp, 180);
+            if (pendingRealCamCapture) return;
+            pendingRealCamCapture = true;
+            if (bridge && typeof bridge.captureGamePhoto === "function") {
+                callBridge("captureGamePhoto");
+            } else {
+                pendingRealCamCapture = false;
+                const flash = document.getElementById("camFlash");
+                if (flash) {
+                    flash.classList.add("on");
+                    setTimeout(() => flash.classList.remove("on"), 120);
+                }
+                processCapturedImage("");
+            }
         });
     }
 
@@ -2672,77 +3136,552 @@
         });
     }
 
+    /* ================= BANK (LIVE CEF) ================= */
+    function formatRp(n) {
+        const val = Number(n || 0);
+        return "Rp " + Math.abs(Math.round(val)).toLocaleString("id-ID");
+    }
+
     function showBankApp() {
         activeView = "bank";
         homeScreen.classList.add("hidden");
         setScreenClass("solid-settings");
+        const bal = serverBank.synced ? serverBank.bank : state.bankBalance;
+        const cash = serverBank.synced ? serverBank.cash : 0;
+        const hist = (serverBank.synced && Array.isArray(serverBank.history)) ? serverBank.history : [];
         appViewport.innerHTML = `
             <div class="app-bar">
                 <button class="nav-link-btn" id="bkBack">‹ Beranda</button>
-                <div class="app-bar-title">Bank Xyron</div>
-                <span style="width:48px"></span>
+                <div class="app-bar-title">Xyron Bank</div>
+                <button class="nav-link-btn" id="bkRefresh">Segarkan</button>
             </div>
             <div class="scroll-pane">
-                <div class="rp-card" style="background:linear-gradient(135deg,#1d4ed8,#0f172a);">
+                <div class="bank-hero">
                     <div style="font-size:11px;color:#cbd5e1;">Rekening ${escapeHtml(state.profile.name)}</div>
-                    <div style="font-size:24px;font-weight:800;margin:4px 0;">Rp ${state.bankBalance.toLocaleString("id-ID")}</div>
-                    <button class="rp-btn" id="bkSyncCmd" style="background:rgba(255,255,255,0.16);height:32px;">Cek Saldo Server (/bank)</button>
+                    <div style="font-size:22px;font-weight:900;color:#fff;margin-top:2px;">${formatRp(bal)}</div>
+                    <div class="bank-balances">
+                        <div class="bank-bal-box">
+                            <div style="font-size:10px;color:#94a3b8;">Uang Tunai</div>
+                            <div style="font-size:13px;font-weight:800;color:#4ade80;">${formatRp(cash)}</div>
+                        </div>
+                        <div class="bank-bal-box">
+                            <div style="font-size:10px;color:#94a3b8;">No. Rekening</div>
+                            <div style="font-size:12px;font-weight:700;color:#e2e8f0;">${escapeHtml(state.settings.phoneNumber)}</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="seg-tabs">
+                    <button class="seg-tab ${bankTab === "transfer" ? "active" : ""}" data-bktab="transfer">Transfer</button>
+                    <button class="seg-tab ${bankTab === "deposit" ? "active" : ""}" data-bktab="deposit">Setor Tunai</button>
+                    <button class="seg-tab ${bankTab === "withdraw" ? "active" : ""}" data-bktab="withdraw">Tarik Tunai</button>
                 </div>
                 <div class="rp-card">
-                    <div style="font-weight:700;margin-bottom:6px;">Transfer Warga</div>
-                    <input class="set-input" id="bkTarget" type="text" placeholder="ID / Nama Pemain" style="margin-bottom:6px;">
-                    <input class="set-input" id="bkAmount" type="number" placeholder="Jumlah Rp">
-                    <button class="rp-btn" id="bkSend">Kirim Transfer</button>
+                    ${bankTab === "transfer" ? `<input class="set-input" id="bkTarget" type="number" placeholder="ID Pemain Penerima (contoh: 1)" style="margin-bottom:7px;">` : ""}
+                    <input class="set-input" id="bkAmount" type="number" placeholder="Nominal Rp">
+                    <div class="chip-row">
+                        <button class="mini-chip" data-bkamt="50000">+50rb</button>
+                        <button class="mini-chip" data-bkamt="100000">+100rb</button>
+                        <button class="mini-chip" data-bkamt="500000">+500rb</button>
+                        <button class="mini-chip" data-bkamt="1000000">+1jt</button>
+                    </div>
+                    <button class="rp-btn" id="bkSubmit">${bankTab === "transfer" ? "Kirim Transfer" : (bankTab === "deposit" ? "Setor ke Bank" : "Tarik ke Tunai")}</button>
                 </div>
-                <div class="set-section-label">Mutasi Terakhir</div>
+                <div class="set-section-label">Mutasi Rekening</div>
                 <div class="set-card">
-                    ${state.bankHistory.map((h) => `<div class="set-row"><div><div style="font-weight:700;">${escapeHtml(h.title)}</div><div style="font-size:10.5px;color:#94a3b8;">${escapeHtml(h.time)}</div></div><span class="set-val">${escapeHtml(h.amount)}</span></div>`).join("")}
+                    ${hist.length ? hist.map((h) => {
+                        const a = Number(h.amount || 0);
+                        const col = a >= 0 ? "#4ade80" : "#f87171";
+                        return `<div class="set-row"><div><div style="font-weight:700;">${escapeHtml(h.title || "Transaksi")}</div></div><span style="font-weight:800;font-size:12px;color:${col};">${a >= 0 ? "+" : "-"}${formatRp(a)}</span></div>`;
+                    }).join("") : `<div class="set-row"><span style="color:#94a3b8;">Belum ada transaksi terbaru</span></div>`}
                 </div>
             </div>
         `;
         document.getElementById("bkBack").addEventListener("click", showHome);
-        document.getElementById("bkSyncCmd").addEventListener("click", () => { runCmd("/bank"); closePhone(); });
-        document.getElementById("bkSend").addEventListener("click", () => {
-            const tgt = (document.getElementById("bkTarget").value || "").trim();
-            const amt = Number(document.getElementById("bkAmount").value || 0);
-            if (!tgt || amt <= 0) { showToast("Isi tujuan & nominal valid"); return; }
-            runCmd(`/transfer ${tgt} ${amt}`);
-            state.bankHistory.unshift({ title: `Transfer ke ${tgt}`, amount: `-Rp ${amt.toLocaleString("id-ID")}`, time: "Baru saja" });
-            saveState();
+        document.getElementById("bkRefresh").addEventListener("click", () => {
+            sendPacket(EV_BANK_DATA, {});
+            showToast("Memperbarui saldo bank...");
+        });
+        appViewport.querySelectorAll("[data-bktab]").forEach((b) => b.addEventListener("click", () => {
+            bankTab = b.dataset.bktab;
             showBankApp();
-            showToast("Permintaan transfer dikirim");
+        }));
+        appViewport.querySelectorAll("[data-bkamt]").forEach((b) => b.addEventListener("click", () => {
+            const inp = document.getElementById("bkAmount");
+            if (inp) inp.value = String((Number(inp.value || 0) || 0) + Number(b.dataset.bkamt));
+        }));
+        document.getElementById("bkSubmit").addEventListener("click", () => {
+            const amt = Math.round(Number(document.getElementById("bkAmount").value || 0));
+            if (amt <= 0) { showToast("Masukkan nominal valid"); return; }
+            if (bankTab === "transfer") {
+                const toVal = (document.getElementById("bkTarget").value || "").trim();
+                const toId = parseInt(toVal, 10);
+                if (!toVal || Number.isNaN(toId) || toId < 0) { showToast("Masukkan ID pemain penerima"); return; }
+                sendPacket(EV_BANK_ACTION, { act: "transfer", amt, to: toId });
+                showToast("Transfer dikirim ke server");
+            } else {
+                sendPacket(EV_BANK_ACTION, { act: bankTab, amt, to: -1 });
+                showToast(bankTab === "deposit" ? "Setor tunai diproses..." : "Tarik tunai diproses...");
+            }
         });
     }
 
+    /* ================= GOJEK / UBER (LIVE CEF) ================= */
+    function showUberApp() {
+        activeView = "uber";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        const st = serverTaxi;
+        const orders = Array.isArray(st.orders) ? [...st.orders].sort((a, b) => Number(a.d || 0) - Number(b.d || 0)) : [];
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="ubBack">‹ Beranda</button>
+                <div class="app-bar-title" style="color:#4ade80;">GoXyron Ride</div>
+                <button class="nav-link-btn" id="ubRefresh">Segarkan</button>
+            </div>
+            <div class="scroll-pane">
+                <div class="seg-tabs">
+                    <button class="seg-tab ${uberTab === "passenger" ? "active" : ""}" data-ubtab="passenger" style="${uberTab === "passenger" ? "background:#16a34a;" : ""}">Penumpang</button>
+                    <button class="seg-tab ${uberTab === "driver" ? "active" : ""}" data-ubtab="driver" style="${uberTab === "driver" ? "background:#16a34a;" : ""}">Driver ${st.duty ? "(ON)" : ""}</button>
+                </div>
+                ${uberTab === "passenger" ? `
+                    <div class="rp-card" style="background:linear-gradient(145deg,#064e3b,#0f172a);border-color:rgba(34,197,94,0.35);">
+                        <div style="font-size:15px;font-weight:800;color:#fff;">Pesan Ojek / Taksi Online</div>
+                        <div style="font-size:11.5px;color:#cbd5e1;margin-top:3px;">ShareLoc kamu akan langsung dikirim ke driver terdekat saat dikonfirmasi.</div>
+                        ${st.myStatus === "waiting" ? `
+                            <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(250,204,21,0.14);border:1px solid rgba(250,204,21,0.35);color:#fde047;font-size:12px;font-weight:700;">
+                                Mencari driver terdekat di sekitar kamu...
+                            </div>
+                            <button class="rp-btn" id="ubCancelOrder" style="background:#dc2626;">Batalkan Pesanan</button>
+                        ` : st.myStatus === "accepted" ? `
+                            <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(34,197,94,0.18);border:1px solid rgba(34,197,94,0.4);color:#bbf7d0;font-size:12px;">
+                                <b>Driver Dikonfirmasi!</b><br>
+                                ${escapeHtml(st.myDriverName || "Driver")} (ID ${st.myDriverId}) sedang menuju lokasimu.
+                            </div>
+                            <button class="rp-btn" id="ubCancelOrder" style="background:#475569;">Batalkan Pesanan</button>
+                        ` : `
+                            <input class="set-input" id="ubNote" type="text" placeholder="Catatan / Lokasi patokan (opsional)" style="margin-top:10px;">
+                            <button class="rp-btn" id="ubOrderBtn" style="background:#16a34a;">Pesan Ojek / Taksi</button>
+                        `}
+                    </div>
+                ` : `
+                    <div class="rp-card" style="display:flex;align-items:center;justify-content:space-between;">
+                        <div>
+                            <div style="font-weight:800;font-size:14px;">Status Driver: <span style="color:${st.duty ? "#4ade80" : "#f87171"}">${st.duty ? "ON-DUTY" : "OFF-DUTY"}</span></div>
+                            <div style="font-size:11px;color:#94a3b8;">Aktifkan untuk menerima order penumpang terdekat</div>
+                        </div>
+                        <button class="ios-switch ${st.duty ? "on" : ""}" id="ubDutyBtn" type="button" style="border:none;cursor:pointer;"></button>
+                    </div>
+                    ${st.activeJob ? `
+                        <div class="rp-card" style="background:rgba(22,163,74,0.16);border-color:rgba(34,197,94,0.45);">
+                            <div style="font-size:11px;font-weight:800;color:#4ade80;text-transform:uppercase;">Penjemputan Aktif</div>
+                            <div style="font-size:15px;font-weight:800;margin-top:3px;">${escapeHtml(st.activeJob.name)} (ID ${st.activeJob.pid})</div>
+                            <div style="font-size:11.5px;color:#e2e8f0;margin:3px 0;">Jarak: ${Math.round(st.activeJob.d || 0)}m • "${escapeHtml(st.activeJob.note || "-")}"</div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+                                <button class="rp-btn" id="ubJobGps" style="background:#0284c7;">ShareLoc GPS</button>
+                                <button class="rp-btn" id="ubJobDone" style="background:#16a34a;">Selesai</button>
+                            </div>
+                        </div>
+                    ` : ""}
+                    <div class="set-section-label">Orderan Terdekat (${orders.length})</div>
+                    ${!st.duty ? `<div class="rp-card" style="color:#94a3b8;">Nyalakan ON-DUTY untuk melihat penumpang yang memesan.</div>` :
+                        (orders.length ? orders.map((o) => `
+                            <div class="go-order">
+                                <div style="display:flex;justify-content:space-between;align-items:center;">
+                                    <b>${escapeHtml(o.name)} (ID ${o.pid})</b>
+                                    <span style="font-size:11px;font-weight:800;color:#4ade80;">${Math.round(o.d || 0)} m</span>
+                                </div>
+                                <div style="font-size:11px;color:#94a3b8;margin:2px 0 6px;">HP: ${escapeHtml(o.phone || "-")} • "${escapeHtml(o.note || "Jemput saya")}"</div>
+                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+                                    <button class="rp-btn" data-ubrej="${o.pid}" style="background:#334155;height:33px;margin-top:0;">Tolak</button>
+                                    <button class="rp-btn" data-ubacc="${o.pid}" style="background:#16a34a;height:33px;margin-top:0;">Konfirmasi</button>
+                                </div>
+                            </div>
+                        `).join("") : `<div class="rp-card" style="color:#94a3b8;">Belum ada pesanan penumpang di sekitar.</div>`)
+                    }
+                `}
+            </div>
+        `;
+        document.getElementById("ubBack").addEventListener("click", showHome);
+        document.getElementById("ubRefresh").addEventListener("click", () => {
+            sendPacket(EV_TAXI_LIST, {});
+            showToast("Memperbarui daftar order...");
+        });
+        appViewport.querySelectorAll("[data-ubtab]").forEach((b) => b.addEventListener("click", () => {
+            uberTab = b.dataset.ubtab;
+            showUberApp();
+        }));
+        const ordBtn = document.getElementById("ubOrderBtn");
+        if (ordBtn) ordBtn.addEventListener("click", () => {
+            const note = (document.getElementById("ubNote").value || "").trim();
+            sendPacket(EV_TAXI_ORDER, { note });
+            showToast("Pesanan dikirim ke driver!");
+        });
+        const canBtn = document.getElementById("ubCancelOrder");
+        if (canBtn) canBtn.addEventListener("click", () => {
+            sendPacket(EV_TAXI_ACTION, { act: "cancel" });
+        });
+        const dutyBtn = document.getElementById("ubDutyBtn");
+        if (dutyBtn) dutyBtn.addEventListener("click", () => {
+            sendPacket(EV_TAXI_DUTY, { on: !serverTaxi.duty });
+        });
+        const jobGps = document.getElementById("ubJobGps");
+        if (jobGps && st.activeJob) jobGps.addEventListener("click", () => {
+            sendPacket(EV_GPS_SET, {
+                active: true,
+                x: Number(st.activeJob.x),
+                y: Number(st.activeJob.y),
+                z: Number(st.activeJob.z || 13.5),
+                label: "Jemput " + st.activeJob.name
+            });
+            showToast("ShareLoc penumpang diarahkan ke GPS!");
+        });
+        const jobDone = document.getElementById("ubJobDone");
+        if (jobDone && st.activeJob) jobDone.addEventListener("click", () => {
+            sendPacket(EV_TAXI_ACTION, { act: "complete", pid: st.activeJob.pid });
+        });
+        appViewport.querySelectorAll("[data-ubacc]").forEach((b) => b.addEventListener("click", () => {
+            sendPacket(EV_TAXI_ACTION, { act: "accept", pid: Number(b.dataset.ubacc) });
+        }));
+        appViewport.querySelectorAll("[data-ubrej]").forEach((b) => b.addEventListener("click", () => {
+            sendPacket(EV_TAXI_ACTION, { act: "reject", pid: Number(b.dataset.ubrej) });
+        }));
+    }
+
+    /* ================= X / TWIT (LIVE CEF) ================= */
+    function showXApp() {
+        activeView = "x";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-black");
+        const posts = serverTwit.synced ? serverTwit.posts : [];
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="twBack">‹ Beranda</button>
+                <div class="app-bar-title" style="font-size:17px;font-weight:900;">𝕏</div>
+                <button class="nav-link-btn" id="twRefresh">Segarkan</button>
+            </div>
+            <div style="padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.08);background:#090c12;">
+                <input class="set-input" id="twInput" type="text" maxlength="110" placeholder="Apa yang sedang terjadi di kota?" style="margin-bottom:7px;">
+                <button class="rp-btn" id="twPostBtn" style="margin-top:0;height:34px;background:#1d9bf0;">Posting ke Linimasa</button>
+            </div>
+            <div class="scroll-pane" style="padding:0;">
+                ${posts.length ? posts.map((p) => `
+                    <div class="twt-post">
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <span style="font-weight:800;color:#fff;font-size:13px;">@${escapeHtml(p.author || "warga")}</span>
+                            <span style="font-size:10.5px;color:#64748b;">#${p.id}</span>
+                        </div>
+                        <div style="font-size:12.5px;color:#e2e8f0;margin-top:4px;line-height:1.45;">${escapeHtml(p.text || "")}</div>
+                        <button class="twt-like-btn" data-twlike="${p.id}">♥ ${Number(p.likes || 0)}</button>
+                    </div>
+                `).join("") : `<div style="padding:24px;text-align:center;color:#64748b;font-size:12.5px;">Belum ada postingan. Jadilah yang pertama nge-post!</div>`}
+            </div>
+        `;
+        document.getElementById("twBack").addEventListener("click", showHome);
+        document.getElementById("twRefresh").addEventListener("click", () => {
+            sendPacket(EV_TWT_FEED, {});
+            showToast("Memuat linimasa X...");
+        });
+        document.getElementById("twPostBtn").addEventListener("click", () => {
+            const txt = (document.getElementById("twInput").value || "").trim();
+            if (!txt) { showToast("Tulis isi tweet dulu"); return; }
+            sendPacket(EV_TWT_POST, { act: "post", text: txt });
+            document.getElementById("twInput").value = "";
+            showToast("Tweet dikirim!");
+        });
+        appViewport.querySelectorAll("[data-twlike]").forEach((b) => b.addEventListener("click", () => {
+            sendPacket(EV_TWT_POST, { act: "like", id: Number(b.dataset.twlike) });
+        }));
+    }
+
+    /* ================= GPS GTA 5 STYLE ================= */
+    function renderMapsCanvas() {
+        const c = document.getElementById("gpsMapCanvas");
+        if (!c) return;
+        const rect = c.getBoundingClientRect();
+        const w = Math.max(240, Math.round(rect.width || c.width));
+        const h = Math.max(200, Math.round(rect.height || c.height));
+        if (c.width !== w || c.height !== h) {
+            c.width = w;
+            c.height = h;
+        }
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#16263a";
+        ctx.fillRect(0, 0, w, h);
+
+        const baseSize = Math.max(w, h) * gpsZoom;
+        const left = w * 0.5 - gpsCenterU * baseSize;
+        const top = h * 0.5 - gpsCenterV * baseSize;
+
+        if (gpsMapImageReady) {
+            ctx.drawImage(gpsMapImage, left, top, baseSize, baseSize);
+        } else {
+            ctx.strokeStyle = "rgba(255,255,255,0.08)";
+            for (let g = 0; g <= 10; g++) {
+                ctx.beginPath();
+                ctx.moveTo(left + (g / 10) * baseSize, top);
+                ctx.lineTo(left + (g / 10) * baseSize, top + baseSize);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(left, top + (g / 10) * baseSize);
+                ctx.lineTo(left + baseSize, top + (g / 10) * baseSize);
+                ctx.stroke();
+            }
+        }
+
+        const worldToPx = (wx, wy) => ({
+            px: left + ((wx + 3000) / 6000) * baseSize,
+            py: top + ((3000 - wy) / 6000) * baseSize
+        });
+
+        const cat = GTA5_MAP_CATEGORIES[gpsCatIdx] || GTA5_MAP_CATEGORIES[0];
+        cat.items.forEach((poi, idx) => {
+            const pt = worldToPx(poi.x, poi.y);
+            const selected = idx === gpsPoiIdx && !gpsCustomPin;
+            ctx.beginPath();
+            ctx.arc(pt.px, pt.py, selected ? 8 : 5, 0, Math.PI * 2);
+            ctx.fillStyle = selected ? "#facc15" : cat.color;
+            ctx.fill();
+            ctx.lineWidth = selected ? 2.5 : 1.5;
+            ctx.strokeStyle = "#0b0f18";
+            ctx.stroke();
+        });
+
+        if (serverGps.active) {
+            const pt = worldToPx(serverGps.x, serverGps.y);
+            ctx.beginPath();
+            ctx.arc(pt.px, pt.py, 11, 0, Math.PI * 2);
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+        }
+
+        if (gpsCustomPin) {
+            const pt = worldToPx(gpsCustomPin.x, gpsCustomPin.y);
+            ctx.beginPath();
+            ctx.arc(pt.px, pt.py, 7, 0, Math.PI * 2);
+            ctx.fillStyle = "#ef4444";
+            ctx.fill();
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+
+    function showMapsApp() {
+        activeView = "gps";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-black");
+        const cat = GTA5_MAP_CATEGORIES[gpsCatIdx] || GTA5_MAP_CATEGORIES[0];
+        if (gpsPoiIdx >= cat.items.length) gpsPoiIdx = 0;
+        const poi = cat.items[gpsPoiIdx];
+        const activeTitle = gpsCustomPin ? `Pin Kustom (${Math.round(gpsCustomPin.x)}, ${Math.round(gpsCustomPin.y)})` : poi.name;
+
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="gpBack">‹ Beranda</button>
+                <div class="app-bar-title">GPS San Andreas</div>
+                <button class="nav-link-btn" id="gpClear" style="color:${serverGps.active ? "#f87171" : "#64748b"}">Reset</button>
+            </div>
+            <div class="gps-cat-bar" id="gpsCatBar">
+                ${GTA5_MAP_CATEGORIES.map((c, idx) => `
+                    <button class="cam-pill ${idx === gpsCatIdx ? "active" : ""}" data-gpcat="${idx}" style="${idx === gpsCatIdx ? `background:${c.color};border-color:${c.color};color:#090d14;` : ""}">
+                        ${escapeHtml(c.label)} (${c.items.length})
+                    </button>
+                `).join("")}
+            </div>
+            <div class="gps-map-box" id="gpsMapBox">
+                <canvas class="gps-canvas" id="gpsMapCanvas"></canvas>
+                <div class="gps-zoom-col">
+                    <button class="gps-zbtn" id="gpZoomIn">+</button>
+                    <button class="gps-zbtn" id="gpZoomOut">−</button>
+                    <button class="gps-zbtn" id="gpFocusPoi" title="Fokus">⌖</button>
+                </div>
+            </div>
+            <div class="gps-poi-bar">
+                <div class="gps-poi-cyc">
+                    <button class="gps-arrow-btn" id="gpPrevPoi">‹</button>
+                    <div style="text-align:center;min-width:0;flex:1;">
+                        <div style="font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(activeTitle)}</div>
+                        <div style="font-size:10.5px;color:#94a3b8;">${escapeHtml(cat.label)} • ${gpsPoiIdx + 1} / ${cat.items.length}</div>
+                    </div>
+                    <button class="gps-arrow-btn" id="gpNextPoi">›</button>
+                </div>
+                <button class="rp-btn" id="gpSetRoute" style="margin-top:0;height:34px;background:#16a34a;">Arahkan GPS ke Lokasi Ini</button>
+            </div>
+        `;
+        requestAnimationFrame(renderMapsCanvas);
+
+        const canvas = document.getElementById("gpsMapCanvas");
+        let dragStart = null;
+        let dragged = false;
+        const startDrag = (cx, cy) => {
+            dragStart = { cx, cy, u: gpsCenterU, v: gpsCenterV };
+            dragged = false;
+        };
+        const moveDrag = (cx, cy) => {
+            if (!dragStart) return;
+            const dx = cx - dragStart.cx;
+            const dy = cy - dragStart.cy;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragged = true;
+            const rect = canvas.getBoundingClientRect();
+            const baseSize = Math.max(rect.width, rect.height) * gpsZoom;
+            gpsCenterU = Math.min(0.98, Math.max(0.02, dragStart.u - dx / Math.max(1, baseSize)));
+            gpsCenterV = Math.min(0.98, Math.max(0.02, dragStart.v - dy / Math.max(1, baseSize)));
+            renderMapsCanvas();
+        };
+        const endDrag = (cx, cy) => {
+            if (dragStart && !dragged) {
+                const rect = canvas.getBoundingClientRect();
+                const baseSize = Math.max(rect.width, rect.height) * gpsZoom;
+                const left = rect.width * 0.5 - gpsCenterU * baseSize;
+                const top = rect.height * 0.5 - gpsCenterV * baseSize;
+                const u = ((cx - rect.left) - left) / baseSize;
+                const v = ((cy - rect.top) - top) / baseSize;
+                const wx = u * 6000 - 3000;
+                const wy = 3000 - v * 6000;
+                gpsCustomPin = { x: wx, y: wy };
+                showMapsApp();
+            }
+            dragStart = null;
+        };
+
+        canvas.addEventListener("pointerdown", (e) => {
+            canvas.setPointerCapture(e.pointerId);
+            startDrag(e.clientX, e.clientY);
+        });
+        canvas.addEventListener("pointermove", (e) => moveDrag(e.clientX, e.clientY));
+        canvas.addEventListener("pointerup", (e) => endDrag(e.clientX, e.clientY));
+
+        document.getElementById("gpBack").addEventListener("click", showHome);
+        document.getElementById("gpClear").addEventListener("click", () => {
+            gpsCustomPin = null;
+            sendPacket(EV_GPS_SET, { active: false });
+            showToast("Rute GPS dihapus");
+        });
+        document.getElementById("gpZoomIn").addEventListener("click", () => {
+            gpsZoom = Math.min(5.5, gpsZoom * 1.35);
+            renderMapsCanvas();
+        });
+        document.getElementById("gpZoomOut").addEventListener("click", () => {
+            gpsZoom = Math.max(1.0, gpsZoom / 1.35);
+            renderMapsCanvas();
+        });
+        const focusSelected = () => {
+            const c = GTA5_MAP_CATEGORIES[gpsCatIdx];
+            const item = c.items[gpsPoiIdx] || c.items[0];
+            gpsCustomPin = null;
+            gpsCenterU = (item.x + 3000) / 6000;
+            gpsCenterV = (3000 - item.y) / 6000;
+            gpsZoom = 2.6;
+        };
+        document.getElementById("gpFocusPoi").addEventListener("click", () => {
+            focusSelected();
+            showMapsApp();
+        });
+        appViewport.querySelectorAll("[data-gpcat]").forEach((b) => b.addEventListener("click", () => {
+            gpsCatIdx = Number(b.dataset.gpcat) || 0;
+            gpsPoiIdx = 0;
+            focusSelected();
+            showMapsApp();
+        }));
+        document.getElementById("gpPrevPoi").addEventListener("click", () => {
+            const len = GTA5_MAP_CATEGORIES[gpsCatIdx].items.length;
+            gpsPoiIdx = (gpsPoiIdx - 1 + len) % len;
+            focusSelected();
+            showMapsApp();
+        });
+        document.getElementById("gpNextPoi").addEventListener("click", () => {
+            const len = GTA5_MAP_CATEGORIES[gpsCatIdx].items.length;
+            gpsPoiIdx = (gpsPoiIdx + 1) % len;
+            focusSelected();
+            showMapsApp();
+        });
+        document.getElementById("gpSetRoute").addEventListener("click", () => {
+            const target = gpsCustomPin || poi;
+            sendPacket(EV_GPS_SET, {
+                active: true,
+                x: Number(target.x),
+                y: Number(target.y),
+                z: 13.5,
+                label: gpsCustomPin ? "Titik Peta" : target.name
+            });
+            showToast("GPS diarahkan ke " + (gpsCustomPin ? "Titik Peta" : target.name));
+        });
+    }
+
+    /* ================= AIRDROP (LIVE CEF) ================= */
     function showAirDropApp() {
         activeView = "airdrop";
         homeScreen.classList.add("hidden");
         setScreenClass("solid-settings");
         const s = state.settings;
+        const lastPhoto = state.galleryPhotos[0];
+        const labelMap = {
+            contact: `Kontak ${state.profile.name} (${s.phoneNumber})`,
+            gps: serverGps.active ? `GPS ${Math.round(serverGps.x)}, ${Math.round(serverGps.y)} (${serverGps.label})` : `GPS 1480.8, -1749.2 (Kota LS)`,
+            photo: lastPhoto ? `Foto: ${lastPhoto.title}` : "Foto Momen Xyron"
+        };
         appViewport.innerHTML = `
             <div class="app-bar">
                 <button class="nav-link-btn" id="adBack">‹ Beranda</button>
                 <div class="app-bar-title">AirDrop</div>
-                <span style="width:48px"></span>
+                <button class="nav-link-btn" id="adScanBtn">Pindai</button>
             </div>
             <div class="scroll-pane">
-                <div class="rp-card" style="text-align:center;">
-                    <div style="width:68px;height:68px;border-radius:50%;background:rgba(56,189,248,0.18);border:2px solid #38bdf8;margin:4px auto 10px;display:grid;place-items:center;font-size:26px;">◎</div>
-                    <div style="font-weight:800;font-size:15px;">Status: ${escapeHtml(s.airdrop)}</div>
-                    <div style="font-size:11.5px;color:#94a3b8;margin-top:4px;">Berbagi cepat foto Galeri, kontak, atau item ke warga sekitar.</div>
-                    <button class="rp-btn" id="adCycleBtn">Ubah Mode Penerimaan</button>
-                    <button class="rp-btn" id="adCmdBtn" style="background:#334155;">Jalankan (/airdrop)</button>
+                <div class="rp-card" style="text-align:center;background:radial-gradient(circle at top, rgba(56,189,248,0.18), rgba(15,23,42,0.92));">
+                    <div class="ad-sonar">
+                        <div class="ad-ring"></div>
+                        <div class="ad-ring r2"></div>
+                        <div class="ad-ring r3"></div>
+                        <div class="ad-core">◎</div>
+                    </div>
+                    <div style="font-weight:800;font-size:15px;">Penerimaan: ${escapeHtml(s.airdrop)}</div>
+                    <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Pilih data lalu ketuk warga terdekat (≤10m) untuk berbagi instan</div>
+                    <button class="rp-btn" id="adCycleBtn" style="height:32px;background:rgba(255,255,255,0.12);">Ganti Mode AirDrop</button>
+                    <div class="seg-tabs" style="margin:10px 0 0;">
+                        <button class="seg-tab ${adSendKind === "contact" ? "active" : ""}" data-adk="contact">Kontak</button>
+                        <button class="seg-tab ${adSendKind === "gps" ? "active" : ""}" data-adk="gps">ShareLoc</button>
+                        <button class="seg-tab ${adSendKind === "photo" ? "active" : ""}" data-adk="photo">Foto</button>
+                    </div>
+                </div>
+                <div class="set-section-label">Warga di Sekitar (${nearbyPlayers.length})</div>
+                <div class="set-card">
+                    ${nearbyPlayers.length ? nearbyPlayers.map((p) => `
+                        <div class="set-row" style="cursor:default;">
+                            <div>
+                                <div style="font-weight:800;">${escapeHtml(p.name)} (ID ${p.id})</div>
+                                <div style="font-size:10.5px;color:#38bdf8;">Jarak ${Math.round(p.d || 0)} meter</div>
+                            </div>
+                            <button class="mini-chip active" data-adsend="${p.id}">Kirim</button>
+                        </div>
+                    `).join("") : `<div class="set-row"><span style="color:#94a3b8;">Tidak ada warga di radius dekat. Tekan Pindai.</span></div>`}
                 </div>
             </div>
         `;
         document.getElementById("adBack").addEventListener("click", showHome);
+        document.getElementById("adScanBtn").addEventListener("click", () => {
+            sendPacket(EV_NEARBY_PLAYERS, {});
+            showToast("Memindai perangkat sekitar...");
+        });
         document.getElementById("adCycleBtn").addEventListener("click", () => {
             const opts = ["Mati", "Hanya Kontak", "Semua Orang"];
             s.airdrop = opts[(opts.indexOf(s.airdrop) + 1) % opts.length];
             saveState();
             showAirDropApp();
         });
-        document.getElementById("adCmdBtn").addEventListener("click", () => { runCmd("/airdrop"); closePhone(); });
+        appViewport.querySelectorAll("[data-adk]").forEach((b) => b.addEventListener("click", () => {
+            adSendKind = b.dataset.adk;
+            showAirDropApp();
+        }));
+        appViewport.querySelectorAll("[data-adsend]").forEach((b) => b.addEventListener("click", () => {
+            const targetId = Number(b.dataset.adsend);
+            sendPacket(EV_AIRDROP, {
+                to: targetId,
+                kind: adSendKind,
+                label: labelMap[adSendKind] || "Data Xyron"
+            });
+            showToast("Mengirim AirDrop...");
+        }));
     }
 
     function showGenericApp(app) {
@@ -2767,6 +3706,76 @@
         const runBtn = document.getElementById("genRun");
         if (runBtn) runBtn.addEventListener("click", () => { runCmd(app.cmd); closePhone(); });
     }
+
+    /* ================= SERVER PACKET HANDLER ================= */
+    window.XyronOnServerPacket = (rawPayload) => {
+        let pkt = rawPayload;
+        if (typeof rawPayload === "string") {
+            try { pkt = JSON.parse(rawPayload); } catch (_) { return; }
+        }
+        if (!pkt || typeof pkt !== "object") return;
+        const evId = Number(pkt.eventId);
+        const d = pkt.data || {};
+
+        if (evId === EV_PHONE_SYNC) {
+            if (d.number) {
+                state.settings.phoneNumber = String(d.number);
+                saveState();
+            }
+            if (typeof d.cash === "number") serverBank.cash = d.cash;
+            if (typeof d.bank === "number") serverBank.bank = d.bank;
+            if (activeView === "home") renderHome();
+        } else if (evId === EV_BANK_DATA) {
+            serverBank.synced = true;
+            serverBank.cash = Number(d.cash || 0);
+            serverBank.bank = Number(d.bank || 0);
+            serverBank.history = Array.isArray(d.history) ? d.history : [];
+            if (activeView === "bank") showBankApp();
+        } else if (evId === EV_TAXI_LIST) {
+            serverTaxi.duty = !!d.duty;
+            serverTaxi.myStatus = String(d.myStatus || "idle");
+            serverTaxi.myDriverId = Number(d.myDriverId ?? -1);
+            serverTaxi.myDriverName = String(d.myDriverName || "");
+            serverTaxi.activeJob = d.activeJob || null;
+            serverTaxi.orders = Array.isArray(d.orders) ? d.orders : [];
+            if (activeView === "uber") showUberApp();
+        } else if (evId === EV_TWT_FEED) {
+            serverTwit.synced = true;
+            serverTwit.posts = Array.isArray(d.posts) ? d.posts : [];
+            if (activeView === "x") showXApp();
+        } else if (evId === EV_NEARBY_PLAYERS) {
+            nearbyPlayers = Array.isArray(d.players) ? d.players : [];
+            if (activeView === "airdrop") showAirDropApp();
+        } else if (evId === EV_GPS_SET) {
+            serverGps.active = !!d.active;
+            serverGps.x = Number(d.x || 0);
+            serverGps.y = Number(d.y || 0);
+            serverGps.z = Number(d.z || 13.5);
+            serverGps.label = String(d.label || "");
+            if (activeView === "gps") renderMapsCanvas();
+        } else if (evId === EV_AIRDROP) {
+            if (state.settings.airdrop !== "Mati") {
+                incomingAirdrop = d;
+                renderIncomingAirdropSheet();
+            }
+        }
+    };
+
+    window.XyronOpenApp = (target) => {
+        const key = String(target || "").trim().toLowerCase();
+        if (!key || key === "phone" || key === "home") { showHome(); return; }
+        if (key === "bank") { openAppByKey("bank"); return; }
+        if (key === "taxi" || key === "uber" || key === "gojek") { openAppByKey("uber"); return; }
+        if (key === "twt" || key === "x" || key === "twitter") { openAppByKey("x"); return; }
+        if (key === "airdrop") { openAppByKey("airdrop"); return; }
+        if (key === "gps" || key === "map" || key === "maps") { openAppByKey("gps"); return; }
+        if (key === "contacts" || key === "kontak") { openAppByKey("kontak"); return; }
+        if (key === "wa" || key === "whatsapp") { openAppByKey("wa"); return; }
+        if (key === "kamera" || key === "camera" || key === "cam") { openAppByKey("kamera"); return; }
+        if (key === "galeri" || key === "gallery") { openAppByKey("galeri"); return; }
+        if (key === "settings") { openAppByKey("settings"); return; }
+        showHome();
+    };
 
     // Tap outside phone frame to close
     phoneStage.addEventListener("click", (e) => {

@@ -3119,6 +3119,18 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
     char lowerStoragePath[512]{};
     BuildStoragePath(lowerStoragePath, sizeof(lowerStoragePath), r1, true);
     appendCandidate(lowerStoragePath);
+    if (r1 && !strchr(r1, '/') && !strchr(r1, '\\')) {
+        char dataFallback[512]{};
+        snprintf(dataFallback, sizeof(dataFallback), "%sdata/%s", g_pszStorage ? g_pszStorage : "", r1);
+        appendCandidate(dataFallback);
+        char dataFallbackLower[512]{};
+        snprintf(dataFallbackLower, sizeof(dataFallbackLower), "data/%s", r1);
+        BuildStoragePath(dataFallbackLower, sizeof(dataFallbackLower), dataFallbackLower, true);
+        appendCandidate(dataFallbackLower);
+        char sampFallback[512]{};
+        snprintf(sampFallback, sizeof(sampFallback), "%sSAMP/%s", g_pszStorage ? g_pszStorage : "", r1);
+        appendCandidate(sampFallback);
+    }
 
     if (r1 && r1[0] == '/') {
         char absoluteNormalized[512]{};
