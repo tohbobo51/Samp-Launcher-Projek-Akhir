@@ -425,6 +425,121 @@
             border-color: var(--crimson-bright);
             background: rgba(46, 51, 62, 0.96);
         }
+        .btn-act.secondary {
+            background: rgba(34, 38, 46, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+        .btn-act.pickup {
+            background: linear-gradient(180deg, #16a34a, #15803d);
+        }
+        .btn-act.drop {
+            background: linear-gradient(180deg, #d97706, #92400e);
+        }
+        .btn-act:disabled {
+            opacity: 0.42;
+            cursor: default;
+        }
+        .slot-dist {
+            position: absolute;
+            right: 4px;
+            bottom: 2px;
+            font-size: 9px;
+            font-weight: 700;
+            color: #fbbf24;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+            pointer-events: none;
+        }
+        .give-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 5000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(5, 7, 11, 0.68);
+            backdrop-filter: blur(4px);
+        }
+        .give-backdrop.open {
+            display: flex;
+        }
+        .give-modal {
+            width: min(360px, 86vw);
+            max-height: 78vh;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 14px;
+            border-radius: 6px;
+            background: rgba(18, 20, 27, 0.97);
+            border: 1px solid rgba(200, 30, 47, 0.65);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+            color: #f8fafc;
+        }
+        .give-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .give-title {
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+        .give-sub {
+            font-size: 11px;
+            color: #94a3b8;
+        }
+        .give-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 44vh;
+            overflow-y: auto;
+        }
+        .give-player-btn {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            padding: 9px 11px;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(34, 38, 48, 0.95);
+            color: #fff;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: left;
+        }
+        .give-player-btn:active {
+            background: rgba(200, 30, 47, 0.55);
+            border-color: var(--crimson-bright);
+        }
+        .give-player-id {
+            color: #f87171;
+            font-weight: 800;
+            margin-right: 6px;
+        }
+        .give-player-dist {
+            color: #8ee6c5;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .give-empty {
+            padding: 16px 10px;
+            text-align: center;
+            font-size: 12px;
+            color: #94a3b8;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 4px;
+        }
+        .give-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
     </style>
 </head>
 <body>
@@ -485,7 +600,7 @@
                 <div class="panel-header reverse">
                     <div class="header-title-block left">
                         <span class="header-title">GROUND</span>
-                        <span class="header-sub">Other type of inventory</span>
+                        <span class="header-sub">Drop terdekat (maks 3.5m)</span>
                     </div>
                     <div class="header-left-group">
                         <div class="header-weight" style="align-items:flex-end;">
@@ -516,40 +631,69 @@
         <div class="action-row">
             <button id="useButton" class="btn-act" type="button">Use</button>
             <input id="qtyInput" class="qty-input" type="number" min="0" inputmode="numeric" value="0" placeholder="0" aria-label="Jumlah">
-            <button id="moveButton" class="btn-act" type="button">Give</button>
+            <button id="giveButton" class="btn-act" type="button">Give</button>
+            <button id="dropButton" class="btn-act drop" type="button">Drop</button>
+        </div>
+    </div>
+    <div id="giveBackdrop" class="give-backdrop" role="dialog" aria-modal="true" aria-label="Pilih pemain">
+        <div class="give-modal">
+            <div class="give-head">
+                <div>
+                    <div id="giveTitle" class="give-title">Give Item</div>
+                    <div id="giveSub" class="give-sub">Maksimal jarak 4.0 meter</div>
+                </div>
+            </div>
+            <div id="givePlayerList" class="give-list">
+                <div class="give-empty">Mencari pemain terdekat...</div>
+            </div>
+            <div class="give-actions">
+                <button id="giveRefreshBtn" class="btn-act secondary" type="button">Refresh</button>
+                <button id="giveCancelBtn" class="btn-act" type="button">Batal</button>
+            </div>
         </div>
     </div>
 </main>
 
 <script>
     const bridge = window.Android || window.samp || null;
-    const maxWeight = 80;
+
+    const EV_INV_SYNC = 2;
+    const EV_INV_DROP = 10;
+    const EV_INV_PICKUP = 11;
+    const EV_INV_GIVE = 12;
+    const EV_NEARBY_PLAYERS = 13;
+    const EV_INV_USE = 14;
+
+    let maxWeight = 80;
     const maxDropWeight = 85;
 
     const ITEM_TYPES = {
-        sanduiche: { id: "sanduiche", name: "ROTI LAPIS", weight: 0.2, displayWeight: 0.2, image: "images/sandwich.png" },
-        radio: { id: "radio", name: "RADIO", weight: 0.5, displayWeight: 0.5, image: "images/radio.png" },
-        celular: { id: "celular", name: "PONSEL", weight: 0.2, displayWeight: 0.2, image: "images/phone.png" },
-        dinheiro: { id: "dinheiro", name: "UANG", weight: 0.0, displayWeight: 0.0, image: "images/money.png" },
-        agua: { id: "agua", name: "AIR MINERAL", weight: 0.5, displayWeight: 0.5, image: "images/water_bottle.png" },
-        passaporte: { id: "passaporte", name: "KTP / ID", weight: 0.05, displayWeight: 0.05, image: "images/id_card.png" },
-        algema: { id: "algema", name: "BORGOL", weight: 0.75, displayWeight: 0.75, image: "images/handcuffs.png" },
-        repairkit: { id: "repairkit", name: "REPAIR KIT", weight: 1.0, displayWeight: 1.0, image: "images/repairkit.png" },
-        lockpick: { id: "lockpick", name: "LOCKPICK", weight: 0.1, displayWeight: 0.1, image: "images/lockpick.png" }
+        sanduiche: { id: "sanduiche", itemTypeId: 1, name: "ROTI LAPIS", weight: 0.2, displayWeight: 0.2, image: "images/sandwich.png", action: "/comer" },
+        radio: { id: "radio", itemTypeId: 2, name: "RADIO", weight: 0.5, displayWeight: 0.5, image: "images/radio.png", action: "/radio" },
+        celular: { id: "celular", itemTypeId: 3, name: "PONSEL", weight: 0.2, displayWeight: 0.2, image: "images/phone.png", mode: "phone" },
+        agua: { id: "agua", itemTypeId: 4, name: "AIR MINERAL", weight: 0.5, displayWeight: 0.5, image: "images/water_bottle.png", action: "/beber" },
+        passaporte: { id: "passaporte", itemTypeId: 5, name: "KTP / ID", weight: 0.05, displayWeight: 0.05, image: "images/id_card.png", action: "/lihatkta" },
+        dinheiro: { id: "dinheiro", itemTypeId: 6, name: "UANG", weight: 0.0, displayWeight: 0.0, image: "images/money.png", isMoney: true },
+        algema: { id: "algema", itemTypeId: 7, name: "BORGOL", weight: 0.75, displayWeight: 0.75, image: "images/handcuffs.png", action: "/algemar" },
+        repairkit: { id: "repairkit", itemTypeId: 8, name: "REPAIR KIT", weight: 1.0, displayWeight: 1.0, image: "images/repairkit.png", action: "/repair" },
+        lockpick: { id: "lockpick", itemTypeId: 9, name: "LOCKPICK", weight: 0.1, displayWeight: 0.1, image: "images/lockpick.png", action: "/lockpick" }
     };
 
-    // 5 hotbar slots (0..4) + 25 backpack slots (5..29) = 30 total; 25 ground slots (5x5 scrollable)
-    const bagSlots = Array.from({ length: 30 }, () => null);
-    bagSlots[0] = { type: ITEM_TYPES.sanduiche, qty: 5, action: "/comer" };
-    bagSlots[1] = { type: ITEM_TYPES.radio, qty: 1, action: "/radio" };
-    bagSlots[2] = { type: ITEM_TYPES.celular, qty: 1, mode: "phone" };
-    bagSlots[3] = { type: ITEM_TYPES.agua, qty: 4, action: "/beber" };
-    bagSlots[4] = { type: ITEM_TYPES.passaporte, qty: 1, action: "/id" };
-    bagSlots[5] = { type: ITEM_TYPES.dinheiro, qty: 4500 };
-    bagSlots[6] = { type: ITEM_TYPES.algema, qty: 2, action: "/algemar" };
-    bagSlots[7] = { type: ITEM_TYPES.repairkit, qty: 1, action: "/repair" };
-    bagSlots[8] = { type: ITEM_TYPES.lockpick, qty: 3, action: "/lockpick" };
+    const ITEM_TYPE_BY_ID = {
+        1: ITEM_TYPES.sanduiche,
+        2: ITEM_TYPES.radio,
+        3: ITEM_TYPES.celular,
+        4: ITEM_TYPES.agua,
+        5: ITEM_TYPES.passaporte,
+        6: ITEM_TYPES.dinheiro,
+        7: ITEM_TYPES.algema,
+        8: ITEM_TYPES.repairkit,
+        9: ITEM_TYPES.lockpick
+    };
 
+    // 5 hotbar slots (0..4) + 25 backpack slots (5..29) = 30 total; 25 ground slots
+    // TIDAK ada item dummy hardcoded — seluruh slot disinkronkan real-time dari server!
+    const bagSlots = Array.from({ length: 30 }, () => null);
     const dropSlots = Array.from({ length: 25 }, () => null);
 
     const hotbarGrid = document.getElementById("hotbarGrid");
@@ -565,17 +709,32 @@
     const dropWeightVal = document.getElementById("dropWeightVal");
     const playerNameTitle = document.getElementById("playerNameTitle");
     const qtyInput = document.getElementById("qtyInput");
+    const useButton = document.getElementById("useButton");
+    const giveButton = document.getElementById("giveButton");
+    const dropButton = document.getElementById("dropButton");
+
+    const giveBackdrop = document.getElementById("giveBackdrop");
+    const giveTitle = document.getElementById("giveTitle");
+    const giveSub = document.getElementById("giveSub");
+    const givePlayerList = document.getElementById("givePlayerList");
 
     let selectedArea = "bag";
-    let selectedIndex = 0;
+    let selectedIndex = -1;
+    let pendingGiveItem = null;
     let dragState = null;
     let pendingDragPoint = null;
     let pendingDragFrame = 0;
     let suppressClickUntil = 0;
+    let syncTimer = 0;
 
     function callBridge(method, ...args) {
         if (!bridge || typeof bridge[method] !== "function") return null;
         try { return bridge[method](...args); } catch (_) { return null; }
+    }
+
+    function sendPacket(eventId, payloadObj) {
+        const json = JSON.stringify(payloadObj || {});
+        callBridge("sendCustomPacketJson", eventId, json);
     }
 
     function hydratePlayerName() {
@@ -597,20 +756,31 @@
         return slots.reduce((sum, item) => sum + (item ? item.type.weight * item.qty : 0), 0);
     }
 
-    function buildSlotMarkup(item) {
+    function escapeHtml(s) {
+        return String(s || "").replace(/[&<>"']/g, (c) => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+        }[c]));
+    }
+
+    function buildSlotMarkup(item, area) {
         if (!item) return "";
         const w = item.type.displayWeight * item.qty;
         const wText = w >= 1 ? `${w.toFixed(2)}kg` : `${Math.round(w * 1000)}g`;
+        const qtyText = item.type.isMoney ? `Rp${item.qty}` : `${item.qty}x`;
+        const distBadge = (area === "drop" && Number.isFinite(item.dist))
+            ? `<span class="slot-dist">${item.dist.toFixed(1)}m</span>`
+            : "";
         return `
             <div class="slot-content">
                 <div class="slot-top">
-                    <span>${item.qty}x</span>
+                    <span>${qtyText}</span>
                     <span class="slot-weight">${wText}</span>
                 </div>
                 <div class="slot-figure">
-                    <img src="${item.type.image}" alt="${item.type.name}" draggable="false">
+                    <img src="${item.type.image}" alt="${escapeHtml(item.type.name)}" draggable="false">
                 </div>
-                <div class="slot-name">${item.type.name}</div>
+                <div class="slot-name">${escapeHtml(item.type.name)}</div>
+                ${distBadge}
             </div>
         `;
     }
@@ -638,9 +808,34 @@
         const pct = Math.min(100, Math.max(0, (cur / maxWeight) * 100));
         weightBarFill.style.width = `${pct}%`;
         weightBarFill.style.background = pct > 85 ? "#ef4444" : (pct > 60 ? "#f59e0b" : "#7cc94f");
-
         const dCur = totalWeight(dropSlots);
         dropWeightVal.textContent = `${formatWeight(dCur)} / ${maxDropWeight} KG`;
+    }
+
+    function updateActionButtons() {
+        const arr = slotsFor(selectedArea);
+        const item = (selectedIndex >= 0 && selectedIndex < arr.length) ? arr[selectedIndex] : null;
+        if (!item) {
+            useButton.textContent = "Use";
+            useButton.className = "btn-act";
+            useButton.disabled = true;
+            giveButton.disabled = true;
+            dropButton.disabled = true;
+            return;
+        }
+        if (selectedArea === "drop") {
+            useButton.textContent = "Ambil";
+            useButton.className = "btn-act pickup";
+            useButton.disabled = false;
+            giveButton.disabled = true;
+            dropButton.disabled = true;
+        } else {
+            useButton.textContent = "Use";
+            useButton.className = "btn-act";
+            useButton.disabled = !!item.type.isMoney;
+            giveButton.disabled = false;
+            dropButton.disabled = false;
+        }
     }
 
     function selectSlot(area, index) {
@@ -656,7 +851,7 @@
         btn.className = `slot${item ? " filled" : " empty"}${isSel ? " selected" : ""}`;
         btn.dataset.area = area;
         btn.dataset.index = String(index);
-        btn.innerHTML = item ? buildSlotMarkup(item) : "";
+        btn.innerHTML = item ? buildSlotMarkup(item, area) : "";
         btn.addEventListener("click", () => {
             if (performance.now() < suppressClickUntil) return;
             if (!slotsFor(area)[index]) return;
@@ -666,7 +861,7 @@
             if (performance.now() < suppressClickUntil) return;
             if (!slotsFor(area)[index]) return;
             selectSlot(area, index);
-            useSelectedItem();
+            handlePrimaryAction();
         });
         btn.addEventListener("pointerdown", (e) => handleSlotPointerDown(e, area, index, btn));
         return btn;
@@ -686,62 +881,177 @@
         for (let i = 0; i < dropSlots.length; i++) {
             dropGrid.appendChild(makeSlotButton("drop", i, dropSlots[i]));
         }
+        updateActionButtons();
         requestAnimationFrame(() => {
             syncScrollThumb(bagScrollWrap, bagScrollThumb);
             syncScrollThumb(dropScrollWrap, dropScrollThumb);
         });
     }
 
-    function moveAmountFor(item) {
+    function chosenQty(item, defaultAll) {
         const parsed = Number.parseInt(qtyInput.value, 10);
         if (!Number.isFinite(parsed) || parsed <= 0) {
-            return item.qty;
+            return defaultAll ? item.qty : (item.type.isMoney ? item.qty : 1);
         }
         return Math.min(parsed, item.qty);
     }
 
-    function useSelectedItem() {
+    function getSelectedItem() {
         const arr = slotsFor(selectedArea);
-        const item = arr[selectedIndex];
+        if (selectedIndex < 0 || selectedIndex >= arr.length) return null;
+        return arr[selectedIndex] || null;
+    }
+
+    function applyServerInventory(data) {
+        if (!data || typeof data !== "object") return;
+        if (Number.isFinite(data.maxWeightG) && data.maxWeightG > 0) {
+            maxWeight = data.maxWeightG / 1000;
+        }
+
+        for (let i = 0; i < bagSlots.length; i++) bagSlots[i] = null;
+        for (let i = 0; i < dropSlots.length; i++) dropSlots[i] = null;
+
+        if (Array.isArray(data.items)) {
+            for (const entry of data.items) {
+                const s = Number.parseInt(entry.s, 10);
+                const t = Number.parseInt(entry.t, 10);
+                const q = Number.parseInt(entry.q, 10);
+                const typeDef = ITEM_TYPE_BY_ID[t];
+                if (!typeDef || !Number.isFinite(q) || q <= 0) continue;
+                if (s >= 0 && s < bagSlots.length) {
+                    bagSlots[s] = { type: typeDef, qty: q, serverSlot: s };
+                }
+            }
+        }
+
+        // Uang tunai selalu sinkron dengan uang asli player (hilang otomatis jika Rp 0!)
+        const moneyVal = Number.parseInt(data.money, 10);
+        if (Number.isFinite(moneyVal) && moneyVal > 0) {
+            let mSlot = bagSlots.findIndex((it, idx) => idx >= 5 && !it);
+            if (mSlot === -1) mSlot = bagSlots.findIndex((it) => !it);
+            if (mSlot !== -1) {
+                bagSlots[mSlot] = { type: ITEM_TYPES.dinheiro, qty: moneyVal, serverSlot: -1 };
+            }
+        }
+
+        // Kotak kanan (GROUND) hanya berisi drop di sekitar pemain (<= 3.5m)
+        if (Array.isArray(data.drops)) {
+            let di = 0;
+            for (const d of data.drops) {
+                if (di >= dropSlots.length) break;
+                const dropId = Number.parseInt(d.id, 10);
+                const t = Number.parseInt(d.t, 10);
+                const q = Number.parseInt(d.q, 10);
+                const dist = Number(d.d);
+                const typeDef = ITEM_TYPE_BY_ID[t];
+                if (!typeDef || !Number.isFinite(q) || q <= 0 || !Number.isFinite(dropId)) continue;
+                dropSlots[di++] = { type: typeDef, qty: q, dropId, dist };
+            }
+        }
+
+        // Reset pilihan jika slot yang tadi dipilih sekarang kosong/habis
+        const curArr = slotsFor(selectedArea);
+        if (selectedIndex < 0 || selectedIndex >= curArr.length || !curArr[selectedIndex]) {
+            const firstBag = bagSlots.findIndex((x) => !!x);
+            if (firstBag !== -1) {
+                selectedArea = "bag";
+                selectedIndex = firstBag;
+            } else {
+                const firstDrop = dropSlots.findIndex((x) => !!x);
+                if (firstDrop !== -1) {
+                    selectedArea = "drop";
+                    selectedIndex = firstDrop;
+                } else {
+                    selectedIndex = -1;
+                }
+            }
+        }
+        render();
+    }
+
+    function renderNearbyPlayers(data) {
+        if (!giveBackdrop.classList.contains("open")) return;
+        const maxDist = Number.isFinite(Number(data && data.maxDist)) ? Number(data.maxDist).toFixed(1) : "4.0";
+        giveSub.textContent = pendingGiveItem
+            ? `${pendingGiveItem.qty}x ${pendingGiveItem.name} • Maks jarak ${maxDist}m`
+            : `Maksimal jarak ${maxDist} meter`;
+
+        const list = (data && Array.isArray(data.players)) ? data.players : [];
+        if (list.length === 0) {
+            givePlayerList.innerHTML = `<div class="give-empty">Tidak ada pemain dalam jarak ${maxDist}m.</div>`;
+            return;
+        }
+        givePlayerList.innerHTML = "";
+        for (const p of list) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "give-player-btn";
+            const distText = Number.isFinite(Number(p.d)) ? `${Number(p.d).toFixed(1)}m` : "";
+            const nameClean = escapeHtml(String(p.name || "").replace(/_/g, " "));
+            btn.innerHTML = `<span><span class="give-player-id">[ID ${p.id}]</span>${nameClean}</span><span class="give-player-dist">${distText}</span>`;
+            btn.addEventListener("click", () => {
+                if (!pendingGiveItem) return;
+                sendPacket(EV_INV_GIVE, {
+                    s: pendingGiveItem.serverSlot,
+                    t: pendingGiveItem.itemTypeId,
+                    to: Number(p.id),
+                    q: pendingGiveItem.qty
+                });
+                closeGiveModal();
+            });
+            givePlayerList.appendChild(btn);
+        }
+    }
+
+    function handlePrimaryAction() {
+        const item = getSelectedItem();
         if (!item) return;
-        if (item.mode === "phone") {
+        if (selectedArea === "drop") {
+            const amt = chosenQty(item, true);
+            sendPacket(EV_INV_PICKUP, { id: item.dropId, q: amt });
+            return;
+        }
+        if (item.type.isMoney) return;
+        if (item.type.mode === "phone") {
             callBridge("openPhone");
             return;
         }
-        if (item.action) {
-            callBridge("runCommand", item.action);
-        }
+        sendPacket(EV_INV_USE, { s: item.serverSlot });
     }
 
-    function mergeOrPlace(targetSlots, item, qty) {
-        const existing = targetSlots.findIndex((s) => s && s.type.id === item.type.id);
-        if (existing >= 0) {
-            targetSlots[existing].qty += qty;
-            return existing;
-        }
-        const empty = targetSlots.findIndex((s) => !s);
-        if (empty >= 0) {
-            targetSlots[empty] = { type: item.type, qty, action: item.action, mode: item.mode };
-            return empty;
-        }
-        return -1;
-    }
-
-    function moveSelectedItem() {
-        const srcSlots = slotsFor(selectedArea);
-        const dstSlots = selectedArea === "bag" ? dropSlots : bagSlots;
-        const item = srcSlots[selectedIndex];
+    function openGiveModal() {
+        if (selectedArea !== "bag") return;
+        const item = getSelectedItem();
         if (!item) return;
-        const parsed = Number.parseInt(qtyInput.value, 10);
-        const amt = (Number.isFinite(parsed) && parsed > 0) ? Math.min(parsed, item.qty) : 1;
-        const dstIdx = mergeOrPlace(dstSlots, item, amt);
-        if (dstIdx !== -1) {
-            item.qty -= amt;
-            if (item.qty <= 0) srcSlots[selectedIndex] = null;
-            selectedArea = selectedArea === "bag" ? "drop" : "bag";
-            selectedIndex = dstIdx;
-            render();
-        }
+        const amt = chosenQty(item, false);
+        pendingGiveItem = {
+            serverSlot: item.serverSlot,
+            itemTypeId: item.type.itemTypeId,
+            name: item.type.name,
+            qty: amt
+        };
+        giveTitle.textContent = `Give ${item.type.name}`;
+        giveSub.textContent = `${amt}x ${item.type.name} • Mencari pemain...`;
+        givePlayerList.innerHTML = `<div class="give-empty">Mencari pemain terdekat (maks 4.0m)...</div>`;
+        giveBackdrop.classList.add("open");
+        sendPacket(EV_NEARBY_PLAYERS, {});
+    }
+
+    function closeGiveModal() {
+        pendingGiveItem = null;
+        giveBackdrop.classList.remove("open");
+    }
+
+    function dropSelectedItem() {
+        if (selectedArea !== "bag") return;
+        const item = getSelectedItem();
+        if (!item) return;
+        const amt = chosenQty(item, false);
+        sendPacket(EV_INV_DROP, {
+            s: item.serverSlot,
+            t: item.type.itemTypeId,
+            q: amt
+        });
     }
 
     function createDragGhost(sourceButton) {
@@ -766,14 +1076,20 @@
         dragState.ghost.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
     }
 
-    function getSlotTargetAtPoint(x, y) {
+    function getDropAreaAtPoint(x, y) {
         const el = document.elementFromPoint(x, y);
-        const slot = el ? el.closest(".slot") : null;
-        if (!slot) return null;
-        const area = slot.dataset.area;
-        const index = Number.parseInt(slot.dataset.index, 10);
-        if (!area || !Number.isFinite(index)) return null;
-        return { area, index, element: slot };
+        if (!el) return null;
+        const slot = el.closest(".slot");
+        if (slot && slot.dataset.area) {
+            return { area: slot.dataset.area, index: Number.parseInt(slot.dataset.index, 10), element: slot };
+        }
+        const panel = el.closest(".panel");
+        if (panel) {
+            const label = panel.getAttribute("aria-label") || "";
+            if (/Ground/i.test(label)) return { area: "drop", index: -1, element: panel };
+            if (/Player|Hotbar/i.test(label)) return { area: "bag", index: -1, element: panel };
+        }
+        return null;
     }
 
     function setDragTarget(target) {
@@ -783,8 +1099,8 @@
         }
         dragState.targetElement = target ? target.element : null;
         dragState.targetArea = target ? target.area : null;
-        dragState.targetIndex = target ? target.index : null;
-        if (dragState.targetElement && dragState.targetElement !== dragState.sourceButton) {
+        dragState.targetIndex = target ? target.index : -1;
+        if (dragState.targetElement && dragState.targetElement.classList && dragState.targetElement.classList.contains("slot") && dragState.targetElement !== dragState.sourceButton) {
             dragState.targetElement.classList.add("drag-target");
         }
     }
@@ -798,9 +1114,7 @@
     function handleSlotPointerDown(event, area, index, button) {
         if (event.button !== undefined && event.button !== 0) return;
         if (!slotsFor(area)[index]) return;
-        if (dragState) {
-            cancelDrag();
-        }
+        if (dragState) cancelDrag();
         dragState = {
             area,
             index,
@@ -813,7 +1127,7 @@
             rect: null,
             targetElement: null,
             targetArea: null,
-            targetIndex: null
+            targetIndex: -1
         };
     }
 
@@ -824,9 +1138,7 @@
         dragState.ghost = wrapper;
         dragState.rect = rect;
         dragState.sourceButton.classList.add("drag-source");
-        try {
-            dragState.sourceButton.setPointerCapture(dragState.pointerId);
-        } catch (_) {}
+        try { dragState.sourceButton.setPointerCapture(dragState.pointerId); } catch (_) {}
         updateGhostPosition(dragState.startX, dragState.startY);
     }
 
@@ -834,62 +1146,24 @@
         pendingDragFrame = 0;
         if (!dragState || !dragState.dragging || !pendingDragPoint) return;
         updateGhostPosition(pendingDragPoint.x, pendingDragPoint.y);
-        setDragTarget(getSlotTargetAtPoint(pendingDragPoint.x, pendingDragPoint.y));
+        setDragTarget(getDropAreaAtPoint(pendingDragPoint.x, pendingDragPoint.y));
     }
 
-    function applyDragMove(sourceArea, sourceIndex, targetArea, targetIndex) {
-        if (targetArea == null || targetIndex == null) return;
-        const srcArr = slotsFor(sourceArea);
-        const dstArr = slotsFor(targetArea);
-        const srcItem = srcArr[sourceIndex];
-        if (!srcItem) return;
-
-        if (sourceArea === targetArea && sourceIndex === targetIndex) {
-            selectedArea = sourceArea;
-            selectedIndex = sourceIndex;
-            render();
-            return;
+    function applyDragMove(sourceArea, sourceIndex, targetArea) {
+        if (!targetArea || sourceArea === targetArea) return;
+        const item = slotsFor(sourceArea)[sourceIndex];
+        if (!item) return;
+        if (sourceArea === "bag" && targetArea === "drop") {
+            const amt = chosenQty(item, false);
+            sendPacket(EV_INV_DROP, {
+                s: item.serverSlot,
+                t: item.type.itemTypeId,
+                q: amt
+            });
+        } else if (sourceArea === "drop" && targetArea === "bag") {
+            const amt = chosenQty(item, true);
+            sendPacket(EV_INV_PICKUP, { id: item.dropId, q: amt });
         }
-
-        const amount = moveAmountFor(srcItem);
-        const dstItem = dstArr[targetIndex];
-
-        if (!dstItem) {
-            if (amount >= srcItem.qty) {
-                dstArr[targetIndex] = srcItem;
-                srcArr[sourceIndex] = null;
-            } else {
-                dstArr[targetIndex] = { ...srcItem, qty: amount };
-                srcItem.qty -= amount;
-            }
-            selectedArea = targetArea;
-            selectedIndex = targetIndex;
-            render();
-            return;
-        }
-
-        if (dstItem.type.id === srcItem.type.id) {
-            dstItem.qty += amount;
-            srcItem.qty -= amount;
-            if (srcItem.qty <= 0) {
-                srcArr[sourceIndex] = null;
-            }
-            selectedArea = targetArea;
-            selectedIndex = targetIndex;
-            render();
-            return;
-        }
-
-        if (amount < srcItem.qty) {
-            render();
-            return;
-        }
-
-        dstArr[targetIndex] = srcItem;
-        srcArr[sourceIndex] = dstItem;
-        selectedArea = targetArea;
-        selectedIndex = targetIndex;
-        render();
     }
 
     function cancelDrag() {
@@ -911,12 +1185,10 @@
         if (!dragState) return;
         const state = dragState;
         if (state.dragging && event && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
-            setDragTarget(getSlotTargetAtPoint(event.clientX, event.clientY));
+            setDragTarget(getDropAreaAtPoint(event.clientX, event.clientY));
         }
         const targetArea = state.targetArea;
-        const targetIndex = state.targetIndex;
         const wasDragging = state.dragging;
-
         if (pendingDragFrame) {
             cancelAnimationFrame(pendingDragFrame);
             pendingDragFrame = 0;
@@ -925,16 +1197,42 @@
         dragState = null;
         try { state.sourceButton.releasePointerCapture(state.pointerId); } catch (_) {}
         cleanupOrphanGhosts();
-
         if (!wasDragging) return;
         suppressClickUntil = performance.now() + 140;
-        applyDragMove(state.area, state.index, targetArea, targetIndex);
+        applyDragMove(state.area, state.index, targetArea);
     }
 
     function closeInventory() {
         cancelDrag();
+        closeGiveModal();
+        if (syncTimer) {
+            clearInterval(syncTimer);
+            syncTimer = 0;
+        }
         callBridge("closeInventory");
     }
+
+    // Hook dipanggil dari SAMP.java saat server mengirim ID_CUSTOM_CEF (252)
+    window.XyronOnServerPacket = (rawWrapper) => {
+        try {
+            const wrapper = (typeof rawWrapper === "string") ? JSON.parse(rawWrapper) : rawWrapper;
+            if (!wrapper) return;
+            if (wrapper.eventId === EV_INV_SYNC) {
+                applyServerInventory(wrapper.data);
+            } else if (wrapper.eventId === EV_NEARBY_PLAYERS) {
+                renderNearbyPlayers(wrapper.data);
+            }
+        } catch (_) {}
+    };
+
+    window.XyronInventoryOpened = () => {
+        hydratePlayerName();
+        sendPacket(EV_INV_SYNC, {});
+        if (syncTimer) clearInterval(syncTimer);
+        syncTimer = setInterval(() => {
+            if (!document.hidden) sendPacket(EV_INV_SYNC, {});
+        }, 2500);
+    };
 
     bagScrollWrap.addEventListener("scroll", () => syncScrollThumb(bagScrollWrap, bagScrollThumb), { passive: true });
     dropScrollWrap.addEventListener("scroll", () => syncScrollThumb(dropScrollWrap, dropScrollThumb), { passive: true });
@@ -943,15 +1241,11 @@
         if (!dragState || e.pointerId !== dragState.pointerId) return;
         const dx = e.clientX - dragState.startX;
         const dy = e.clientY - dragState.startY;
-        if (!dragState.dragging && Math.hypot(dx, dy) > 8) {
-            startDrag();
-        }
+        if (!dragState.dragging && Math.hypot(dx, dy) > 8) startDrag();
         if (!dragState.dragging) return;
         e.preventDefault();
         pendingDragPoint = { x: e.clientX, y: e.clientY };
-        if (!pendingDragFrame) {
-            pendingDragFrame = requestAnimationFrame(flushDragFrame);
-        }
+        if (!pendingDragFrame) pendingDragFrame = requestAnimationFrame(flushDragFrame);
     }, { passive: false });
 
     window.addEventListener("pointerup", (e) => {
@@ -967,9 +1261,15 @@
         if (document.hidden) cancelDrag();
     });
 
-    document.getElementById("useButton").addEventListener("click", useSelectedItem);
-    document.getElementById("moveButton").addEventListener("click", moveSelectedItem);
+    useButton.addEventListener("click", handlePrimaryAction);
+    giveButton.addEventListener("click", openGiveModal);
+    dropButton.addEventListener("click", dropSelectedItem);
     document.getElementById("closeButton").addEventListener("click", closeInventory);
+    document.getElementById("giveCancelBtn").addEventListener("click", closeGiveModal);
+    document.getElementById("giveRefreshBtn").addEventListener("click", () => sendPacket(EV_NEARBY_PLAYERS, {}));
+    giveBackdrop.addEventListener("click", (e) => {
+        if (e.target === giveBackdrop) closeGiveModal();
+    });
 
     qtyInput.addEventListener("blur", () => {
         const parsed = Number.parseInt(qtyInput.value, 10);
@@ -977,14 +1277,22 @@
     });
 
     window.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") closeInventory();
+        if (e.key === "Escape") {
+            if (giveBackdrop.classList.contains("open")) closeGiveModal();
+            else closeInventory();
+        }
     });
 
     window.XyronHydrate = () => {
         hydratePlayerName();
+        const cached = callBridge("getLastInventorySync");
+        if (cached) window.XyronOnServerPacket(cached);
         render();
     };
+
     hydratePlayerName();
+    const initialCached = callBridge("getLastInventorySync");
+    if (initialCached) window.XyronOnServerPacket(initialCached);
     render();
 </script>
 </body>

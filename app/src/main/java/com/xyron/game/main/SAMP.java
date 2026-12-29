@@ -162,6 +162,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private boolean weaponWheelOverlayConfigured;
     private boolean receivedNativeWeaponWheelSnapshot;
     private String lastWeaponWheelJson = "[{\"id\":0,\"ammo\":0,\"current\":true}]";
+    private volatile String lastInventorySyncPacket;
     private View hudSettingsPanel;
     private TextView hudSettingsSummary;
     private TextView hudRenderDistanceValue;
@@ -2019,6 +2020,18 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             overlay.setVisibility(View.VISIBLE);
             updateRuntimeOverlayExecutionState();
             refreshRuntimeChrome();
+            sendCustomPacketSafe(2, "{}");
+            if (lastInventorySyncPacket != null) {
+                overlay.evaluateJavascript(
+                        "window.XyronOnServerPacket&&window.XyronOnServerPacket("
+                                + JSONObject.quote(lastInventorySyncPacket) + ");",
+                        null
+                );
+            }
+            overlay.evaluateJavascript(
+                    "window.XyronInventoryOpened&&window.XyronInventoryOpened();",
+                    null
+            );
         });
     }
 
@@ -2959,6 +2972,17 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
 
         @JavascriptInterface
+        public void sendCustomPacketJson(int eventId, String jsonPayload) {
+            final String safePayload = (jsonPayload == null || jsonPayload.isEmpty()) ? "{}" : jsonPayload;
+            sendCustomPacketSafe(eventId, safePayload);
+        }
+
+        @JavascriptInterface
+        public String getLastInventorySync() {
+            return lastInventorySyncPacket != null ? lastInventorySyncPacket : "";
+        }
+
+        @JavascriptInterface
         public void setOverlayBlurEnabled(boolean enabled) {
             runOnUiThread(() -> setOverlayBlurEnabledInternal(enabled));
         }
@@ -3043,9 +3067,41 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
     }
 
+    private void sendCustomPacketSafe(int eventId, String jsonPayload) {
+        final String safePayload = (jsonPayload == null || jsonPayload.isEmpty()) ? "{}" : jsonPayload;
+        try {
+            sendCustomPacket(eventId, safePayload.getBytes(StandardCharsets.UTF_8));
+        } catch (UnsatisfiedLinkError err) {
+            Log.w(TAG, "Native sendCustomPacket belum tersedia di libSAMP prebuilt.", err);
+        }
+    }
+
     public void onServerEvent(String eventName, String jsonPayload) {
         if (mWebViewOverlay != null) {
             mWebViewOverlay.sendServerEvent(eventName, jsonPayload);
+        }
+        if ("packet".equals(eventName) && jsonPayload != null && !jsonPayload.isEmpty()) {
+            try {
+                JSONObject wrapper = new JSONObject(jsonPayload);
+                int evId = wrapper.optInt("eventId", -1);
+                if (evId == 2) {
+                    lastInventorySyncPacket = jsonPayload;
+                }
+                if (evId == 2 || evId == 13) {
+                    final String forwardPayload = jsonPayload;
+                    runOnUiThread(() -> {
+                        if (webInventory != null && inventoryOverlayConfigured) {
+                            webInventory.evaluateJavascript(
+                                    "window.XyronOnServerPacket&&window.XyronOnServerPacket("
+                                            + JSONObject.quote(forwardPayload) + ");",
+                                    null
+                            );
+                        }
+                    });
+                }
+            } catch (Exception ignored) {
+                // Abaikan paket yang bukan JSON valid
+            }
         }
     }
 }
