@@ -146,6 +146,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     native float[] getPlayerPlacementSnapshot();
     native boolean showLocalPickupPreview(int modelId, int pickupType, float x, float y, float z);
     native void selectWeapon(int weaponId);
+    native void setNativeActionButtonState(int action, boolean pressed);
 
     private CustomKeyboard mKeyboard;
     private DialogManager mDialog;
