@@ -34,13 +34,13 @@ public:
     static void OpenSettingsMenu();
     static void CloseSettingsMenu();
     static bool IsSettingsMenuOpen();
+    static NativeRadarCrosshair& RadarCrosshair();
 
 private:
     static NativeChatBox& Chat();
     static Native3DTextLabels& TextLabels();
     static NativeNameTags& NameTags();
     static NativeScoreboard& Scoreboard();
-    static NativeRadarCrosshair& RadarCrosshair();
     static NativeSettingsMenu& SettingsMenu();
 
     static bool s_enabled;
