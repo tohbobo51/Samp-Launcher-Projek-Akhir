@@ -19,6 +19,6 @@ public class RadialVehicles {
     native void sendCommandV(byte[] str);
 
     public void show() {
-        sendCommandV("/mv".getBytes(StandardCharsets.UTF_8));
+        sendCommandV("/app mv".getBytes(StandardCharsets.UTF_8));
     }
 }

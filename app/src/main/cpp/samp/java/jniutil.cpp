@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "jniutil.h"
 #include "game/game.h"
 #include "../gui/gui.h"
@@ -515,4 +516,11 @@ void CJavaWrapper::OnServerEvent(const char* eventName, const char* jsonPayload)
     env->DeleteLocalRef(jEvent);
     env->DeleteLocalRef(jPayload);
     ClearJavaException(env, "onServerEvent");
+}
+
+void CJavaWrapper::ShowFullMapOverlay(float px, float py)
+{
+    char payload[128]{};
+    std::snprintf(payload, sizeof(payload), "{\"x\":%.2f,\"y\":%.2f}", px, py);
+    OnServerEvent("openFullMap", payload);
 }

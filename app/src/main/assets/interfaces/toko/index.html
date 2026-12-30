@@ -332,14 +332,14 @@
             brand: "XYRON 24/7 MINIMARKET",
             cats: ["Semua", "Konsumsi", "Harian", "Darurat"],
             items: [
-                { t: 10, name: "Rokok", price: 25000, weight: "50g", ico: "🚬", cat: "Harian", desc: "Kurangi stres 15% saat dipakai" },
-                { t: 11, name: "Korek Api", price: 5000, weight: "30g", ico: "🔥", cat: "Harian", desc: "Pemantik api saku serbaguna" },
-                { t: 12, name: "Kasur Lipat", price: 150000, weight: "2.5kg", ico: "🛏️", cat: "Harian", desc: "Pulihkan energi tidur +75%" },
-                { t: 1,  name: "Roti Lapis", price: 20000, weight: "200g", ico: "🥪", cat: "Konsumsi", desc: "Isi lapar +35% di perjalanan" },
-                { t: 4,  name: "Air Putih", price: 10000, weight: "500g", ico: "💧", cat: "Konsumsi", desc: "Segarkan dahaga / haus +40%" },
-                { t: 13, name: "Kopi Panas", price: 15000, weight: "250g", ico: "☕", cat: "Konsumsi", desc: "Segar & kurangi kantuk +35%" },
-                { t: 14, name: "Perban", price: 35000, weight: "100g", ico: "🩹", cat: "Darurat", desc: "Tambahkan +35 HP luka" },
-                { t: 9,  name: "Lockpick", price: 120000, weight: "100g", ico: "🗝️", cat: "Darurat", desc: "Pembuka kunci darurat" }
+                { t: 10, name: "Rokok", price: 25000, weight: "50g", img: "images/rokok.png", cat: "Harian", desc: "Kurangi stres 15% saat dipakai" },
+                { t: 11, name: "Korek Api", price: 5000, weight: "30g", img: "images/korek.png", cat: "Harian", desc: "Pemantik api saku serbaguna" },
+                { t: 12, name: "Kasur Lipat", price: 150000, weight: "2.5kg", img: "images/kasur.png", cat: "Harian", desc: "Pulihkan energi tidur +75%" },
+                { t: 1,  name: "Roti Lapis", price: 20000, weight: "200g", img: "images/sandwich.png", cat: "Konsumsi", desc: "Isi lapar +35% di perjalanan" },
+                { t: 4,  name: "Air Putih", price: 10000, weight: "500g", img: "images/water_bottle.png", cat: "Konsumsi", desc: "Segarkan dahaga / haus +40%" },
+                { t: 13, name: "Kopi Panas", price: 15000, weight: "250g", img: "images/kopi.png", cat: "Konsumsi", desc: "Segar & kurangi kantuk +35%" },
+                { t: 14, name: "Perban", price: 35000, weight: "100g", img: "images/perban.png", cat: "Darurat", desc: "Tambahkan +35 HP luka" },
+                { t: 9,  name: "Lockpick", price: 120000, weight: "100g", img: "images/lockpick.png", cat: "Darurat", desc: "Pembuka kunci darurat" }
             ]
         },
         elektronik: {
@@ -348,20 +348,20 @@
             brand: "XYRON DIGITAL HUB",
             cats: ["Semua", "Paket Data", "Komunikasi", "Audio & Cam", "Alat"],
             items: [
-                { t: 3,  name: "Ponsel", price: 1500000, weight: "200g", ico: "📱", cat: "Komunikasi", desc: "HP pintar dengan WhatsApp, Bank, GoXyron & GPS" },
-                { t: 16, name: "Tablet", price: 3500000, weight: "500g", ico: "📲", cat: "Komunikasi", desc: "Tablet layar lebar produktivitas kota" },
-                { t: 2,  name: "Radio HT", price: 250000, weight: "500g", ico: "📻", cat: "Komunikasi", desc: "Handy talkie saluran frekuensi warga" },
-                { t: 17, name: "Boombox", price: 750000, weight: "2.0kg", ico: "🔊", cat: "Audio & Cam", desc: "Speaker portabel bertenaga bass tinggi" },
-                { t: 20, name: "Kamera Digital", price: 900000, weight: "400g", ico: "📷", cat: "Audio & Cam", desc: "Kamera resolusi tinggi siap pakai" },
-                { t: 21, name: "Headset Gaming", price: 420000, weight: "350g", ico: "🎧", cat: "Audio & Cam", desc: "Headset studio audio jernih" },
-                { t: 18, name: "Powerbank", price: 180000, weight: "250g", ico: "🔋", cat: "Alat", desc: "Pengisi daya cadangan 20.000 mAh" },
-                { t: 19, name: "Smartwatch", price: 650000, weight: "100g", ico: "⌚", cat: "Alat", desc: "Pantau detak & waktu secara akurat" },
-                { t: 15, name: "Senter", price: 45000, weight: "300g", ico: "🔦", cat: "Alat", desc: "Senter LED terang area gelap" },
-                { t: 8,  name: "Repair Kit", price: 250000, weight: "1.0kg", ico: "🧰", cat: "Alat", desc: "Peralatan perbaikan bodi & mesin" },
-                { t: 901, kind: "data", packId: "data_500mb", name: "Paket Data 500 MB", price: 85000,   weight: "Digital", ico: "📶", cat: "Paket Data", desc: "Kuota menumpuk 512.000 KB tanpa masa aktif" },
-                { t: 902, kind: "data", packId: "data_1gb",   name: "Paket Data 1 GB",   price: 150000,  weight: "Digital", ico: "🌐", cat: "Paket Data", desc: "Kuota menumpuk 1.048.576 KB tanpa masa aktif" },
-                { t: 903, kind: "data", packId: "data_3gb",   name: "Paket Data 3 GB",   price: 420000,  weight: "Digital", ico: "🚀", cat: "Paket Data", desc: "Kuota menumpuk 3.145.728 KB cocok streaming" },
-                { t: 904, kind: "data", packId: "data_10gb",  name: "Paket Data 10 GB",  price: 1250000, weight: "Digital", ico: "⚡", cat: "Paket Data", desc: "Kuota sultan 10.485.760 KB tanpa masa aktif" }
+                { t: 3,  name: "Ponsel", price: 1500000, weight: "200g", img: "images/phone.png", cat: "Komunikasi", desc: "HP pintar dengan WhatsApp, Bank, GoXyron & GPS" },
+                { t: 16, name: "Tablet", price: 3500000, weight: "500g", img: "images/tablet.png", cat: "Komunikasi", desc: "Tablet layar lebar produktivitas kota" },
+                { t: 2,  name: "Radio HT", price: 250000, weight: "500g", img: "images/radio.png", cat: "Komunikasi", desc: "Handy talkie saluran frekuensi warga" },
+                { t: 17, name: "Boombox", price: 750000, weight: "2.0kg", img: "images/boombox.png", cat: "Audio & Cam", desc: "Speaker portabel bertenaga bass tinggi" },
+                { t: 20, name: "Kamera Digital", price: 900000, weight: "400g", img: "images/kamera.png", cat: "Audio & Cam", desc: "Kamera resolusi tinggi siap pakai" },
+                { t: 21, name: "Headset Gaming", price: 420000, weight: "350g", img: "images/headset.png", cat: "Audio & Cam", desc: "Headset studio audio jernih" },
+                { t: 18, name: "Powerbank", price: 180000, weight: "250g", img: "images/powerbank.png", cat: "Alat", desc: "Pengisi daya cadangan 20.000 mAh" },
+                { t: 19, name: "Smartwatch", price: 650000, weight: "100g", img: "images/smartwatch.png", cat: "Alat", desc: "Pantau detak & waktu secara akurat" },
+                { t: 15, name: "Senter", price: 45000, weight: "300g", img: "images/senter.png", cat: "Alat", desc: "Senter LED terang area gelap" },
+                { t: 8,  name: "Repair Kit", price: 250000, weight: "1.0kg", img: "images/repairkit.png", cat: "Alat", desc: "Peralatan perbaikan bodi & mesin" },
+                { t: 901, kind: "data", packId: "data_500mb", name: "Paket Data 500 MB", price: 85000,   weight: "Digital", img: "images/data_500mb.png", cat: "Paket Data", desc: "Kuota menumpuk 512.000 KB tanpa masa aktif" },
+                { t: 902, kind: "data", packId: "data_1gb",   name: "Paket Data 1 GB",   price: 150000,  weight: "Digital", img: "images/data_1gb.png", cat: "Paket Data", desc: "Kuota menumpuk 1.048.576 KB tanpa masa aktif" },
+                { t: 903, kind: "data", packId: "data_3gb",   name: "Paket Data 3 GB",   price: 420000,  weight: "Digital", img: "images/data_3gb.png", cat: "Paket Data", desc: "Kuota menumpuk 3.145.728 KB cocok streaming" },
+                { t: 904, kind: "data", packId: "data_10gb",  name: "Paket Data 10 GB",  price: 1250000, weight: "Digital", img: "images/data_10gb.png", cat: "Paket Data", desc: "Kuota sultan 10.485.760 KB tanpa masa aktif" }
             ]
         }
     };
@@ -421,7 +421,7 @@
             return `
                 <article class="item-card">
                     <div class="item-top">
-                        <div class="item-icon">${it.ico}</div>
+                        <div class="item-icon"><img src="${it.img}" alt="${it.name}" style="width:36px;height:36px;object-fit:contain;display:block;"></div>
                         <div style="min-width:0;flex:1;">
                             <div class="item-name">${it.name}</div>
                             <div class="item-desc">${it.desc}</div>

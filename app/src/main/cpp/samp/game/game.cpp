@@ -717,25 +717,29 @@ void CGame::DisplayGameText(const char* szStr, int iTime, int iSize)
     GTASAEngineApi::AddBigMessage(szGameTextMessage, iTime, iSize);
 }
 // 0.3.7
+static int g_iSyncedLocalMoney = 0;
+
 void CGame::AddToLocalMoney(int iAmmount)
 {
+	g_iSyncedLocalMoney += iAmmount;
 	ScriptCommand(&add_to_player_money, 0, iAmmount);
 }
 // 0.3.7
 void CGame::ResetLocalMoney()
 {
-	int iMoney = GetLocalMoney();
+	int iMoney = g_iSyncedLocalMoney;
+	g_iSyncedLocalMoney = 0;
 	if (!iMoney) return;
 
 	if (iMoney < 0)
-		AddToLocalMoney(abs(iMoney));
+		ScriptCommand(&add_to_player_money, 0, abs(iMoney));
 	else
-		AddToLocalMoney(-(iMoney));
+		ScriptCommand(&add_to_player_money, 0, -(iMoney));
 }
 // 0.3.7
 int CGame::GetLocalMoney()
 {
-	return 0;
+	return g_iSyncedLocalMoney;
 }
 // 0.3.7
 void CGame::DisableEnterExits()

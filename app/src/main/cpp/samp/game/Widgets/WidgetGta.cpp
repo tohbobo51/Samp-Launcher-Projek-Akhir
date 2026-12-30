@@ -346,57 +346,81 @@ void DisableSuppressedNativeWidget(CWidgetGta* pWidget)
 eWidgetState ProcessFixedWidget(CWidgetGta* pWidget)
 {
     WidgetIDs widgetType = GetWidgetTypeFromWidget(pWidget);
-
     CPlayerPed *pPlayerPed = pGame ? pGame->FindPlayerPed() : nullptr;
     if (!pPlayerPed) return STATE_NONE;
+
+    const bool edOnFoot = SampUiController::IsHudEditorOnFoot();
+    const bool edVehicle = SampUiController::IsHudEditorVehicle();
+    const bool inVehOrJet = pPlayerPed->IsInVehicle() || pPlayerPed->IsInJetpackMode();
+
     switch(widgetType)
     {
         case -1:
             return STATE_NONE;
+
         case WidgetIDs::WIDGET_ATTACK:
         case WidgetIDs::WIDGET_SPRINT:
-            if(pPlayerPed->IsInVehicle() ||
-               pPlayerPed->IsInJetpackMode())
-            {
-                return STATE_FIXED;
-            }
+        case WidgetIDs::WIDGET_BUTTON_SPRINT:
+        case WidgetIDs::WIDGET_BUTTON_CROUCH:
+        case WidgetIDs::WIDGET_BUTTON_DIVE:
+        case WidgetIDs::WIDGET_BUTTON_SWIM:
+        case WidgetIDs::WIDGET_ENTER_TARGETING:
+        case WidgetIDs::WIDGET_EXIT_TARGETING:
+        case WidgetIDs::WIDGET_SWAP_WEAPONS:
+            if (edOnFoot) return STATE_NONE;
+            if (edVehicle || inVehOrJet) return STATE_FIXED;
             break;
+
         case WidgetIDs::WIDGET_ACCELERATE:
         case WidgetIDs::WIDGET_BRAKE:
-            if(!pPlayerPed->IsInVehicle() &&
-               !pPlayerPed->IsInJetpackMode())
-            {
-                return STATE_FIXED;
-            }
+        case WidgetIDs::WIDGET_HANDBRAKE:
+        case WidgetIDs::WIDGET_HORN:
+        case WidgetIDs::WIDGET_CAM_TOGGLE:
+        case WidgetIDs::WIDGET_VEHICLE_STEER_LEFT:
+        case WidgetIDs::WIDGET_VEHICLE_STEER_RIGHT:
+        case WidgetIDs::WIDGET_VEHICLE_STEER_ANALOG:
+        case WidgetIDs::WIDGET_CAR_SHOOT:
+        case WidgetIDs::WIDGET_NITRO:
+        case WidgetIDs::WIDGET_HYDRAULICS:
+        case WidgetIDs::WIDGET_AUTO_HYDRAULICS:
+        case WidgetIDs::WIDGET_DRIVE_HYBRID:
+        case WidgetIDs::WIDGET_VEHICLE_SHOOT_LEFT:
+        case WidgetIDs::WIDGET_VEHICLE_SHOOT_RIGHT:
+        case WidgetIDs::WIDGET_VC_SHOOT:
+        case WidgetIDs::WIDGET_VC_SHOOT_ALT:
+        case WidgetIDs::WIDGET_AIR_GUN:
+        case WidgetIDs::WIDGET_ROCKET:
+        case WidgetIDs::WIDGET_VEHICLE_BOMB:
+        case WidgetIDs::WIDGET_VEHICLE_TURRET_LEFT:
+        case WidgetIDs::WIDGET_VEHICLE_TURRET_RIGHT:
+        case WidgetIDs::WIDGET_VEHICLE_SLIDER_LEFT_BUTTON:
+        case WidgetIDs::WIDGET_VEHICLE_SLIDER_RIGHT_BUTTON:
+        case WidgetIDs::WIDGET_SWIPE_RADIO:
+            if (edVehicle) return STATE_NONE;
+            if (edOnFoot || !inVehOrJet) return STATE_FIXED;
             break;
-        case WidgetIDs::WIDGET_ENTER_CAR:
-            if(pPlayerPed->IsInJetpackMode()) return STATE_NONE;
 
-            if(pNetGame)
+        case WidgetIDs::WIDGET_ENTER_CAR:
+            if (edOnFoot || edVehicle) return STATE_NONE;
+            if (pPlayerPed->IsInJetpackMode()) return STATE_NONE;
+            if (pNetGame)
             {
                 CVehiclePool *pVehiclePool = pNetGame->GetVehiclePool();
-                if(pVehiclePool)
+                if (pVehiclePool)
                 {
                     VEHICLEID vehicleId = pVehiclePool->FindNearestToLocalPlayerPed();
-                    if(vehicleId == INVALID_VEHICLE_ID) return STATE_FIXED;
-
-                    if(vehicleId != INVALID_VEHICLE_ID)
+                    if (vehicleId == INVALID_VEHICLE_ID) return STATE_FIXED;
+                    CVehicle *pVehicle = pVehiclePool->GetAt(vehicleId);
+                    if (pVehicle && pVehicle->m_pVehicle &&
+                        !pPlayerPed->IsInVehicle() &&
+                        pVehicle->m_pVehicle->GetDistanceFromLocalPlayerPed() > 10.0f)
                     {
-                        CVehicle *pVehicle = pVehiclePool->GetAt(vehicleId);
-                        if(pVehicle)
-                        {
-                            if(!pPlayerPed->IsInVehicle() &&
-                               pVehicle->m_pVehicle->GetDistanceFromLocalPlayerPed() > 10.0f)
-                            {
-                                return STATE_FIXED;
-                            }
-                        }
+                        return STATE_FIXED;
                     }
                 }
             }
             break;
     }
-
     return STATE_NONE;
 }
 
@@ -711,10 +735,12 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
 
     if(pNetGame)
     {
-        switch(ProcessFixedWidget(thiz))
+        if (ProcessFixedWidget(thiz) == STATE_FIXED)
         {
-            case STATE_NONE: break;
-            case STATE_FIXED: return;
+            thiz->m_bEnabled = false;
+            thiz->m_bCachedEnabled = false;
+            ResetSuppressedWidgetTouch(thiz, nullptr);
+            return;
         }
     }
 
@@ -754,7 +780,7 @@ void CWidgetButton__Update_hook(CWidgetButton* thiz) {
     const float padMaxY = std::max(thiz->m_RectPaddedScreen.top, thiz->m_RectPaddedScreen.bottom);
 
     CPedGTA* rawPed = GamePool_FindPlayerPed();
-    const bool inVehicle = (rawPed != nullptr) && rawPed->IsInVehicle();
+    const bool inVehicle = SampUiController::IsHudEditorVehicle() || (!SampUiController::IsHudEditorOnFoot() && (rawPed != nullptr) && rawPed->IsInVehicle());
 
     WidgetOverrideEntry ov{};
     WidgetBaselineSnapshot base{};

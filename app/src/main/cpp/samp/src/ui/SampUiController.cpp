@@ -5,6 +5,10 @@
 
 #include "gui/gui.h"
 #include "main.h"
+#include "game/game.h"
+#include "java/jniutil.h"
+extern CGame* pGame;
+extern CJavaWrapper* pJavaWrapper;
 
 extern UI* pUI;
 
@@ -150,7 +154,18 @@ bool SampUiController::OnTouchEvent(int type, int posX, int posY) {
         return true;
     }
     if (action == NativeRadarCrosshair::ActionOpenLargeMap) {
-        RadarCrosshair().SetLargeMapOpen(true);
+        RadarCrosshair().SetLargeMapOpen(false);
+        if (pJavaWrapper) {
+            float px = 0.0f, py = 0.0f;
+            if (pGame) {
+                CPlayerPed* ped = pGame->FindPlayerPed();
+                if (ped && ped->m_pPed) {
+                    CVector pos = ped->m_pPed->GetPosition();
+                    px = pos.x; py = pos.y;
+                }
+            }
+            pJavaWrapper->ShowFullMapOverlay(px, py);
+        }
         return true;
     }
 
@@ -188,4 +203,14 @@ void SampUiController::CloseSettingsMenu() {
 
 bool SampUiController::IsSettingsMenuOpen() {
     return SettingsMenu().IsOpen();
+}
+
+bool SampUiController::IsHudEditorOnFoot() {
+    return s_enabled && SettingsMenu().IsOpen() &&
+           SettingsMenu().GetEditorPage() == NativeSettingsMenu::EditorOnFoot;
+}
+
+bool SampUiController::IsHudEditorVehicle() {
+    return s_enabled && SettingsMenu().IsOpen() &&
+           SettingsMenu().GetEditorPage() == NativeSettingsMenu::EditorVehicle;
 }

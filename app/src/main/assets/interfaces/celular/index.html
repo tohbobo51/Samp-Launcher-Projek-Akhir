@@ -1222,6 +1222,49 @@
             margin-bottom: 8px;
         }
 
+
+        /* Camera Live Viewfinder inside Phone Frame */
+        .phone-frame.camera-active {
+            background: transparent !important;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25) !important;
+        }
+        .phone-frame.camera-active .phone-screen {
+            background: transparent !important;
+        }
+        .phone-frame.camera-active .wallpaper-layer,
+        .phone-frame.camera-active .wallpaper-scrim {
+            display: none !important;
+        }
+        .phone-frame.camera-active .cam-viewfinder {
+            background: transparent !important;
+            border: 2px dashed rgba(255, 255, 255, 0.5) !important;
+        }
+        .cam-focus-reticle {
+            position: absolute;
+            width: 58px;
+            height: 58px;
+            border: 2px solid #facc15;
+            border-radius: 8px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            display: none;
+            z-index: 10;
+        }
+        .gojek-accent {
+            color: #00aa13 !important;
+        }
+        .gojek-btn {
+            background: #00aa13 !important;
+            color: #fff !important;
+            border: none;
+            border-radius: 12px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .gojek-btn:active {
+            transform: scale(0.97);
+        }
+
     </style>
 </head>
 <body>
@@ -1848,7 +1891,7 @@
         bank: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 10h18L12 4 3 10ZM5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/></svg>`,
         spotify: `<svg viewBox="0 0 24 24" fill="none" stroke="#0b141a" stroke-width="2.2"><path d="M6 9c4-1.2 8.2-1 12 .8"/><path d="M7 13c3.4-.9 6.8-.7 10 .7"/><path d="M8 16.5c2.6-.7 5.2-.5 7.6.5"/></svg>`,
         gps: `<svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" fill="#ef4444"/><circle cx="12" cy="10" r="2.6" fill="#fff"/></svg>`,
-        uber: `<svg viewBox="0 0 24 24"><text x="12" y="15.5" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800" font-family="sans-serif">Uber</text></svg>`,
+        gojek: `<img src="images/gojek.png" style="width:26px;height:26px;object-fit:contain;display:block;">`,
         yellow: `<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2"><path d="M20 12v7a1 1 0 0 1-1 1h-7l-8-8 8-8h7a1 1 0 0 1 1 1v7Z"/><circle cx="15" cy="9" r="1.4" fill="#111"/></svg>`,
         kontak: `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"/></svg>`,
         x: `<svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" fill="#fff" font-size="16" font-weight="800" font-family="sans-serif">𝕏</text></svg>`,
@@ -1867,7 +1910,7 @@
         { key: "bank", label: "Bank", bg: "#1d4ed8", icon: "bank", cmd: "/bank" },
         { key: "spotify", label: "Spotify", bg: "#1db954", icon: "spotify", cmd: "/radio" },
         { key: "gps", label: "GPS", bg: "#f3f4f6", icon: "gps", cmd: "/gps" },
-        { key: "uber", label: "Uber", bg: "#090a0c", icon: "uber", cmd: "/taxi" },
+        { key: "gojek", label: "Gojek", bg: "#00aa13", icon: "gojek", cmd: "" },
         { key: "yellow", label: "Yellow", bg: "#facc15", icon: "yellow", cmd: "/iklan" },
         { key: "kontak", label: "Kontak", bg: "#64748b", icon: "kontak", cmd: "/contacts" },
         { key: "x", label: "X", bg: "#090a0c", icon: "x", cmd: "/twt" },
@@ -1890,6 +1933,9 @@
 
     function openAppByKey(key) {
         setLandscapeVideo(false);
+        if (activeView === "kamera" && key !== "kamera") {
+            phoneFrame.classList.remove("camera-active");
+        }
         if (key === "wa") { waTab = "chat"; showWhatsApp(); return; }
         if (key === "kamera") { showCameraApp(); return; }
         if (key === "galeri") { showGaleriApp(); return; }
@@ -1897,8 +1943,12 @@
         if (key === "yt") { showYouTubeApp(); return; }
         if (key === "kontak") { showContactsApp(); return; }
         if (key === "call") { showDialerApp(); return; }
+        if (key === "car") { runCmd("/app mv"); closePhone(); return; }
         if (key === "bank") { sendPacket(EV_BANK_DATA, {}); showBankApp(); return; }
-        if (key === "uber") { sendPacket(EV_TAXI_LIST, {}); showUberApp(); return; }
+        if (key === "gojek" || key === "uber") { sendPacket(EV_TAXI_LIST, {}); showGojekApp(); return; }
+        if (key === "spotify") { showSpotifyApp(); return; }
+        if (key === "yellow") { showYellowPagesApp(); return; }
+        if (key === "market") { showMarketApp(); return; }
         if (key === "x") { sendPacket(EV_TWT_FEED, {}); showXApp(); return; }
         if (key === "gps") { showMapsApp(); return; }
         if (key === "airdrop") { sendPacket(EV_NEARBY_PLAYERS, {}); showAirDropApp(); return; }
@@ -1933,7 +1983,8 @@
     function showHome() {
         activeView = "home";
         setLandscapeVideo(false);
-        if (ytTimer) { clearInterval(ytTimer); ytTimer = null; }
+        phoneFrame.classList.remove("camera-active");
+        cleanupYouTubePlayer();
         homeScreen.classList.remove("hidden");
         appViewport.classList.add("hidden");
         appViewport.innerHTML = "";
@@ -2057,60 +2108,83 @@
         activeView = "kamera";
         homeScreen.classList.add("hidden");
         setScreenClass("solid-black");
-        const lastPhoto = state.galleryPhotos[0];
+        phoneFrame.classList.add("camera-active");
+
+        const lastPhoto = state.galleryPhotos[0] || null;
         appViewport.innerHTML = `
             <div class="app-bar" style="border-bottom-color:rgba(255,255,255,0.06);">
                 <button class="nav-link-btn" id="camBack">‹ Beranda</button>
-                <div class="app-bar-title" style="font-size:14px;">Kamera GTA</div>
+                <div class="app-bar-title" style="font-size:14px;color:#facc15;">📷 Kamera Live</div>
                 <button class="nav-link-btn" id="camGridBtn" style="color:${camGrid ? "#facc15" : "#94a3b8"}">Grid</button>
             </div>
-            <div class="cam-viewfinder" style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at center, rgba(15,23,42,0.55), rgba(2,6,23,0.92));">
-                ${lastPhoto ? `<img src="${lastPhoto.dataUrl}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.42;">` : ""}
-                <div style="position:relative;z-index:2;text-align:center;padding:16px;">
-                    <div style="width:54px;height:54px;border-radius:50%;border:2px dashed rgba(250,204,21,0.75);margin:0 auto 10px;display:grid;place-items:center;color:#facc15;font-size:20px;">⌖</div>
-                    <div style="font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 4px #000;">Mode Foto Layar GTA:SA</div>
-                    <div style="font-size:11px;color:#cbd5e1;margin-top:4px;line-height:1.4;">Tekan tombol rana di bawah — HP disembunyikan sejenak untuk memotret dunia game asli.</div>
-                </div>
+            <div class="cam-viewfinder" id="camViewfinder" style="position:relative;background:transparent;cursor:crosshair;">
                 <div class="cam-grid ${camGrid ? "" : "hidden"}" id="camGridOverlay"></div>
+                <div class="cam-focus-reticle" id="camFocusReticle"></div>
                 <div class="cam-flash" id="camFlash"></div>
+                <div style="position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.65);padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800;color:#facc15;pointer-events:none;">
+                    ${camZoom.toFixed(1)}x • ${escapeHtml(camFilter)}
+                </div>
             </div>
             <div class="cam-pills" style="justify-content:center;">
-                ${["Normal", "Warm", "B&W", "Retro"].map((fl) => `<button class="cam-pill ${camFilter === fl ? "active" : ""}" data-filter="${fl}">${fl}</button>`).join("")}
+                ${["Normal", "Hangat", "B&W", "Retro", "Cyber"].map((fl) => `<button class="cam-pill ${camFilter === fl ? "active" : ""}" data-filter="${fl}">${fl}</button>`).join("")}
                 <button class="cam-pill ${camZoom > 1 ? "active" : ""}" id="camZoomBtn">${camZoom.toFixed(1)}x</button>
             </div>
             <div class="cam-controls">
                 <button class="cam-thumb-btn" id="camOpenGal" title="Buka Galeri">
                     ${lastPhoto ? `<img src="${lastPhoto.dataUrl}" alt="">` : ""}
                 </button>
-                <button class="cam-shutter" id="camShutter" title="Ambil Foto Asli GTA"></button>
-                <button class="nav-link-btn" id="camSyncSrv" style="font-size:11.5px;">Tutup</button>
+                <button class="cam-shutter" id="camShutter" title="Ambil Foto"></button>
+                <button class="nav-link-btn" id="camFlipBtn" style="font-size:11.5px;color:#38bdf8;">Lensa ↻</button>
             </div>
         `;
+
         document.getElementById("camBack").addEventListener("click", showHome);
-        document.getElementById("camGridBtn").addEventListener("click", () => { camGrid = !camGrid; showCameraApp(); });
-        document.getElementById("camZoomBtn").addEventListener("click", () => {
-            camZoom = camZoom < 1.4 ? 1.5 : (camZoom < 1.9 ? 2.0 : 1.0);
+        document.getElementById("camGridBtn").addEventListener("click", () => {
+            camGrid = !camGrid;
             showCameraApp();
         });
-        document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => {
+        document.getElementById("camZoomBtn").addEventListener("click", () => {
+            camZoom = camZoom < 1.4 ? 2.0 : (camZoom < 2.9 ? 4.0 : 1.0);
+            showCameraApp();
+        });
+        appViewport.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => {
             camFilter = b.dataset.filter;
             showCameraApp();
         }));
         document.getElementById("camOpenGal").addEventListener("click", showGaleriApp);
-        document.getElementById("camSyncSrv").addEventListener("click", closePhone);
+
+        let camLensMode = 1;
+        document.getElementById("camFlipBtn").addEventListener("click", () => {
+            camLensMode = camLensMode === 1 ? 2 : 1;
+            callBridge("setPhoneCameraLens", camLensMode, camZoom, 0, 0);
+            showToast(camLensMode === 2 ? "Lensa Depan (Selfie)" : "Lensa Belakang");
+        });
+
+        const vf = document.getElementById("camViewfinder");
+        const reticle = document.getElementById("camFocusReticle");
+        vf.addEventListener("click", (e) => {
+            const rect = vf.getBoundingClientRect();
+            reticle.style.left = (e.clientX - rect.left) + "px";
+            reticle.style.top = (e.clientY - rect.top) + "px";
+            reticle.style.display = "block";
+            setTimeout(() => { reticle.style.display = "none"; }, 500);
+        });
+
         document.getElementById("camShutter").addEventListener("click", () => {
-            if (pendingRealCamCapture) return;
-            pendingRealCamCapture = true;
-            if (bridge && typeof bridge.captureGamePhoto === "function") {
+            if (window.XyronPhone && typeof window.XyronPhone.playShutterSound === "function") {
+                window.XyronPhone.playShutterSound();
+            }
+            const flash = document.getElementById("camFlash");
+            if (flash) {
+                flash.classList.add("on");
+                setTimeout(() => flash.classList.remove("on"), 120);
+            }
+            if (bridge && typeof bridge.captureGamePhotoWithMeta === "function") {
+                callBridge("captureGamePhotoWithMeta", camFilter, "Los Santos");
+            } else if (bridge && typeof bridge.captureGamePhoto === "function") {
                 callBridge("captureGamePhoto");
             } else {
-                pendingRealCamCapture = false;
-                const flash = document.getElementById("camFlash");
-                if (flash) {
-                    flash.classList.add("on");
-                    setTimeout(() => flash.classList.remove("on"), 120);
-                }
-                processCapturedImage("");
+                showToast("Foto layar game diambil (Preview)");
             }
         });
     }
@@ -2954,83 +3028,140 @@
         });
     }
 
-    /* ================= YOUTUBE (+ LANDSCAPE FULLSCREEN) ================= */
+    /* ================= YOUTUBE (REAL IFRAME PLAYER) ================= */
+    let realYtPlayer = null;
+    let ytDataTickTimer = null;
+    state.ytHemat = true;
+
+    function cleanupYouTubePlayer() {
+        if (ytDataTickTimer) {
+            clearInterval(ytDataTickTimer);
+            ytDataTickTimer = null;
+        }
+        if (realYtPlayer) {
+            try {
+                if (typeof realYtPlayer.pauseVideo === "function") realYtPlayer.pauseVideo();
+            } catch (_) {}
+        }
+    }
+
+    const REAL_YT_PRESETS = [
+        { code: "JF7d3l6k_0k", title: "Lofi Hip Hop Radio - Beats to Relax/Study", ch: "Lofi Girl", dur: "LIVE", cat: "Musik", grad: "linear-gradient(135deg,#7c2d12,#db2777)" },
+        { code: "dQw4w9WgXcQ", title: "Rick Astley - Never Gonna Give You Up", ch: "Official Music", dur: "3:32", cat: "Musik", grad: "linear-gradient(135deg,#1e1b4b,#2563eb)" },
+        { code: "7wtfhZwyrcc", title: "Imagine Dragons - Believer (Official)", ch: "ImagineDragons", dur: "3:36", cat: "Musik", grad: "linear-gradient(135deg,#064e3b,#16a34a)" },
+        { code: "kJQP7kiw5Fk", title: "Luis Fonsi - Despacito ft. Daddy Yankee", ch: "Luis Fonsi", dur: "4:41", cat: "Musik", grad: "linear-gradient(135deg,#78350f,#d97706)" }
+    ];
+
     function showYouTubeApp() {
         activeView = "yt";
         homeScreen.classList.add("hidden");
         setScreenClass("solid-yt");
+        phoneFrame.classList.remove("camera-active");
 
-        if (ytLandscape && ytActiveVideo) {
-            appViewport.innerHTML = `
-                <div class="yt-fullscreen-wrap">
-                    <div style="width:100%;height:100%;background:${ytActiveVideo.grad};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;">
-                        <div style="font-size:19px;font-weight:800;margin-bottom:8px;">${escapeHtml(ytActiveVideo.title)}</div>
-                        <div style="font-size:12px;color:#e2e8f0;margin-bottom:18px;">${escapeHtml(ytActiveVideo.ch)}</div>
-                        <button id="ytFsPlayBtn" style="width:62px;height:62px;border-radius:50%;border:none;background:rgba(0,0,0,0.55);color:#fff;font-size:24px;cursor:pointer;">${ytPlaying ? "❚❚" : "▶"}</button>
-                        <div style="position:absolute;left:24px;right:64px;bottom:22px;height:4px;background:rgba(255,255,255,0.28);border-radius:99px;overflow:hidden;">
-                            <div id="ytProgBar" style="height:100%;width:${ytProgress}%;background:#ef4444;"></div>
-                        </div>
-                    </div>
-                    <button class="yt-fs-btn" id="ytExitFsBtn" title="Keluar Layar Penuh">⤢</button>
-                </div>
-            `;
-            document.getElementById("ytExitFsBtn").addEventListener("click", () => { setLandscapeVideo(false); showYouTubeApp(); });
-            document.getElementById("ytFsPlayBtn").addEventListener("click", () => { ytPlaying = !ytPlaying; showYouTubeApp(); });
-            return;
-        }
+        const activeVid = ytActiveVideo || REAL_YT_PRESETS[0];
 
-        const vids = YT_VIDEOS.filter((v) => ytFilter === "Semua" || v.cat === ytFilter);
         appViewport.innerHTML = `
-            <div class="app-bar" style="border-bottom:none;">
+            <div class="app-bar" style="background:#0f0f0f;border-bottom:none;">
                 <button class="nav-link-btn" id="ytBack" style="color:#fff;">‹</button>
-                <div style="display:flex;align-items:center;gap:6px;flex:1;font-size:16px;font-weight:800;">
+                <div style="display:flex;align-items:center;gap:6px;flex:1;font-size:15px;font-weight:800;color:#fff;">
                     <span style="display:inline-grid;place-items:center;width:24px;height:17px;border-radius:5px;background:#ef4444;font-size:10px;">▶</span> YouTube
                 </div>
+                <button class="nav-link-btn" id="ytHematBtn" style="font-size:11px;color:${state.ytHemat ? "#4ade80" : "#94a3b8"};">${state.ytHemat ? "Hemat: ON" : "Hemat: OFF"}</button>
             </div>
-            ${ytActiveVideo ? `
-                <div class="yt-player-box" style="background:${ytActiveVideo.grad};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;text-align:center;">
-                    <button id="ytCloseVid" style="position:absolute;left:8px;top:8px;border:none;background:rgba(0,0,0,0.6);color:#fff;width:24px;height:24px;border-radius:50%;cursor:pointer;">✕</button>
-                    <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;padding:0 20px;">${escapeHtml(ytActiveVideo.title)}</div>
-                    <button id="ytPlayToggle" style="width:44px;height:44px;border-radius:50%;border:none;background:rgba(0,0,0,0.55);color:#fff;font-size:18px;cursor:pointer;">${ytPlaying ? "❚❚" : "▶"}</button>
-                    <button class="yt-fs-btn" id="ytEnterFsBtn" style="right:8px;bottom:8px;width:28px;height:28px;font-size:13px;" title="Layar Penuh">[ ]</button>
+            <div style="padding:6px 12px;background:#0f0f0f;">
+                <div style="display:flex;gap:6px;">
+                    <input class="set-input" id="ytSearchInp" type="text" placeholder="Ketik kata kunci / paste ID YouTube..." style="height:34px;font-size:11.5px;background:#272727;border-color:#3f3f3f;">
+                    <button class="nav-link-btn" id="ytSearchGo" style="background:#cc0000;color:#fff;border-radius:8px;padding:0 10px;height:34px;">Putar</button>
                 </div>
-            ` : ""}
-            <div class="yt-chip-row">
+            </div>
+            <div style="padding:8px 12px;background:#0f0f0f;">
+                <div id="ytPlayerBox" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,0.6);">
+                    <div id="ytIframeMount" style="width:100%;height:100%;"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:#94a3b8;">
+                    <span id="ytTitleLbl" style="font-weight:700;color:#f1f1f1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px;">${escapeHtml(activeVid.title)}</span>
+                    <span style="color:#38bdf8;">${state.ytHemat ? "240p (±1 MB/mnt)" : "720p"}</span>
+                </div>
+            </div>
+            <div class="yt-chip-row" style="background:#0f0f0f;">
                 ${["Semua", "Musik", "Roleplay", "Gaming"].map((c) => `<button class="yt-chip ${ytFilter === c ? "active" : ""}" data-ytcat="${c}">${c}</button>`).join("")}
             </div>
-            <div class="scroll-pane">
-                ${vids.map((v) => `
-                    <div class="yt-card" data-ytid="${v.id}">
-                        <div class="yt-thumb" style="background:${v.grad};">
-                            <div style="font-weight:800;font-size:14px;padding:0 16px;text-align:center;">${escapeHtml(v.title)}</div>
-                            <span class="yt-dur">${v.dur}</span>
+            <div class="scroll-pane" style="background:#0f0f0f;padding:0 12px 14px;">
+                ${REAL_YT_PRESETS.filter((v) => ytFilter === "Semua" || v.cat === ytFilter).map((v) => `
+                    <div class="yt-card" data-ytcode="${v.code}" style="display:flex;gap:10px;padding:8px;border-radius:10px;background:#181818;margin-bottom:8px;cursor:pointer;">
+                        <div style="width:100px;height:56px;border-radius:8px;background:${v.grad};flex-shrink:0;position:relative;overflow:hidden;display:grid;place-items:center;color:#fff;">
+                            <span style="font-size:18px;">▶</span>
+                            <span style="position:absolute;right:3px;bottom:3px;background:rgba(0,0,0,0.8);font-size:9.5px;padding:1px 4px;border-radius:3px;">${v.dur}</span>
                         </div>
-                        <div style="margin-top:6px;font-size:12.5px;font-weight:700;">${escapeHtml(v.title)}</div>
-                        <div style="font-size:10.5px;color:#aaaaaa;margin-top:2px;">${escapeHtml(v.ch)} · ${v.views}</div>
-                    </div>`).join("")}
+                        <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;">
+                            <div style="font-size:12px;font-weight:700;color:#f1f1f1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(v.title)}</div>
+                            <div style="font-size:10.5px;color:#aaaaaa;margin-top:2px;">${escapeHtml(v.ch)}</div>
+                        </div>
+                    </div>
+                `).join("")}
             </div>
         `;
+
         document.getElementById("ytBack").addEventListener("click", showHome);
-        appViewport.querySelectorAll("[data-ytcat]").forEach((b) => b.addEventListener("click", () => { ytFilter = b.dataset.ytcat; showYouTubeApp(); }));
-        appViewport.querySelectorAll("[data-ytid]").forEach((b) => b.addEventListener("click", () => {
-            ytActiveVideo = YT_VIDEOS.find((v) => v.id === b.dataset.ytid);
-            ytPlaying = true;
-            if (ytTimer) clearInterval(ytTimer);
-            ytTimer = setInterval(() => {
-                if (ytPlaying) {
-                    ytProgress = (ytProgress + 1) % 100;
-                    const bar = document.getElementById("ytProgBar");
-                    if (bar) bar.style.width = `${ytProgress}%`;
-                }
-            }, 800);
+        document.getElementById("ytHematBtn").addEventListener("click", () => {
+            state.ytHemat = !state.ytHemat;
+            showToast(state.ytHemat ? "Mode Hemat Data Aktif" : "Mode Standar Aktif");
+            showYouTubeApp();
+        });
+
+        appViewport.querySelectorAll("[data-ytcat]").forEach((b) => b.addEventListener("click", () => {
+            ytFilter = b.dataset.ytcat;
             showYouTubeApp();
         }));
-        const playT = document.getElementById("ytPlayToggle");
-        if (playT) playT.addEventListener("click", () => { ytPlaying = !ytPlaying; showYouTubeApp(); });
-        const clV = document.getElementById("ytCloseVid");
-        if (clV) clV.addEventListener("click", () => { ytActiveVideo = null; ytPlaying = false; showYouTubeApp(); });
-        const fsB = document.getElementById("ytEnterFsBtn");
-        if (fsB) fsB.addEventListener("click", () => { setLandscapeVideo(true); showYouTubeApp(); });
+
+        const loadVideoCode = (code, title) => {
+            if (window.XyronPhone && typeof window.XyronPhone.requireInternet === "function") {
+                if (!window.XyronPhone.requireInternet("yt")) return;
+            }
+            ytActiveVideo = { code, title: title || "Video YouTube " + code };
+            const lbl = document.getElementById("ytTitleLbl");
+            if (lbl) lbl.textContent = ytActiveVideo.title;
+
+            cleanupYouTubePlayer();
+
+            const initPlayer = () => {
+                try {
+                    const mount = document.getElementById("ytIframeMount");
+                    if (!mount) return;
+                    mount.innerHTML = `<iframe id="ytIframe" width="100%" height="100%" src="https://www.youtube.com/embed/${encodeURIComponent(code)}?autoplay=1&playsinline=1&rel=0&enablejsapi=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="width:100%;height:100%;border:none;"></iframe>`;
+
+                    ytDataTickTimer = setInterval(() => {
+                        sendPacket(27, { app: "yt", quality: state.ytHemat ? "small" : "medium" });
+                    }, 15000);
+                } catch (_) {}
+            };
+
+            if (window.XyronPhone && typeof window.XyronPhone.ensureYouTubeApi === "function") {
+                window.XyronPhone.ensureYouTubeApi(initPlayer);
+            } else {
+                initPlayer();
+            }
+        };
+
+        appViewport.querySelectorAll("[data-ytcode]").forEach((b) => b.addEventListener("click", () => {
+            const code = b.dataset.ytcode;
+            const item = REAL_YT_PRESETS.find((v) => v.code === code);
+            loadVideoCode(code, item ? item.title : "");
+        }));
+
+        document.getElementById("ytSearchGo").addEventListener("click", () => {
+            const inp = (document.getElementById("ytSearchInp").value || "").trim();
+            if (!inp) return;
+            let code = inp;
+            const m = inp.match(/(?:v=|\/embed\/|youtu\.be\/|\/v\/)([a-zA-Z0-9_-]{11})/);
+            if (m) code = m[1];
+            loadVideoCode(code, "Video: " + code);
+        });
+
+        // Autoplay active video on open
+        if (activeVid && activeVid.code) {
+            loadVideoCode(activeVid.code, activeVid.title);
+        }
     }
 
     /* ================= KONTAK, TELEPON, BANK, AIRDROP, GENERIC ================= */
@@ -3146,154 +3277,190 @@
         activeView = "bank";
         homeScreen.classList.add("hidden");
         setScreenClass("solid-settings");
+        phoneFrame.classList.remove("camera-active");
+
         const bal = serverBank.synced ? serverBank.bank : state.bankBalance;
         const cash = serverBank.synced ? serverBank.cash : 0;
         const hist = (serverBank.synced && Array.isArray(serverBank.history)) ? serverBank.history : [];
+        const hasCard = !!serverBank.hasCard;
+
         appViewport.innerHTML = `
             <div class="app-bar">
                 <button class="nav-link-btn" id="bkBack">‹ Beranda</button>
-                <div class="app-bar-title">Xyron Bank</div>
+                <div class="app-bar-title">M-Banking BAA</div>
                 <button class="nav-link-btn" id="bkRefresh">Segarkan</button>
             </div>
             <div class="scroll-pane">
-                <div class="bank-hero">
-                    <div style="font-size:11px;color:#cbd5e1;">Rekening ${escapeHtml(state.profile.name)}</div>
+                <div class="bank-hero" style="background:linear-gradient(135deg,#1e3a8a,#1e40af);border-radius:16px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,0.3);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span style="font-size:11px;font-weight:800;color:#93c5fd;letter-spacing:0.05em;">BANK ASIA AFRIKA</span>
+                        <span style="font-size:10px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,0.15);color:#fff;">${hasCard ? "DEBIT AKTIF" : "BELUM ADA KARTU"}</span>
+                    </div>
+                    <div style="font-size:11px;color:#cbd5e1;margin-top:6px;">Saldo Rekening Nasabah</div>
                     <div style="font-size:22px;font-weight:900;color:#fff;margin-top:2px;">${formatRp(bal)}</div>
-                    <div class="bank-balances">
-                        <div class="bank-bal-box">
-                            <div style="font-size:10px;color:#94a3b8;">Uang Tunai</div>
+                    <div class="bank-balances" style="margin-top:10px;display:flex;gap:10px;">
+                        <div class="bank-bal-box" style="flex:1;background:rgba(0,0,0,0.25);border-radius:10px;padding:8px;">
+                            <div style="font-size:10px;color:#94a3b8;">Uang Tunai (Cash)</div>
                             <div style="font-size:13px;font-weight:800;color:#4ade80;">${formatRp(cash)}</div>
                         </div>
-                        <div class="bank-bal-box">
-                            <div style="font-size:10px;color:#94a3b8;">No. Rekening</div>
-                            <div style="font-size:12px;font-weight:700;color:#e2e8f0;">${escapeHtml(state.settings.phoneNumber)}</div>
+                        <div class="bank-bal-box" style="flex:1;background:rgba(0,0,0,0.25);border-radius:10px;padding:8px;">
+                            <div style="font-size:10px;color:#94a3b8;">No. Kartu Debit</div>
+                            <div style="font-size:12px;font-weight:700;color:#e2e8f0;">${hasCard ? "6032 •••• 5486" : "Belum Terdaftar"}</div>
                         </div>
                     </div>
                 </div>
-                <div class="seg-tabs">
-                    <button class="seg-tab ${bankTab === "transfer" ? "active" : ""}" data-bktab="transfer">Transfer</button>
-                    <button class="seg-tab ${bankTab === "deposit" ? "active" : ""}" data-bktab="deposit">Setor Tunai</button>
-                    <button class="seg-tab ${bankTab === "withdraw" ? "active" : ""}" data-bktab="withdraw">Tarik Tunai</button>
-                </div>
-                <div class="rp-card">
-                    ${bankTab === "transfer" ? `<input class="set-input" id="bkTarget" type="number" placeholder="ID Pemain Penerima (contoh: 1)" style="margin-bottom:7px;">` : ""}
-                    <input class="set-input" id="bkAmount" type="number" placeholder="Nominal Rp">
-                    <div class="chip-row">
-                        <button class="mini-chip" data-bkamt="50000">+50rb</button>
-                        <button class="mini-chip" data-bkamt="100000">+100rb</button>
-                        <button class="mini-chip" data-bkamt="500000">+500rb</button>
-                        <button class="mini-chip" data-bkamt="1000000">+1jt</button>
+
+                ${!hasCard ? `
+                    <div class="rp-card" style="margin-top:12px;background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.35);">
+                        <div style="font-size:13.5px;font-weight:800;color:#fca5a5;">⚠️ Kartu Debit BAA Belum Aktif</div>
+                        <div style="font-size:11.5px;color:#cbd5e1;margin:6px 0 10px;line-height:1.4;">
+                            Untuk keamanan finansial, transaksi M-Banking memerlukan Kartu Debit. Silakan buat kartu debit Anda di Petugas Teller Bank Asia Afrika terdekat.
+                        </div>
+                        <button class="rp-btn" id="bkGpsTeller" style="background:#0284c7;margin:0;">Pasang GPS ke Bank Asia Afrika</button>
                     </div>
-                    <button class="rp-btn" id="bkSubmit">${bankTab === "transfer" ? "Kirim Transfer" : (bankTab === "deposit" ? "Setor ke Bank" : "Tarik ke Tunai")}</button>
-                </div>
-                <div class="set-section-label">Mutasi Rekening</div>
+                ` : `
+                    <div class="rp-card" style="margin-top:12px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <strong style="font-size:13px;color:#38bdf8;">Transfer Antar Rekening</strong>
+                            <span style="font-size:10.5px;color:#94a3b8;">Limit: Rp 2.500.000 / hari</span>
+                        </div>
+                        <input class="set-input" id="bkTarget" type="number" placeholder="ID Pemain / No Rekening Tujuan" style="margin-bottom:7px;">
+                        <input class="set-input" id="bkAmount" type="number" placeholder="Nominal Transfer (Rp)">
+                        <div class="chip-row" style="margin:8px 0;">
+                            <button class="mini-chip" data-bkamt="50000">+50rb</button>
+                            <button class="mini-chip" data-bkamt="100000">+100rb</button>
+                            <button class="mini-chip" data-bkamt="500000">+500rb</button>
+                            <button class="mini-chip" data-bkamt="1000000">+1jt</button>
+                        </div>
+                        <button class="rp-btn" id="bkSubmit" style="background:#2563eb;margin-top:4px;">Kirim Transfer (5 KB)</button>
+                        <div style="font-size:10.5px;color:#94a3b8;margin-top:8px;text-align:center;">
+                            Setor &amp; Tarik Tunai dilakukan di Teller / Mesin ATM Bank Asia Afrika.
+                        </div>
+                    </div>
+                `}
+
+                <div class="set-section-label" style="margin-top:14px;">Mutasi Rekening</div>
                 <div class="set-card">
                     ${hist.length ? hist.map((h) => {
                         const a = Number(h.amount || 0);
                         const col = a >= 0 ? "#4ade80" : "#f87171";
                         return `<div class="set-row"><div><div style="font-weight:700;">${escapeHtml(h.title || "Transaksi")}</div></div><span style="font-weight:800;font-size:12px;color:${col};">${a >= 0 ? "+" : "-"}${formatRp(a)}</span></div>`;
-                    }).join("") : `<div class="set-row"><span style="color:#94a3b8;">Belum ada transaksi terbaru</span></div>`}
+                    }).join("") : `<div class="set-row"><span style="color:#94a3b8;">Belum ada riwayat transaksi.</span></div>`}
                 </div>
             </div>
         `;
+
         document.getElementById("bkBack").addEventListener("click", showHome);
         document.getElementById("bkRefresh").addEventListener("click", () => {
             sendPacket(EV_BANK_DATA, {});
             showToast("Memperbarui saldo bank...");
         });
-        appViewport.querySelectorAll("[data-bktab]").forEach((b) => b.addEventListener("click", () => {
-            bankTab = b.dataset.bktab;
-            showBankApp();
-        }));
+
+        const gpsTellerBtn = document.getElementById("bkGpsTeller");
+        if (gpsTellerBtn) gpsTellerBtn.addEventListener("click", () => {
+            sendPacket(EV_GPS_SET, { active: true, x: 1456.6, y: -1010.8, z: 13.5, label: "Bank Pusat BAA" });
+            showToast("GPS diarahkan ke Bank Asia Afrika!");
+        });
+
         appViewport.querySelectorAll("[data-bkamt]").forEach((b) => b.addEventListener("click", () => {
             const inp = document.getElementById("bkAmount");
             if (inp) inp.value = String((Number(inp.value || 0) || 0) + Number(b.dataset.bkamt));
         }));
-        document.getElementById("bkSubmit").addEventListener("click", () => {
+
+        const subBtn = document.getElementById("bkSubmit");
+        if (subBtn) subBtn.addEventListener("click", () => {
+            if (window.XyronPhone && typeof window.XyronPhone.requireInternet === "function") {
+                if (!window.XyronPhone.requireInternet("bank")) return;
+            }
             const amt = Math.round(Number(document.getElementById("bkAmount").value || 0));
             if (amt <= 0) { showToast("Masukkan nominal valid"); return; }
-            if (bankTab === "transfer") {
-                const toVal = (document.getElementById("bkTarget").value || "").trim();
-                const toId = parseInt(toVal, 10);
-                if (!toVal || Number.isNaN(toId) || toId < 0) { showToast("Masukkan ID pemain penerima"); return; }
-                sendPacket(EV_BANK_ACTION, { act: "transfer", amt, to: toId });
-                showToast("Transfer dikirim ke server");
-            } else {
-                sendPacket(EV_BANK_ACTION, { act: bankTab, amt, to: -1 });
-                showToast(bankTab === "deposit" ? "Setor tunai diproses..." : "Tarik tunai diproses...");
-            }
+            if (amt > 2500000) { showToast("Maksimal transfer HP Rp 2.500.000 / transaksi"); return; }
+            const toVal = (document.getElementById("bkTarget").value || "").trim();
+            const toId = parseInt(toVal, 10);
+            if (!toVal || Number.isNaN(toId) || toId < 0) { showToast("Masukkan ID penerima valid"); return; }
+            sendPacket(EV_BANK_ACTION, { act: "transfer", amt, to: toId, source: "phone" });
+            showToast("Transfer Rp " + amt.toLocaleString("id-ID") + " diproses!");
         });
     }
 
-    /* ================= GOJEK / UBER (LIVE CEF) ================= */
-    function showUberApp() {
-        activeView = "uber";
+    function showGojekApp() {
+        activeView = "gojek";
         homeScreen.classList.add("hidden");
         setScreenClass("solid-settings");
+        phoneFrame.classList.remove("camera-active");
+
         const st = serverTaxi;
         const orders = Array.isArray(st.orders) ? [...st.orders].sort((a, b) => Number(a.d || 0) - Number(b.d || 0)) : [];
+
         appViewport.innerHTML = `
             <div class="app-bar">
-                <button class="nav-link-btn" id="ubBack">‹ Beranda</button>
-                <div class="app-bar-title" style="color:#4ade80;">GoXyron Ride</div>
-                <button class="nav-link-btn" id="ubRefresh">Segarkan</button>
+                <button class="nav-link-btn" id="gjBack">‹ Beranda</button>
+                <div class="app-bar-title" style="color:#00aa13;font-weight:900;">Gojek Super-App</div>
+                <button class="nav-link-btn" id="gjRefresh">Segarkan</button>
             </div>
             <div class="scroll-pane">
                 <div class="seg-tabs">
-                    <button class="seg-tab ${uberTab === "passenger" ? "active" : ""}" data-ubtab="passenger" style="${uberTab === "passenger" ? "background:#16a34a;" : ""}">Penumpang</button>
-                    <button class="seg-tab ${uberTab === "driver" ? "active" : ""}" data-ubtab="driver" style="${uberTab === "driver" ? "background:#16a34a;" : ""}">Driver ${st.duty ? "(ON)" : ""}</button>
+                    <button class="seg-tab ${uberTab === "passenger" ? "active" : ""}" data-gjtab="passenger" style="${uberTab === "passenger" ? "background:#00aa13;border-color:#00aa13;" : ""}">Pesan (Penumpang)</button>
+                    <button class="seg-tab ${uberTab === "driver" ? "active" : ""}" data-gjtab="driver" style="${uberTab === "driver" ? "background:#00aa13;border-color:#00aa13;" : ""}">Driver Gojek ${st.duty ? "(ON)" : ""}</button>
                 </div>
                 ${uberTab === "passenger" ? `
-                    <div class="rp-card" style="background:linear-gradient(145deg,#064e3b,#0f172a);border-color:rgba(34,197,94,0.35);">
-                        <div style="font-size:15px;font-weight:800;color:#fff;">Pesan Ojek / Taksi Online</div>
-                        <div style="font-size:11.5px;color:#cbd5e1;margin-top:3px;">ShareLoc kamu akan langsung dikirim ke driver terdekat saat dikonfirmasi.</div>
+                    <div class="rp-card" style="background:linear-gradient(145deg,#064e3b,#0f172a);border-color:rgba(0,170,19,0.35);">
+                        <div style="font-size:15px;font-weight:900;color:#fff;">Pesan Gojek Online</div>
+                        <div style="font-size:11.5px;color:#a7f3d0;margin-top:3px;">
+                            📍 ShareLoc GPS otomatis dikirimkan ke driver terdekat saat pesanan dibuat.
+                        </div>
+                        <div style="display:flex;gap:6px;margin:10px 0;">
+                            <button class="mini-chip active" id="gjSvcRide" style="background:#00aa13;border-color:#00aa13;">🛵 GoRide</button>
+                            <button class="mini-chip" id="gjSvcFood" style="background:#1e293b;">🍔 GoFood</button>
+                            <button class="mini-chip" id="gjSvcSend" style="background:#1e293b;">📦 GoSend</button>
+                        </div>
                         ${st.myStatus === "waiting" ? `
-                            <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(250,204,21,0.14);border:1px solid rgba(250,204,21,0.35);color:#fde047;font-size:12px;font-weight:700;">
-                                Mencari driver terdekat di sekitar kamu...
+                            <div style="margin-top:8px;padding:10px;border-radius:10px;background:rgba(250,204,21,0.14);border:1px solid rgba(250,204,21,0.35);color:#fde047;font-size:12px;font-weight:700;">
+                                🛵 Mencari Driver Gojek terdekat di sekitar kamu...
                             </div>
-                            <button class="rp-btn" id="ubCancelOrder" style="background:#dc2626;">Batalkan Pesanan</button>
+                            <button class="rp-btn" id="gjCancelOrder" style="background:#dc2626;margin-top:8px;">Batalkan Pesanan</button>
                         ` : st.myStatus === "accepted" ? `
-                            <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(34,197,94,0.18);border:1px solid rgba(34,197,94,0.4);color:#bbf7d0;font-size:12px;">
-                                <b>Driver Dikonfirmasi!</b><br>
-                                ${escapeHtml(st.myDriverName || "Driver")} (ID ${st.myDriverId}) sedang menuju lokasimu.
+                            <div style="margin-top:8px;padding:10px;border-radius:10px;background:rgba(34,197,94,0.18);border:1px solid rgba(34,197,94,0.4);color:#bbf7d0;font-size:12px;">
+                                <b>Driver Gojek Menuju Lokasi!</b><br>
+                                ${escapeHtml(st.myDriverName || "Driver")} (ID ${st.myDriverId}) siap menjemput Anda.
                             </div>
-                            <button class="rp-btn" id="ubCancelOrder" style="background:#475569;">Batalkan Pesanan</button>
+                            <button class="rp-btn" id="gjCancelOrder" style="background:#475569;margin-top:8px;">Batalkan Pesanan</button>
                         ` : `
-                            <input class="set-input" id="ubNote" type="text" placeholder="Catatan / Lokasi patokan (opsional)" style="margin-top:10px;">
-                            <button class="rp-btn" id="ubOrderBtn" style="background:#16a34a;">Pesan Ojek / Taksi</button>
+                            <input class="set-input" id="gjNote" type="text" placeholder="Catatan lokasi jemput (contoh: Depan Bank / RS)" style="margin-top:8px;">
+                            <button class="gojek-btn" id="gjOrderBtn" style="width:100%;height:38px;margin-top:8px;font-size:13px;">Pesan Gojek Sekarang (8 KB)</button>
                         `}
                     </div>
                 ` : `
                     <div class="rp-card" style="display:flex;align-items:center;justify-content:space-between;">
                         <div>
                             <div style="font-weight:800;font-size:14px;">Status Driver: <span style="color:${st.duty ? "#4ade80" : "#f87171"}">${st.duty ? "ON-DUTY" : "OFF-DUTY"}</span></div>
-                            <div style="font-size:11px;color:#94a3b8;">Aktifkan untuk menerima order penumpang terdekat</div>
+                            <div style="font-size:11px;color:#94a3b8;">Aktifkan untuk menerima pesanan GoRide/GoFood/GoSend</div>
                         </div>
-                        <button class="ios-switch ${st.duty ? "on" : ""}" id="ubDutyBtn" type="button" style="border:none;cursor:pointer;"></button>
+                        <button class="ios-switch ${st.duty ? "on" : ""}" id="gjDutyBtn" type="button" style="border:none;cursor:pointer;"></button>
                     </div>
                     ${st.activeJob ? `
-                        <div class="rp-card" style="background:rgba(22,163,74,0.16);border-color:rgba(34,197,94,0.45);">
-                            <div style="font-size:11px;font-weight:800;color:#4ade80;text-transform:uppercase;">Penjemputan Aktif</div>
+                        <div class="rp-card" style="background:rgba(0,170,19,0.16);border-color:rgba(0,170,19,0.45);margin-top:8px;">
+                            <div style="font-size:11px;font-weight:800;color:#4ade80;text-transform:uppercase;">Pesanan Aktif</div>
                             <div style="font-size:15px;font-weight:800;margin-top:3px;">${escapeHtml(st.activeJob.name)} (ID ${st.activeJob.pid})</div>
                             <div style="font-size:11.5px;color:#e2e8f0;margin:3px 0;">Jarak: ${Math.round(st.activeJob.d || 0)}m • "${escapeHtml(st.activeJob.note || "-")}"</div>
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-                                <button class="rp-btn" id="ubJobGps" style="background:#0284c7;">ShareLoc GPS</button>
-                                <button class="rp-btn" id="ubJobDone" style="background:#16a34a;">Selesai</button>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px;">
+                                <button class="rp-btn" id="gjJobGps" style="background:#0284c7;margin:0;">ShareLoc GPS</button>
+                                <button class="rp-btn" id="gjJobDone" style="background:#00aa13;margin:0;">Selesai Antar</button>
                             </div>
                         </div>
                     ` : ""}
-                    <div class="set-section-label">Orderan Terdekat (${orders.length})</div>
-                    ${!st.duty ? `<div class="rp-card" style="color:#94a3b8;">Nyalakan ON-DUTY untuk melihat penumpang yang memesan.</div>` :
+                    <div class="set-section-label" style="margin-top:10px;">Orderan Masuk (${orders.length})</div>
+                    ${!st.duty ? `<div class="rp-card" style="color:#94a3b8;">Nyalakan ON-DUTY untuk melihat orderan masuk.</div>` :
                         (orders.length ? orders.map((o) => `
-                            <div class="go-order">
+                            <div class="go-order" style="padding:10px;background:#1e293b;border-radius:12px;margin-bottom:8px;">
                                 <div style="display:flex;justify-content:space-between;align-items:center;">
                                     <b>${escapeHtml(o.name)} (ID ${o.pid})</b>
                                     <span style="font-size:11px;font-weight:800;color:#4ade80;">${Math.round(o.d || 0)} m</span>
                                 </div>
-                                <div style="font-size:11px;color:#94a3b8;margin:2px 0 6px;">HP: ${escapeHtml(o.phone || "-")} • "${escapeHtml(o.note || "Jemput saya")}"</div>
+                                <div style="font-size:11px;color:#94a3b8;margin:3px 0 8px;">HP: ${escapeHtml(o.phone || "-")} • "${escapeHtml(o.note || "Jemput saya")}"</div>
                                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-                                    <button class="rp-btn" data-ubrej="${o.pid}" style="background:#334155;height:33px;margin-top:0;">Tolak</button>
-                                    <button class="rp-btn" data-ubacc="${o.pid}" style="background:#16a34a;height:33px;margin-top:0;">Konfirmasi</button>
+                                    <button class="rp-btn" data-gjrej="${o.pid}" style="background:#334155;height:32px;margin:0;">Tolak</button>
+                                    <button class="rp-btn" data-gjacc="${o.pid}" style="background:#00aa13;height:32px;margin:0;">Terima</button>
                                 </div>
                             </div>
                         `).join("") : `<div class="rp-card" style="color:#94a3b8;">Belum ada pesanan penumpang di sekitar.</div>`)
@@ -3301,170 +3468,51 @@
                 `}
             </div>
         `;
-        document.getElementById("ubBack").addEventListener("click", showHome);
-        document.getElementById("ubRefresh").addEventListener("click", () => {
+
+        document.getElementById("gjBack").addEventListener("click", showHome);
+        document.getElementById("gjRefresh").addEventListener("click", () => {
             sendPacket(EV_TAXI_LIST, {});
-            showToast("Memperbarui daftar order...");
+            showToast("Memperbarui orderan Gojek...");
         });
-        appViewport.querySelectorAll("[data-ubtab]").forEach((b) => b.addEventListener("click", () => {
-            uberTab = b.dataset.ubtab;
-            showUberApp();
+        appViewport.querySelectorAll("[data-gjtab]").forEach((b) => b.addEventListener("click", () => {
+            uberTab = b.dataset.gjtab;
+            showGojekApp();
         }));
-        const ordBtn = document.getElementById("ubOrderBtn");
+
+        const ordBtn = document.getElementById("gjOrderBtn");
         if (ordBtn) ordBtn.addEventListener("click", () => {
-            const note = (document.getElementById("ubNote").value || "").trim();
+            if (window.XyronPhone && typeof window.XyronPhone.requireInternet === "function") {
+                if (!window.XyronPhone.requireInternet("gojek")) return;
+            }
+            const note = (document.getElementById("gjNote").value || "").trim();
             sendPacket(EV_TAXI_ORDER, { note });
-            showToast("Pesanan dikirim ke driver!");
+            showToast("Pesanan Gojek dikirim (ShareLoc aktif)!");
         });
-        const canBtn = document.getElementById("ubCancelOrder");
+        const canBtn = document.getElementById("gjCancelOrder");
         if (canBtn) canBtn.addEventListener("click", () => {
             sendPacket(EV_TAXI_ACTION, { act: "cancel" });
         });
-        const dutyBtn = document.getElementById("ubDutyBtn");
+        const dutyBtn = document.getElementById("gjDutyBtn");
         if (dutyBtn) dutyBtn.addEventListener("click", () => {
             sendPacket(EV_TAXI_DUTY, { on: !serverTaxi.duty });
         });
-        const jobGps = document.getElementById("ubJobGps");
+        const jobGps = document.getElementById("gjJobGps");
         if (jobGps && st.activeJob) jobGps.addEventListener("click", () => {
-            sendPacket(EV_GPS_SET, {
-                active: true,
-                x: Number(st.activeJob.x),
-                y: Number(st.activeJob.y),
-                z: Number(st.activeJob.z || 13.5),
-                label: "Jemput " + st.activeJob.name
-            });
-            showToast("ShareLoc penumpang diarahkan ke GPS!");
+            sendPacket(EV_GPS_SET, { active: true, x: Number(st.activeJob.x || 0), y: Number(st.activeJob.y || 0), z: 13.5, label: "Penumpang " + (st.activeJob.name || "") });
+            showToast("GPS diarahkan ke penumpang!");
         });
-        const jobDone = document.getElementById("ubJobDone");
-        if (jobDone && st.activeJob) jobDone.addEventListener("click", () => {
-            sendPacket(EV_TAXI_ACTION, { act: "complete", pid: st.activeJob.pid });
+        const jobDone = document.getElementById("gjJobDone");
+        if (jobDone) jobDone.addEventListener("click", () => {
+            sendPacket(EV_TAXI_ACTION, { act: "complete" });
+            showToast("Pesanan Gojek diselesaikan!");
         });
-        appViewport.querySelectorAll("[data-ubacc]").forEach((b) => b.addEventListener("click", () => {
-            sendPacket(EV_TAXI_ACTION, { act: "accept", pid: Number(b.dataset.ubacc) });
+        appViewport.querySelectorAll("[data-gjacc]").forEach((b) => b.addEventListener("click", () => {
+            sendPacket(EV_TAXI_ACTION, { act: "accept", pid: Number(b.dataset.gjacc) });
+            showToast("Menerima pesanan!");
         }));
-        appViewport.querySelectorAll("[data-ubrej]").forEach((b) => b.addEventListener("click", () => {
-            sendPacket(EV_TAXI_ACTION, { act: "reject", pid: Number(b.dataset.ubrej) });
+        appViewport.querySelectorAll("[data-gjrej]").forEach((b) => b.addEventListener("click", () => {
+            sendPacket(EV_TAXI_ACTION, { act: "reject", pid: Number(b.dataset.gjrej) });
         }));
-    }
-
-    /* ================= X / TWIT (LIVE CEF) ================= */
-    function showXApp() {
-        activeView = "x";
-        homeScreen.classList.add("hidden");
-        setScreenClass("solid-black");
-        const posts = serverTwit.synced ? serverTwit.posts : [];
-        appViewport.innerHTML = `
-            <div class="app-bar">
-                <button class="nav-link-btn" id="twBack">‹ Beranda</button>
-                <div class="app-bar-title" style="font-size:17px;font-weight:900;">𝕏</div>
-                <button class="nav-link-btn" id="twRefresh">Segarkan</button>
-            </div>
-            <div style="padding:10px 12px;border-bottom:1px solid rgba(255,255,255,0.08);background:#090c12;">
-                <input class="set-input" id="twInput" type="text" maxlength="110" placeholder="Apa yang sedang terjadi di kota?" style="margin-bottom:7px;">
-                <button class="rp-btn" id="twPostBtn" style="margin-top:0;height:34px;background:#1d9bf0;">Posting ke Linimasa</button>
-            </div>
-            <div class="scroll-pane" style="padding:0;">
-                ${posts.length ? posts.map((p) => `
-                    <div class="twt-post">
-                        <div style="display:flex;align-items:center;gap:6px;">
-                            <span style="font-weight:800;color:#fff;font-size:13px;">@${escapeHtml(p.author || "warga")}</span>
-                            <span style="font-size:10.5px;color:#64748b;">#${p.id}</span>
-                        </div>
-                        <div style="font-size:12.5px;color:#e2e8f0;margin-top:4px;line-height:1.45;">${escapeHtml(p.text || "")}</div>
-                        <button class="twt-like-btn" data-twlike="${p.id}">♥ ${Number(p.likes || 0)}</button>
-                    </div>
-                `).join("") : `<div style="padding:24px;text-align:center;color:#64748b;font-size:12.5px;">Belum ada postingan. Jadilah yang pertama nge-post!</div>`}
-            </div>
-        `;
-        document.getElementById("twBack").addEventListener("click", showHome);
-        document.getElementById("twRefresh").addEventListener("click", () => {
-            sendPacket(EV_TWT_FEED, {});
-            showToast("Memuat linimasa X...");
-        });
-        document.getElementById("twPostBtn").addEventListener("click", () => {
-            const txt = (document.getElementById("twInput").value || "").trim();
-            if (!txt) { showToast("Tulis isi tweet dulu"); return; }
-            sendPacket(EV_TWT_POST, { act: "post", text: txt });
-            document.getElementById("twInput").value = "";
-            showToast("Tweet dikirim!");
-        });
-        appViewport.querySelectorAll("[data-twlike]").forEach((b) => b.addEventListener("click", () => {
-            sendPacket(EV_TWT_POST, { act: "like", id: Number(b.dataset.twlike) });
-        }));
-    }
-
-    /* ================= GPS GTA 5 STYLE ================= */
-    function renderMapsCanvas() {
-        const c = document.getElementById("gpsMapCanvas");
-        if (!c) return;
-        const rect = c.getBoundingClientRect();
-        const w = Math.max(240, Math.round(rect.width || c.width));
-        const h = Math.max(200, Math.round(rect.height || c.height));
-        if (c.width !== w || c.height !== h) {
-            c.width = w;
-            c.height = h;
-        }
-        const ctx = c.getContext("2d");
-        ctx.fillStyle = "#16263a";
-        ctx.fillRect(0, 0, w, h);
-
-        const baseSize = Math.max(w, h) * gpsZoom;
-        const left = w * 0.5 - gpsCenterU * baseSize;
-        const top = h * 0.5 - gpsCenterV * baseSize;
-
-        if (gpsMapImageReady) {
-            ctx.drawImage(gpsMapImage, left, top, baseSize, baseSize);
-        } else {
-            ctx.strokeStyle = "rgba(255,255,255,0.08)";
-            for (let g = 0; g <= 10; g++) {
-                ctx.beginPath();
-                ctx.moveTo(left + (g / 10) * baseSize, top);
-                ctx.lineTo(left + (g / 10) * baseSize, top + baseSize);
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.moveTo(left, top + (g / 10) * baseSize);
-                ctx.lineTo(left + baseSize, top + (g / 10) * baseSize);
-                ctx.stroke();
-            }
-        }
-
-        const worldToPx = (wx, wy) => ({
-            px: left + ((wx + 3000) / 6000) * baseSize,
-            py: top + ((3000 - wy) / 6000) * baseSize
-        });
-
-        const cat = GTA5_MAP_CATEGORIES[gpsCatIdx] || GTA5_MAP_CATEGORIES[0];
-        cat.items.forEach((poi, idx) => {
-            const pt = worldToPx(poi.x, poi.y);
-            const selected = idx === gpsPoiIdx && !gpsCustomPin;
-            ctx.beginPath();
-            ctx.arc(pt.px, pt.py, selected ? 8 : 5, 0, Math.PI * 2);
-            ctx.fillStyle = selected ? "#facc15" : cat.color;
-            ctx.fill();
-            ctx.lineWidth = selected ? 2.5 : 1.5;
-            ctx.strokeStyle = "#0b0f18";
-            ctx.stroke();
-        });
-
-        if (serverGps.active) {
-            const pt = worldToPx(serverGps.x, serverGps.y);
-            ctx.beginPath();
-            ctx.arc(pt.px, pt.py, 11, 0, Math.PI * 2);
-            ctx.strokeStyle = "#facc15";
-            ctx.lineWidth = 2.5;
-            ctx.stroke();
-        }
-
-        if (gpsCustomPin) {
-            const pt = worldToPx(gpsCustomPin.x, gpsCustomPin.y);
-            ctx.beginPath();
-            ctx.arc(pt.px, pt.py, 7, 0, Math.PI * 2);
-            ctx.fillStyle = "#ef4444";
-            ctx.fill();
-            ctx.strokeStyle = "#fff";
-            ctx.lineWidth = 2;
-            ctx.stroke();
-        }
     }
 
     function showMapsApp() {
@@ -3684,6 +3732,161 @@
         }));
     }
 
+
+    /* ================= SPOTIFY / RADIO KOTA ================= */
+    function showSpotifyApp() {
+        activeView = "spotify";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        phoneFrame.classList.remove("camera-active");
+
+        const stations = [
+            { name: "Radio Los Santos (West Coast Hip-Hop)", freq: "101.1 FM", genre: "Hip Hop" },
+            { name: "San Fierro Underground (Electronic)", freq: "98.5 FM", genre: "Electronic / Dance" },
+            { name: "Radio Xyron Pantura (Pop Indo & Dangdut)", freq: "105.3 FM", genre: "Dangdut / Pop" },
+            { name: "K-Pop Wave 99.4 FM", freq: "99.4 FM", genre: "K-Pop" },
+            { name: "Lo-Fi Chill Beats Los Santos", freq: "88.8 FM", genre: "Lofi / Relax" }
+        ];
+
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="spBack">‹ Beranda</button>
+                <div class="app-bar-title" style="color:#1db954;font-weight:900;">Spotify Radio</div>
+                <span style="width:48px;"></span>
+            </div>
+            <div class="scroll-pane">
+                <div class="rp-card" style="background:linear-gradient(135deg,#064e3b,#022c22);border-color:#1db954;">
+                    <div style="font-size:12px;color:#86efac;font-weight:800;text-transform:uppercase;">Sedang Memutar</div>
+                    <div style="font-size:16px;font-weight:900;color:#fff;margin-top:2px;">Radio Los Santos 101.1 FM</div>
+                    <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">Koneksi Streaming Audio Kota</div>
+                    <button class="rp-btn" id="spToggleRadio" style="background:#1db954;color:#052e16;font-weight:900;margin-top:10px;">Buka Kontrol Radio Mobil (/app radio)</button>
+                </div>
+                <div class="set-section-label">Stasiun Frekuensi Radio Tersedia</div>
+                <div class="set-card">
+                    ${stations.map((s) => `
+                        <div class="set-row">
+                            <div>
+                                <div style="font-weight:700;">${escapeHtml(s.name)}</div>
+                                <div style="font-size:10.5px;color:#94a3b8;">${escapeHtml(s.genre)} • ${escapeHtml(s.freq)}</div>
+                            </div>
+                            <span class="mini-chip" style="background:#1db954;color:#052e16;font-weight:800;">ON</span>
+                        </div>
+                    `).join("")}
+                </div>
+            </div>
+        `;
+        document.getElementById("spBack").addEventListener("click", showHome);
+        document.getElementById("spToggleRadio").addEventListener("click", () => {
+            runCmd("/app radio");
+            closePhone();
+        });
+    }
+
+    /* ================= YELLOW PAGES / INFO & DARURAT KOTA ================= */
+    function showYellowPagesApp() {
+        activeView = "yellow";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        phoneFrame.classList.remove("camera-active");
+
+        const wib = window.XyronPhone && typeof window.XyronPhone.getWibClockStr === "function" ? window.XyronPhone.getWibClockStr() : "07:00 WIB";
+        const weather = (window.XyronPhone && window.XyronPhone.state) ? window.XyronPhone.state.weather : "Cerah";
+
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="ypBack">‹ Beranda</button>
+                <div class="app-bar-title" style="color:#facc15;font-weight:900;">Yellow Pages &amp; Kota</div>
+                <span style="width:48px;"></span>
+            </div>
+            <div class="scroll-pane">
+                <div class="rp-card" style="background:linear-gradient(135deg,#78350f,#451a03);border-color:#facc15;">
+                    <div style="font-size:11px;color:#fde047;font-weight:800;">WAKTU &amp; CUACA KOTA</div>
+                    <div style="font-size:18px;font-weight:900;color:#fff;margin-top:2px;">${escapeHtml(wib)} • ${escapeHtml(weather)}</div>
+                    <div style="font-size:11px;color:#fde68a;margin-top:3px;">Zona Wilayah: Los Santos (Normal)</div>
+                </div>
+
+                <div class="set-section-label">Panggilan Darurat Cepat</div>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+                    <button class="rp-btn" id="ypPolisi" style="background:#1e40af;margin:0;font-size:11px;">🚓 Polisi 110</button>
+                    <button class="rp-btn" id="ypEms" style="background:#dc2626;margin:0;font-size:11px;">🚑 EMS 119</button>
+                    <button class="rp-btn" id="ypBengkel" style="background:#d97706;margin:0;font-size:11px;">🔧 Bengkel 120</button>
+                </div>
+
+                <div class="set-section-label" style="margin-top:14px;">Pasang Iklan Warga</div>
+                <div class="rp-card">
+                    <input class="set-input" id="ypIklanText" type="text" placeholder="Tulis pengumuman atau jual-beli warga...">
+                    <button class="rp-btn" id="ypSendIklan" style="background:#facc15;color:#0f172a;margin-top:8px;">Kirim Iklan Warga</button>
+                </div>
+            </div>
+        `;
+        document.getElementById("ypBack").addEventListener("click", showHome);
+        document.getElementById("ypPolisi").addEventListener("click", () => {
+            runCmd("/polisi Butuh bantuan darurat!");
+            showToast("Panggilan darurat terkirim ke Polisi 110");
+        });
+        document.getElementById("ypEms").addEventListener("click", () => {
+            runCmd("/ems");
+            showToast("Panggilan darurat terkirim ke EMS 119");
+        });
+        document.getElementById("ypBengkel").addEventListener("click", () => {
+            runCmd("/bengkel");
+            showToast("Panggilan terkirim ke Montir Bengkel 120");
+        });
+        document.getElementById("ypSendIklan").addEventListener("click", () => {
+            const txt = (document.getElementById("ypIklanText").value || "").trim();
+            if (!txt) { showToast("Ketik pesan iklan"); return; }
+            runCmd("/iklan " + txt);
+            showToast("Iklan terkirim!");
+            document.getElementById("ypIklanText").value = "";
+        });
+    }
+
+    /* ================= MARKETPLACE / BURSA KOMODITAS ================= */
+    function showMarketApp() {
+        activeView = "market";
+        homeScreen.classList.add("hidden");
+        setScreenClass("solid-settings");
+        phoneFrame.classList.remove("camera-active");
+
+        const commodities = [
+            { item: "Kayu Pinus Hasil Hutan", price: "Rp 450 / batang", loc: "Pabrik Kayu Flint" },
+            { item: "Ikan Tangkapan Laut", price: "Rp 850 / kg", loc: "Dermaga Santa Maria" },
+            { item: "Biji Besi Mentah Tambang", price: "Rp 1.200 / kg", loc: "Tambang Hunter Quarry" },
+            { item: "Minyak Mentah Bumi", price: "Rp 3.500 / liter", loc: "Kilang Minyak Green Palms" },
+            { item: "Komponen Suku Cadang Mesin", price: "Rp 650 / pcs", loc: "Tech Zone Commerce" }
+        ];
+
+        appViewport.innerHTML = `
+            <div class="app-bar">
+                <button class="nav-link-btn" id="mkBack">‹ Beranda</button>
+                <div class="app-bar-title" style="color:#f97316;font-weight:900;">Pasar Komoditas</div>
+                <span style="width:48px;"></span>
+            </div>
+            <div class="scroll-pane">
+                <div class="rp-card" style="background:linear-gradient(135deg,#7c2d12,#431407);border-color:#f97316;">
+                    <div style="font-size:12px;font-weight:800;color:#fdba74;">BURSA KERJA &amp; HARGA PASAR</div>
+                    <div style="font-size:15px;font-weight:900;color:#fff;margin-top:2px;">Pusat Transaksi Ekonomi Warga</div>
+                    <div style="font-size:11px;color:#fed7aa;margin-top:4px;">
+                        Harga komoditas resmi kota Los Santos dan San Fierro. Transaksi fisik dilakukan di lokasi pabrik atau toko Tech Zone.
+                    </div>
+                </div>
+                <div class="set-section-label">Daftar Harga Komoditas Hari Ini</div>
+                <div class="set-card">
+                    ${commodities.map((c) => `
+                        <div class="set-row">
+                            <div>
+                                <div style="font-weight:700;">${escapeHtml(c.item)}</div>
+                                <div style="font-size:10.5px;color:#94a3b8;">Lokasi: ${escapeHtml(c.loc)}</div>
+                            </div>
+                            <span style="font-size:12px;font-weight:800;color:#4ade80;">${escapeHtml(c.price)}</span>
+                        </div>
+                    `).join("")}
+                </div>
+            </div>
+        `;
+        document.getElementById("mkBack").addEventListener("click", showHome);
+    }
+
     function showGenericApp(app) {
         activeView = "app";
         homeScreen.classList.add("hidden");
@@ -3729,6 +3932,7 @@
             serverBank.synced = true;
             serverBank.cash = Number(d.cash || 0);
             serverBank.bank = Number(d.bank || 0);
+            serverBank.hasCard = !!d.hasCard;
             serverBank.history = Array.isArray(d.history) ? d.history : [];
             if (activeView === "bank") showBankApp();
         } else if (evId === EV_TAXI_LIST) {
@@ -3738,7 +3942,7 @@
             serverTaxi.myDriverName = String(d.myDriverName || "");
             serverTaxi.activeJob = d.activeJob || null;
             serverTaxi.orders = Array.isArray(d.orders) ? d.orders : [];
-            if (activeView === "uber") showUberApp();
+            if (activeView === "gojek" || activeView === "uber") showGojekApp();
         } else if (evId === EV_TWT_FEED) {
             serverTwit.synced = true;
             serverTwit.posts = Array.isArray(d.posts) ? d.posts : [];
@@ -3765,7 +3969,10 @@
         const key = String(target || "").trim().toLowerCase();
         if (!key || key === "phone" || key === "home") { showHome(); return; }
         if (key === "bank") { openAppByKey("bank"); return; }
-        if (key === "taxi" || key === "uber" || key === "gojek") { openAppByKey("uber"); return; }
+        if (key === "taxi" || key === "uber" || key === "gojek") { openAppByKey("gojek"); return; }
+        if (key === "spotify" || key === "radio") { openAppByKey("spotify"); return; }
+        if (key === "yellow" || key === "iklan") { openAppByKey("yellow"); return; }
+        if (key === "market" || key === "shop" || key === "toko") { openAppByKey("market"); return; }
         if (key === "twt" || key === "x" || key === "twitter") { openAppByKey("x"); return; }
         if (key === "airdrop") { openAppByKey("airdrop"); return; }
         if (key === "gps" || key === "map" || key === "maps") { openAppByKey("gps"); return; }

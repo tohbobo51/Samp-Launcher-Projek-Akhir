@@ -685,27 +685,37 @@
     const maxDropWeight = 85;
 
     const ITEM_TYPES = {
-        sanduiche: { id: "sanduiche", itemTypeId: 1, name: "ROTI LAPIS", weight: 0.2, displayWeight: 0.2, image: "images/sandwich.png", action: "/comer" },
-        radio: { id: "radio", itemTypeId: 2, name: "RADIO", weight: 0.5, displayWeight: 0.5, image: "images/radio.png", action: "/radio" },
-        celular: { id: "celular", itemTypeId: 3, name: "PONSEL", weight: 0.2, displayWeight: 0.2, image: "images/phone.png", mode: "phone" },
-        agua: { id: "agua", itemTypeId: 4, name: "AIR MINERAL", weight: 0.5, displayWeight: 0.5, image: "images/water_bottle.png", action: "/beber" },
-        passaporte: { id: "passaporte", itemTypeId: 5, name: "KTP / ID", weight: 0.05, displayWeight: 0.05, image: "images/id_card.png", action: "/lihatkta" },
-        dinheiro: { id: "dinheiro", itemTypeId: 6, name: "UANG", weight: 0.0, displayWeight: 0.0, image: "images/money.png", isMoney: true },
-        algema: { id: "algema", itemTypeId: 7, name: "BORGOL", weight: 0.75, displayWeight: 0.75, image: "images/handcuffs.png", action: "/algemar" },
-        repairkit: { id: "repairkit", itemTypeId: 8, name: "REPAIR KIT", weight: 1.0, displayWeight: 1.0, image: "images/repairkit.png", action: "/repair" },
-        lockpick: { id: "lockpick", itemTypeId: 9, name: "LOCKPICK", weight: 0.1, displayWeight: 0.1, image: "images/lockpick.png", action: "/lockpick" }
+        sanduiche:  { id: "sanduiche",  itemTypeId: 1,  name: "ROTI LAPIS",   weight: 0.2,  displayWeight: 0.2,  image: "images/sandwich.png",     action: "/app eat" },
+        radio:      { id: "radio",      itemTypeId: 2,  name: "RADIO HT",     weight: 0.5,  displayWeight: 0.5,  image: "images/radio.png",        action: "/app radio" },
+        celular:    { id: "celular",    itemTypeId: 3,  name: "PONSEL",       weight: 0.2,  displayWeight: 0.2,  image: "images/phone.png",        mode: "phone" },
+        agua:       { id: "agua",       itemTypeId: 4,  name: "AIR MINERAL",  weight: 0.5,  displayWeight: 0.5,  image: "images/water_bottle.png", action: "/app drink" },
+        passaporte: { id: "passaporte", itemTypeId: 5,  name: "KTP / ID",     weight: 0.05, displayWeight: 0.05, image: "images/id_card.png",      action: "/app kta_see" },
+        dinheiro:   { id: "dinheiro",   itemTypeId: 6,  name: "UANG",         weight: 0.0,  displayWeight: 0.0,  image: "images/money.png",        isMoney: true },
+        algema:     { id: "algema",     itemTypeId: 7,  name: "BORGOL",       weight: 0.75, displayWeight: 0.75, image: "images/handcuffs.png",    action: "/app cuff" },
+        repairkit:  { id: "repairkit",  itemTypeId: 8,  name: "REPAIR KIT",   weight: 1.0,  displayWeight: 1.0,  image: "images/repairkit.png",    action: "/app repair" },
+        lockpick:   { id: "lockpick",   itemTypeId: 9,  name: "LOCKPICK",     weight: 0.1,  displayWeight: 0.1,  image: "images/lockpick.png",     action: "/app lockpick" },
+        rokok:      { id: "rokok",      itemTypeId: 10, name: "ROKOK",        weight: 0.05, displayWeight: 0.05, image: "images/rokok.png" },
+        korek:      { id: "korek",      itemTypeId: 11, name: "KOREK API",    weight: 0.03, displayWeight: 0.03, image: "images/korek.png" },
+        kasur:      { id: "kasur",      itemTypeId: 12, name: "KASUR LIPAT",  weight: 2.5,  displayWeight: 2.5,  image: "images/kasur.png" },
+        kopi:       { id: "kopi",       itemTypeId: 13, name: "KOPI PANAS",   weight: 0.25, displayWeight: 0.25, image: "images/kopi.png" },
+        perban:     { id: "perban",     itemTypeId: 14, name: "PERBAN",       weight: 0.1,  displayWeight: 0.1,  image: "images/perban.png" },
+        senter:     { id: "senter",     itemTypeId: 15, name: "SENTER LED",   weight: 0.3,  displayWeight: 0.3,  image: "images/senter.png" },
+        tablet:     { id: "tablet",     itemTypeId: 16, name: "TABLET",       weight: 0.5,  displayWeight: 0.5,  image: "images/tablet.png" },
+        boombox:    { id: "boombox",    itemTypeId: 17, name: "BOOMBOX",      weight: 2.0,  displayWeight: 2.0,  image: "images/boombox.png" },
+        powerbank:  { id: "powerbank",  itemTypeId: 18, name: "POWERBANK",    weight: 0.25, displayWeight: 0.25, image: "images/powerbank.png" },
+        smartwatch: { id: "smartwatch", itemTypeId: 19, name: "SMARTWATCH",   weight: 0.1,  displayWeight: 0.1,  image: "images/smartwatch.png" },
+        kamera:     { id: "kamera",     itemTypeId: 20, name: "KAMERA",       weight: 0.4,  displayWeight: 0.4,  image: "images/kamera.png" },
+        headset:    { id: "headset",    itemTypeId: 21, name: "HEADSET",      weight: 0.35, displayWeight: 0.35, image: "images/headset.png" }
     };
 
     const ITEM_TYPE_BY_ID = {
-        1: ITEM_TYPES.sanduiche,
-        2: ITEM_TYPES.radio,
-        3: ITEM_TYPES.celular,
-        4: ITEM_TYPES.agua,
-        5: ITEM_TYPES.passaporte,
-        6: ITEM_TYPES.dinheiro,
-        7: ITEM_TYPES.algema,
-        8: ITEM_TYPES.repairkit,
-        9: ITEM_TYPES.lockpick
+        1: ITEM_TYPES.sanduiche,   2: ITEM_TYPES.radio,       3: ITEM_TYPES.celular,
+        4: ITEM_TYPES.agua,        5: ITEM_TYPES.passaporte,  6: ITEM_TYPES.dinheiro,
+        7: ITEM_TYPES.algema,      8: ITEM_TYPES.repairkit,   9: ITEM_TYPES.lockpick,
+        10: ITEM_TYPES.rokok,      11: ITEM_TYPES.korek,      12: ITEM_TYPES.kasur,
+        13: ITEM_TYPES.kopi,       14: ITEM_TYPES.perban,     15: ITEM_TYPES.senter,
+        16: ITEM_TYPES.tablet,     17: ITEM_TYPES.boombox,    18: ITEM_TYPES.powerbank,
+        19: ITEM_TYPES.smartwatch, 20: ITEM_TYPES.kamera,     21: ITEM_TYPES.headset
     };
 
     // 5 hotbar slots (0..4) + 25 backpack slots (5..29) = 30 total; 25 ground slots

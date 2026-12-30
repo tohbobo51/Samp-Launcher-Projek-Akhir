@@ -120,7 +120,7 @@ public class RadialMenu {
                 if (activity instanceof SAMP) {
                     ((SAMP) activity).showPhoneOverlay();
                 } else {
-                    dispatchCmd("/c");
+                    dispatchCmd("/app phone");
                 }
                 break;
             case "inv":
@@ -128,7 +128,7 @@ public class RadialMenu {
                 if (activity instanceof SAMP) {
                     ((SAMP) activity).showInventoryOverlay();
                 } else {
-                    dispatchCmd("/m");
+                    dispatchCmd("/app inv");
                 }
                 break;
             case "veh":
@@ -142,59 +142,59 @@ public class RadialMenu {
                 break;
             case "fashion":
                 hide();
-                dispatchCmd("/fashion");
+                dispatchCmd("/app fashion");
                 break;
             case "ktp":
                 hide();
-                dispatchCmd("/doc");
+                dispatchCmd("/app doc");
                 break;
             case "invoice":
                 hide();
-                dispatchCmd("/invoice");
+                dispatchCmd("/app invoice");
                 break;
             case "doc_kta_see":
                 hide();
-                dispatchCmd("/lihatkta");
+                dispatchCmd("/app kta_see");
                 break;
             case "doc_kta_show":
                 hide();
-                dispatchCmd("/showkta");
+                dispatchCmd("/app kta_show");
                 break;
             case "doc_bpjs_see":
                 hide();
-                dispatchCmd("/lihatbpjs");
+                dispatchCmd("/app bpjs_see");
                 break;
             case "doc_bpjs_show":
                 hide();
-                dispatchCmd("/showbpjs");
+                dispatchCmd("/app bpjs_show");
                 break;
             case "doc_sks_see":
                 hide();
-                dispatchCmd("/lihatsks");
+                dispatchCmd("/app sks_see");
                 break;
             case "doc_sks_show":
                 hide();
-                dispatchCmd("/showsks");
+                dispatchCmd("/app sks_show");
                 break;
             case "veh_trunk":
                 hide();
-                dispatchCmd("/trunk");
+                dispatchCmd("/app trunk");
                 break;
             case "veh_hood":
                 hide();
-                dispatchCmd("/hood");
+                dispatchCmd("/app hood");
                 break;
             case "veh_light":
                 hide();
-                dispatchCmd("/lights");
+                dispatchCmd("/app lights");
                 break;
             case "veh_bagasi":
                 hide();
-                dispatchCmd("/bagasi");
+                dispatchCmd("/app bagasi");
                 break;
             case "veh_lock":
                 hide();
-                dispatchCmd("/lock");
+                dispatchCmd("/app lock");
                 break;
             default:
                 hide();

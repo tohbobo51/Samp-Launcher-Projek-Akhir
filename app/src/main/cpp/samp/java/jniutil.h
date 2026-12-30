@@ -44,6 +44,7 @@ public:
     void UpdateHud(int hp, int armour, int eat, int money, int gunId, int ammo);
     void UpdateWeaponWheel(const char* weaponsJson);
     void OnServerEvent(const char* eventName, const char* jsonPayload);
+    void ShowFullMapOverlay(float px, float py);
     void ApplyUiBatch(const char* payload);
 
     void showWithoutReset();

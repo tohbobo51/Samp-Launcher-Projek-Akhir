@@ -843,7 +843,7 @@ extern "C"
 	JNIEXPORT void JNICALL
 	Java_com_xyron_game_main_SAMP_ClickEnterPassengerButton(JNIEnv *env, jobject thiz) 
 	{
-		Xyron::Input::PressVehicleAction();
+		Xyron::Input::RequestPassengerVehicleAction();
 	}
 }
 extern "C"

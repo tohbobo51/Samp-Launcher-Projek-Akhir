@@ -27,6 +27,7 @@ public:
     };
 
     bool IsOpen() const { return m_open; }
+    EditorPage GetEditorPage() const { return m_editorPage; }
     void SetOpen(bool open);
     void Toggle();
     void OpenToTab(Tab tab);
@@ -83,7 +84,7 @@ private:
     void RenderHudEditor(ImDrawList* draw, const ImVec2& displaySize);
     bool OnHudEditorTouch(int type, float fx, float fy);
 
-    std::array<HudControlItem, 9> m_onFootItems{};
+    std::array<HudControlItem, 8> m_onFootItems{};
     std::array<HudControlItem, 9> m_vehicleItems{};
     bool m_hudDefaultsLoaded = false;
 

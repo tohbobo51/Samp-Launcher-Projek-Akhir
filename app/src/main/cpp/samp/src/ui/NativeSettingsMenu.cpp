@@ -244,7 +244,6 @@ void NativeSettingsMenu::ResetHudEditorPage(EditorPage page) {
                 {WidgetIDs::WIDGET_SWAP_WEAPONS, "foot_weapon", "Senjata", 0.88f, 0.22f, 0.090f, 0.15f, 1.0f, 1.0f, false},
                 {WidgetIDs::WIDGET_ENTER_CAR, "foot_enter", "Masuk", 0.72f, 0.64f, 0.075f, 0.13f, 1.0f, 1.0f, false},
                 {-1, "extra_passenger", "Penumpang", 0.64f, 0.64f, 0.068f, 0.12f, 1.0f, 1.0f, false},
-                {-2, "extra_lock", "Kunci", 0.56f, 0.64f, 0.064f, 0.11f, 1.0f, 1.0f, false},
         }};
         RefreshLiveWidgetRects(EditorOnFoot);
         ClearHudWidgetOverrides(false);
@@ -384,7 +383,18 @@ void NativeSettingsMenu::ActivateRow(Tab tab, int rowIndex,
                 g_bHudMapEnabled = !g_bHudMapEnabled;
             } else if (rowIndex == 1) {
                 SetOpen(false);
-                radar.SetLargeMapOpen(true);
+                radar.SetLargeMapOpen(false);
+                if (pJavaWrapper) {
+                    float px = 0.0f, py = 0.0f;
+                    if (pGame) {
+                        CPlayerPed* ped = pGame->FindPlayerPed();
+                        if (ped && ped->m_pPed) {
+                            CVector pos = ped->m_pPed->GetPosition();
+                            px = pos.x; py = pos.y;
+                        }
+                    }
+                    pJavaWrapper->ShowFullMapOverlay(px, py);
+                }
             } else if (rowIndex == 2) {
                 radar.SetNorthUp(!radar.IsNorthUp());
             } else if (rowIndex == 3) {
@@ -530,7 +540,7 @@ void NativeSettingsMenu::RenderHudEditor(ImDrawList* draw, const ImVec2& display
     }
 
     const char* hint = (m_editorPage == EditorOnFoot)
-            ? "Seret tombol (termasuk Penumpang & Kunci berbingkai kuning) untuk atur posisi"
+            ? "Seret tombol on-foot (termasuk Penumpang berbingkai kuning) untuk atur posisi"
             : "Seret tombol kendaraan (termasuk Kunci berbingkai kuning) untuk atur posisi";
     const float hfs = 14.5f * s;
     const ImVec2 hsz = font->CalcTextSizeA(hfs, 960.0f, 0.0f, hint);

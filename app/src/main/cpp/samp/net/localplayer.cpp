@@ -985,8 +985,8 @@ bool CLocalPlayer::Process()
 			}
 			else
 			{
-				if (!bIsShowPassengerButt) {
-					pJavaWrapper->togglePassengerButton(true);
+				if (bIsShowPassengerButt) {
+					pJavaWrapper->togglePassengerButton(false);
 				}
 				if (m_pPlayerPed->IsAPassenger()) {
 					if (bIsShowLockButt) {

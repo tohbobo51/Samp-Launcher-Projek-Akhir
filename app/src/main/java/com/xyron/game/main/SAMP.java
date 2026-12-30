@@ -104,7 +104,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     public static final String EXTRA_NICKNAME = "nickname";
     private static final String PHONE_OVERLAY_URL = "file:///android_asset/interfaces/celular/index.html";
     private static final String INVENTORY_OVERLAY_URL = "file:///android_asset/interfaces/inventario/index.html";
-    private static final String MAP_OVERLAY_URL = "file:///android_asset/interfaces/map/index.html";
+    private static final String MAP_OVERLAY_URL = "file:///android_asset/interfaces/map/index.html?mode=full";
+    private static final String BANK_OVERLAY_URL = "file:///android_asset/interfaces/bank/index.html";
     private static final String WEAPON_WHEEL_OVERLAY_URL = "file:///android_asset/interfaces/weapon_wheel/index.html";
     private static final String SHOP_OVERLAY_URL = "file:///android_asset/interfaces/toko/index.html";
     private static final long AUTOMATIC_PAUSE_RESUME_SUPPRESSION_RELEASE_DELAY_MS = 1600L;
@@ -164,6 +165,13 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private WebView webshop;
     private WebView webAuth;
     private volatile String lastAuthPacket;
+    private WebView webBank;
+    private boolean bankOverlayVisible = false;
+    private volatile String lastBankResultPacket;
+    private boolean fullMapOverlayActive = false;
+    private float fullMapPlayerX = 0.0f;
+    private float fullMapPlayerY = 0.0f;
+    private boolean playerIsAdminCached = false;
     private FrameLayout framewebshop;
     private RuntimeOverlayBridge runtimeOverlayBridge;
     private View overlayBlurScrim;
@@ -1575,7 +1583,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     public void onClick(View view)
                     {
                         Log.i("LogCat","Called change RadialVehicles");
-                        sendCommandV("/mv".getBytes(StandardCharsets.UTF_8));
+                        sendCommandV("/app mv".getBytes(StandardCharsets.UTF_8));
                     }
                 });
                 hud_main.findViewById(R.id.btn_1).setOnClickListener(new View.OnClickListener()
@@ -1684,6 +1692,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 hideMapOverlayInternal();
                 hideWeaponWheelOverlayInternal();
                 hideShopOverlayInternal();
+                hideBankOverlayInternal();
                 setOverlayBlurEnabledInternal(false);
                 hideHudSettingsPanel();
                 hud_main.setVisibility(View.GONE);
@@ -1741,17 +1750,13 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 ammoText = hud_main.findViewById(R.id.ammo);
 
                 //Fist Update
-
-
-                if(gunId == 0)
-                {
-                    hud_main.findViewById(R.id.WeaponShowLayout).setVisibility(View.VISIBLE);
-                    hud_main.findViewById(R.id.Fist).setVisibility(View.VISIBLE);
+                View wepLayout = hud_main.findViewById(R.id.WeaponShowLayout);
+                View fistView = hud_main.findViewById(R.id.Fist);
+                if (wepLayout != null) {
+                    wepLayout.setVisibility(isAnyModalOverlayVisible() ? View.INVISIBLE : View.VISIBLE);
                 }
-                else
-                {
-                    hud_main.findViewById(R.id.WeaponShowLayout).setVisibility(View.VISIBLE);
-                    hud_main.findViewById(R.id.Fist).setVisibility(View.GONE);
+                if (fistView != null) {
+                    fistView.setVisibility(gunId == 0 ? View.VISIBLE : View.GONE);
                 }
 
 
@@ -1900,6 +1905,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         webView.setHapticFeedbackEnabled(false);
         webView.setOnLongClickListener(v -> true);
         webView.addJavascriptInterface(runtimeOverlayBridge, "Android");
+        webView.addJavascriptInterface(runtimeOverlayBridge, "XyronBridge");
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
@@ -1939,6 +1945,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 }
                 if (view == webshop && lastShopPacket != null) {
                     evaluateOverlayJavascript(webshop, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastShopPacket) + ");");
+                }
+                if (view == webMiniMap) {
+                    pushFullMapInitState();
                 }
             }
         });
@@ -2105,6 +2114,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 lastAuthPacket = packetJson;
             }
             if (hud_main == null) return;
+            hud_main.setVisibility(View.VISIBLE);
             if (webAuth == null) {
                 webAuth = new WebView(this);
                 android.webkit.WebSettings ws = webAuth.getSettings();
@@ -2135,6 +2145,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             }
             webAuth.setVisibility(View.VISIBLE);
             webAuth.bringToFront();
+            refreshRuntimeChrome();
             if (lastAuthPacket != null) {
                 evaluateOverlayJavascript(
                         webAuth,
@@ -2149,6 +2160,128 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             if (webAuth != null) {
                 webAuth.setVisibility(View.GONE);
             }
+            if (hud_main != null && iShowHud != 1) {
+                hud_main.setVisibility(View.GONE);
+            }
+            refreshRuntimeChrome();
+        });
+    }
+
+    private boolean isAuthOverlayVisible() {
+        return webAuth != null && webAuth.getVisibility() == View.VISIBLE;
+    }
+
+    public void showBankOverlay() {
+        runOnUiThread(() -> {
+            if (hud_main == null) return;
+            hideHudSettingsPanel();
+            hidePhoneOverlayInternal();
+            hideInventoryOverlayInternal();
+            hideShopOverlayInternal();
+            hideMapOverlayInternal();
+            hideWeaponWheelOverlayInternal();
+            if (webBank == null) {
+                webBank = new WebView(this);
+                android.webkit.WebSettings ws = webBank.getSettings();
+                ws.setJavaScriptEnabled(true);
+                ws.setDomStorageEnabled(true);
+                ws.setAllowFileAccess(true);
+                ws.setAllowFileAccessFromFileURLs(true);
+                webBank.setBackgroundColor(Color.TRANSPARENT);
+                webBank.addJavascriptInterface(runtimeOverlayBridge, "Android");
+                webBank.addJavascriptInterface(runtimeOverlayBridge, "XyronBridge");
+                webBank.setWebViewClient(new android.webkit.WebViewClient() {
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        if (lastBankPacket != null) {
+                            evaluateOverlayJavascript(view, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastBankPacket) + ");");
+                        }
+                        if (lastAtmPacket != null) {
+                            evaluateOverlayJavascript(view, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastAtmPacket) + ");");
+                        }
+                    }
+                });
+                ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                );
+                hud_main.addView(webBank, lp);
+                webBank.loadUrl(BANK_OVERLAY_URL);
+            }
+            bankOverlayVisible = true;
+            webBank.setVisibility(View.VISIBLE);
+            webBank.bringToFront();
+            refreshRuntimeChrome();
+            if (lastBankPacket != null) {
+                evaluateOverlayJavascript(webBank, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastBankPacket) + ");");
+            }
+            if (lastAtmPacket != null) {
+                evaluateOverlayJavascript(webBank, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastAtmPacket) + ");");
+            }
+        });
+    }
+
+    private void hideBankOverlayInternal() {
+        bankOverlayVisible = false;
+        if (webBank != null) {
+            webBank.setVisibility(View.GONE);
+        }
+        refreshRuntimeChrome();
+    }
+
+    private void pushFullMapInitState() {
+        if (webMiniMap == null) return;
+        try {
+            JSONObject initObj = new JSONObject();
+            initObj.put("x", fullMapPlayerX);
+            initObj.put("y", fullMapPlayerY);
+            initObj.put("isAdmin", playerIsAdminCached);
+            initObj.put("mode", "full");
+            evaluateOverlayJavascript(
+                    webMiniMap,
+                    "window.XyronMapInit&&window.XyronMapInit(" + initObj.toString() + ");"
+            );
+            if (lastGpsPacket != null) {
+                evaluateOverlayJavascript(
+                        webMiniMap,
+                        "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastGpsPacket) + ");"
+                );
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public void showFullMapOverlay(float px, float py) {
+        runOnUiThread(() -> {
+            fullMapPlayerX = px;
+            fullMapPlayerY = py;
+            hideHudSettingsPanel();
+            hidePhoneOverlayInternal();
+            hideInventoryOverlayInternal();
+            hideShopOverlayInternal();
+            hideBankOverlayInternal();
+            hideWeaponWheelOverlayInternal();
+            WebView overlay = ensureRuntimeOverlayConfigured("map");
+            if (framewebMiniMap == null || overlay == null) return;
+            ViewGroup.LayoutParams rawLp = framewebMiniMap.getLayoutParams();
+            if (rawLp instanceof androidx.constraintlayout.widget.ConstraintLayout.LayoutParams) {
+                androidx.constraintlayout.widget.ConstraintLayout.LayoutParams clp =
+                        (androidx.constraintlayout.widget.ConstraintLayout.LayoutParams) rawLp;
+                clp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                clp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                clp.setMargins(0, 0, 0, 0);
+                clp.topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID;
+                clp.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID;
+                clp.startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID;
+                clp.endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID;
+                framewebMiniMap.setLayoutParams(clp);
+            }
+            fullMapOverlayActive = true;
+            framewebMiniMap.setVisibility(View.VISIBLE);
+            overlay.setVisibility(View.VISIBLE);
+            framewebMiniMap.bringToFront();
+            updateRuntimeOverlayExecutionState();
+            refreshRuntimeChrome();
+            pushFullMapInitState();
         });
     }
 
@@ -2358,6 +2491,15 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             hideShopOverlay();
             return true;
         }
+        if (bankOverlayVisible) {
+            hideBankOverlayInternal();
+            sendCustomPacketSafe(16, "{\"act\":\"close_session\"}");
+            return true;
+        }
+        if (fullMapOverlayActive) {
+            hideMapOverlayInternal();
+            return true;
+        }
         if (RadialMenu.menuVisible) {
             mRadialMenu.hide();
             return true;
@@ -2379,6 +2521,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         destroyWebView(webMiniMap);
         destroyWebView(webWeaponWheel);
         destroyWebView(webshop);
+        destroyWebView(webBank);
     }
 
     private void destroyWebView(WebView webView) {
@@ -2443,11 +2586,27 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         return option.getAddress();
     }
 
+    private boolean isAnyModalOverlayVisible() {
+        return fullMapOverlayActive
+                || bankOverlayVisible
+                || isAuthOverlayVisible()
+                || isPhoneOverlayVisible()
+                || isInventoryOverlayVisible()
+                || isWeaponWheelOverlayVisible()
+                || isShopOverlayVisible()
+                || isLegacyCreatorVisible()
+                || isHudSettingsVisible();
+    }
+
     private void showMapOverlayInternal() {
-        hideMapOverlayInternal();
+        if (!fullMapOverlayActive) {
+            hideMapOverlayInternal();
+        }
     }
 
     private void hideMapOverlayInternal() {
+        boolean wasActive = fullMapOverlayActive;
+        fullMapOverlayActive = false;
         if (framewebMiniMap != null) {
             framewebMiniMap.setVisibility(View.GONE);
         }
@@ -2455,20 +2614,27 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             webMiniMap.setVisibility(View.GONE);
         }
         updateRuntimeOverlayExecutionState();
+        if (wasActive) {
+            refreshRuntimeChrome();
+        }
     }
 
     private void refreshRuntimeChrome() {
-        boolean modalVisible = isPhoneOverlayVisible()
-                || isInventoryOverlayVisible()
-                || isWeaponWheelOverlayVisible()
-                || isShopOverlayVisible()
-                || isLegacyCreatorVisible()
-                || isHudSettingsVisible();
+        boolean modalVisible = isAnyModalOverlayVisible();
         setOverlayBlurEnabledInternal(modalVisible);
-        if (modalVisible) {
-            hideMapOverlayInternal();
-        } else {
-            showMapOverlayInternal();
+        if (hud_main != null) {
+            View hudRoot = hud_main.findViewById(R.id.hud);
+            if (hudRoot != null) {
+                if (iShowHud == 1) {
+                    hudRoot.setVisibility(modalVisible ? View.INVISIBLE : View.VISIBLE);
+                } else {
+                    hudRoot.setVisibility(View.GONE);
+                }
+            }
+        }
+        if (!fullMapOverlayActive) {
+            if (framewebMiniMap != null) framewebMiniMap.setVisibility(View.GONE);
+            if (webMiniMap != null) webMiniMap.setVisibility(View.GONE);
         }
     }
 
@@ -3229,6 +3395,29 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
 
         @JavascriptInterface
+        public void closeMap() {
+            runOnUiThread(() -> hideMapOverlayInternal());
+        }
+
+        @JavascriptInterface
+        public void closeFullMap() {
+            closeMap();
+        }
+
+        @JavascriptInterface
+        public void closeBank() {
+            runOnUiThread(() -> {
+                hideBankOverlayInternal();
+                sendCustomPacketSafe(16, "{\"act\":\"close_session\"}");
+            });
+        }
+
+        @JavascriptInterface
+        public String getLastBankSync() {
+            return lastBankPacket != null ? lastBankPacket : "";
+        }
+
+        @JavascriptInterface
         public void captureGamePhoto() {
             runOnUiThread(() -> {
                 final SurfaceView sv = (mSurfaceView != null) ? mSurfaceView
@@ -3317,10 +3506,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 uiHandler.postDelayed(() -> {
                     int srcW = sv.getWidth();
                     int srcH = sv.getHeight();
-                    int maxEdge = 1280;
-                    int outW = srcW >= srcH ? Math.min(maxEdge, Math.max(480, srcW)) : Math.max(360, Math.round(Math.min(maxEdge, srcH) * (srcW / (float) Math.max(1, srcH))));
-                    int outH = srcW >= srcH ? Math.max(270, Math.round(outW * (srcH / (float) Math.max(1, srcW)))) : Math.min(maxEdge, Math.max(480, srcH));
-                    final Bitmap bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+                    int capH = Math.min(960, Math.max(540, srcH));
+                    int capW = Math.max(360, Math.round(capH * (srcW / (float) Math.max(1, srcH))));
+                    final Bitmap bmp = Bitmap.createBitmap(capW, capH, Bitmap.Config.ARGB_8888);
                     Runnable restorePhone = () -> {
                         if (framewebcell != null) framewebcell.setAlpha(prevPhoneAlpha);
                     };
@@ -3329,10 +3517,19 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                             PixelCopy.request(sv, bmp, copyResult -> {
                                 restorePhone.run();
                                 if (copyResult == PixelCopy.SUCCESS) {
+                                    Bitmap outBmp = bmp;
+                                    int cropW = Math.round(capH * (9.0f / 16.0f));
+                                    if (capW > cropW + 8 && cropW >= 180) {
+                                        int cropX = Math.max(0, (capW - cropW) / 2);
+                                        Bitmap cropped = Bitmap.createBitmap(bmp, cropX, 0, cropW, capH);
+                                        outBmp = Bitmap.createScaledBitmap(cropped, 540, 960, true);
+                                        if (outBmp != cropped) cropped.recycle();
+                                        bmp.recycle();
+                                    }
                                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                                    bmp.compress(Bitmap.CompressFormat.JPEG, 80, baos);
+                                    outBmp.compress(Bitmap.CompressFormat.JPEG, 84, baos);
                                     byte[] jpg = baos.toByteArray();
-                                    bmp.recycle();
+                                    outBmp.recycle();
                                     String fileName = "xyron_" + System.currentTimeMillis() + ".jpg";
                                     String savedPath = "";
                                     try {
@@ -3507,6 +3704,19 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     }
 
     public void onServerEvent(String eventName, String jsonPayload) {
+        if ("openFullMap".equals(eventName)) {
+            float px = fullMapPlayerX;
+            float py = fullMapPlayerY;
+            try {
+                if (jsonPayload != null && !jsonPayload.isEmpty()) {
+                    JSONObject o = new JSONObject(jsonPayload);
+                    px = (float) o.optDouble("x", px);
+                    py = (float) o.optDouble("y", py);
+                }
+            } catch (Throwable ignored) {}
+            showFullMapOverlay(px, py);
+            return;
+        }
         if ("extraHudLayout".equals(eventName) && jsonPayload != null && hud_main != null) {
             final String layoutJson = jsonPayload;
             runOnUiThread(() -> {
@@ -3517,7 +3727,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     if (screenW <= 0 || screenH <= 0) return;
                     String[][] map = new String[][] {
                         {"extra_passenger", "enter_passenger"},
-                        {"extra_lock", "vehicle_lock_butt"},
                         {"extra_veh_lock", "vehicle_lock_butt"}
                     };
                     for (String[] pair : map) {
@@ -3549,6 +3758,20 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 int evId = wrapper.optInt("eventId", -1);
                 JSONObject dataObj = wrapper.optJSONObject("data");
                 final String forwardPayload = jsonPayload;
+                if (evId == 1 && dataObj != null) {
+                    playerIsAdminCached = dataObj.optInt("admin", 0) >= 3;
+                    if (dataObj.has("money")) {
+                        final int srvMoney = dataObj.optInt("money", 0);
+                        runOnUiThread(() -> {
+                            if (hud_main != null) {
+                                TextView mt = hud_main.findViewById(R.id.money);
+                                if (mt != null) {
+                                    mt.setText(String.format(Locale.ITALY, "%,d", srvMoney));
+                                }
+                            }
+                        });
+                    }
+                }
                 if (evId == 2) {
                     lastInventorySyncPacket = forwardPayload;
                 } else if (evId == 3) {
@@ -3574,6 +3797,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     lastFactionSyncPacket = forwardPayload;
                 } else if (evId == 30) {
                     lastAtmPacket = forwardPayload;
+                } else if (evId == 44) {
+                    lastBankResultPacket = forwardPayload;
                 } else if (evId == 36) {
                     showAuthOverlay(forwardPayload);
                 } else if (evId == 38) {
@@ -3593,6 +3818,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                         showInventoryOverlay();
                     } else if ("toko".equals(uiName) || "elektronik".equals(uiName)) {
                         showShopOverlay("{\"eventId\":24,\"data\":{\"mode\":\"" + uiName + "\"}}");
+                    } else if ("bank_teller".equals(uiName) || "bank_atm".equals(uiName)) {
+                        showBankOverlay();
                     } else if (!uiName.isEmpty()) {
                         showPhoneOverlayOnApp(uiName);
                     }
@@ -3614,7 +3841,23 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     });
                 }
 
-                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23 || evId == 26 || evId == 28 || evId == 29 || evId == 30 || evId == 33 || evId == 39 || evId == 40 || evId == 41) {
+                if (evId == 15 || evId == 30 || evId == 44) {
+                    runOnUiThread(() -> {
+                        if (webBank != null && bankOverlayVisible) {
+                            evaluateOverlayJavascript(
+                                    webBank,
+                                    "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(forwardPayload) + ");"
+                            );
+                        }
+                    });
+                }
+                if (evId == 6 && fullMapOverlayActive && webMiniMap != null) {
+                    runOnUiThread(() -> evaluateOverlayJavascript(
+                            webMiniMap,
+                            "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(forwardPayload) + ");"
+                    ));
+                }
+                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23 || evId == 26 || evId == 28 || evId == 29 || evId == 30 || evId == 33 || evId == 39 || evId == 40 || evId == 41 || evId == 44) {
                     runOnUiThread(() -> {
                         if (webcell != null && webcellcarregada && phoneOverlayConfigured) {
                             if (evId == 23) lastIncomingAirdropPacket = null;

@@ -34,6 +34,8 @@ public:
     static void OpenSettingsMenu();
     static void CloseSettingsMenu();
     static bool IsSettingsMenuOpen();
+    static bool IsHudEditorOnFoot();
+    static bool IsHudEditorVehicle();
     static NativeRadarCrosshair& RadarCrosshair();
 
 private:

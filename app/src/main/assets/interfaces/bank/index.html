@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Bank Asia Afrika</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #eef3fa; color: #0f172a;
+    display: flex; flex-direction: column;
+  }
+  .baa-header {
+    height: 62px; flex-shrink: 0;
+    background: linear-gradient(90deg, #06397c 0%, #0b5ed7 60%, #1677ff 100%);
+    color: #fff; padding: 0 22px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 4px 14px rgba(6, 57, 124, 0.28);
+  }
+  .baa-brand { display: flex; align-items: center; gap: 12px; }
+  .baa-logo {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: linear-gradient(145deg, #fde047, #eab308);
+    color: #06397c; font-weight: 900; font-size: 14px; letter-spacing: 0.5px;
+    display: grid; place-items: center; box-shadow: 0 3px 10px rgba(0,0,0,0.22);
+  }
+  .baa-title { font-size: 18px; font-weight: 800; letter-spacing: 0.4px; }
+  .baa-sub { font-size: 11.5px; opacity: 0.88; margin-top: 1px; }
+  .baa-head-right { display: flex; align-items: center; gap: 16px; }
+  .teller-badge {
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24);
+    border-radius: 10px; padding: 6px 12px; font-size: 11px; line-height: 1.25;
+  }
+  .teller-badge b { font-size: 12.5px; display: block; }
+  .wib-clock { text-align: right; }
+  .wib-clock .tm { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .wib-clock .dt { font-size: 10.5px; opacity: 0.85; }
+
+  .baa-body {
+    flex: 1; min-height: 0; padding: 14px 18px;
+    display: grid; grid-template-columns: 310px 1fr; gap: 14px;
+    overflow: hidden;
+  }
+  .left-col {
+    display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-right: 2px;
+  }
+  .card-panel {
+    background: #fff; border-radius: 14px; padding: 12px 14px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
+    border: 1px solid #e2e8f0;
+  }
+  .nasabah-row { display: flex; align-items: center; gap: 11px; }
+  .avatar-sq {
+    width: 42px; height: 42px; border-radius: 11px;
+    background: linear-gradient(135deg, #0b5ed7, #1d4ed8);
+    color: #fff; font-size: 18px; font-weight: 800; display: grid; place-items: center;
+  }
+  .bal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .bal-pill {
+    border-radius: 12px; padding: 10px 12px; color: #fff;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  }
+  .bal-pill.blue { background: linear-gradient(135deg, #0b5ed7, #094bb3); }
+  .bal-pill.green { background: linear-gradient(135deg, #16a34a, #0f766e); }
+  .bal-pill .lbl { font-size: 10.5px; opacity: 0.9; font-weight: 600; }
+  .bal-pill .val { font-size: 14.5px; font-weight: 900; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* Metallic Debit Card */
+  .debit-card {
+    border-radius: 14px; padding: 14px 16px; color: #1e293b;
+    position: relative; overflow: hidden; min-height: 148px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+    background: linear-gradient(135deg, #cbd5e1 0%, #f1f5f9 45%, #94a3b8 100%);
+  }
+  .debit-card.nocard {
+    background: linear-gradient(135deg, #64748b 0%, #94a3b8 55%, #475569 100%);
+    color: #f8fafc;
+  }
+  .debit-card.tier2 {
+    background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #b45309 100%);
+    color: #1c1917;
+  }
+  .debit-card.tier3 {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #0f172a 100%);
+    color: #f8fafc;
+  }
+  .dc-top { display: flex; justify-content: space-between; align-items: center; }
+  .dc-chip {
+    width: 34px; height: 24px; border-radius: 5px;
+    background: linear-gradient(135deg, #fde047, #ca8a04);
+    border: 1px solid rgba(0,0,0,0.2);
+  }
+  .dc-num { font-size: 16px; font-weight: 800; letter-spacing: 1.4px; margin: 10px 0 6px; font-variant-numeric: tabular-nums; }
+  .dc-foot { display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; }
+  .dc-foot b { display: block; font-size: 11.5px; margin-top: 1px; }
+  .dc-brand { text-align: center; font-size: 9px; letter-spacing: 1.5px; opacity: 0.72; margin-top: 4px; font-weight: 700; }
+
+  .meta-list { display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; }
+  .meta-row { display: flex; justify-content: space-between; align-items: center; }
+  .meta-row span:first-child { color: #64748b; }
+  .meta-row b { color: #0f172a; font-weight: 700; }
+  .status-pill { padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 800; }
+  .status-pill.ok { background: #dcfce7; color: #166534; }
+  .status-pill.no { background: #fee2e2; color: #b91c1c; }
+
+  .sec-note {
+    background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px;
+    padding: 9px 12px; font-size: 11px; color: #065f46; display: flex; gap: 8px; align-items: center;
+  }
+
+  .right-col {
+    background: #fff; border-radius: 16px; padding: 18px 22px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+    border: 1px solid #e2e8f0;
+    display: flex; flex-direction: column; overflow-y: auto;
+  }
+  .right-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; margin-bottom: 14px;
+  }
+  .right-head h2 { font-size: 17px; font-weight: 800; color: #0f172a; }
+  .right-head p { font-size: 12px; color: #64748b; margin-top: 2px; }
+  .back-btn {
+    border: 1px solid #cbd5e1; background: #f8fafc; color: #0b5ed7;
+    font-weight: 700; font-size: 12px; padding: 6px 12px; border-radius: 9px; cursor: pointer;
+  }
+
+  .svc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .svc-card {
+    border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 14px;
+    padding: 15px 16px; text-align: left; cursor: pointer;
+    transition: border-color .15s, background .15s, transform .1s;
+    display: flex; align-items: center; gap: 13px;
+  }
+  .svc-card:hover { border-color: #0b5ed7; background: #eff6ff; }
+  .svc-card:active { transform: scale(0.98); }
+  .svc-ico {
+    width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+    background: linear-gradient(135deg, #0b5ed7, #2563eb); color: #fff;
+    font-weight: 900; font-size: 16px; display: grid; place-items: center;
+  }
+  .svc-ico.green { background: linear-gradient(135deg, #16a34a, #0d9488); }
+  .svc-ico.gold { background: linear-gradient(135deg, #d97706, #b45309); }
+  .svc-card h3 { font-size: 14px; font-weight: 800; color: #0f172a; }
+  .svc-card p { font-size: 11.5px; color: #64748b; margin-top: 2px; }
+
+  .form-box { max-width: 540px; width: 100%; margin: 4px auto; display: flex; flex-direction: column; gap: 12px; }
+  .inp-lbl { font-size: 11.5px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 5px; display: block; }
+  .inp {
+    width: 100%; height: 44px; border-radius: 11px; border: 1.5px solid #cbd5e1;
+    padding: 0 13px; font-size: 15px; font-weight: 700; color: #0f172a; outline: none;
+  }
+  .inp:focus { border-color: #0b5ed7; }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    padding: 7px 12px; border-radius: 9px; border: 1px solid #cbd5e1;
+    background: #f1f5f9; color: #1e293b; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .chip.active { background: #0b5ed7; color: #fff; border-color: #0b5ed7; }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 6px; }
+  .btn-primary {
+    flex: 1; height: 44px; border: none; border-radius: 11px;
+    background: linear-gradient(135deg, #0b5ed7, #0644a0); color: #fff;
+    font-size: 14px; font-weight: 800; cursor: pointer;
+  }
+  .btn-sec {
+    flex: 1; height: 44px; border: 1px solid #cbd5e1; border-radius: 11px;
+    background: #fff; color: #334155; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+
+  .tier-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .tier-opt {
+    border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 10px; cursor: pointer; background: #f8fafc;
+  }
+  .tier-opt.active { border-color: #0b5ed7; background: #eff6ff; }
+  .tier-opt b { display: block; font-size: 12.5px; color: #0f172a; }
+  .tier-opt span { font-size: 11px; color: #64748b; display: block; margin-top: 2px; }
+
+  /* ATM 6-digit Keypad */
+  .pin-wrap { max-width: 340px; margin: 4px auto; text-align: center; }
+  .pin-dots {
+    display: flex; justify-content: center; gap: 10px; margin: 14px 0;
+  }
+  .pin-dot {
+    width: 38px; height: 44px; border-radius: 10px; border: 1.5px solid #cbd5e1;
+    background: #f8fafc; display: grid; place-items: center; font-size: 20px; font-weight: 900; color: #0b5ed7;
+  }
+  .pin-dot.filled { border-color: #0b5ed7; background: #eff6ff; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .kp-btn {
+    height: 46px; border-radius: 11px; border: 1px solid #e2e8f0;
+    background: #f8fafc; font-size: 17px; font-weight: 800; color: #0f172a; cursor: pointer;
+  }
+  .kp-btn:active { background: #dbeafe; }
+
+  /* Receipt Card */
+  .receipt-wrap { max-width: 460px; margin: 8px auto; text-align: center; width: 100%; }
+  .chk-circle {
+    width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 8px;
+    background: #dcfce7; color: #16a34a; font-size: 24px; font-weight: 900;
+    display: grid; place-items: center;
+  }
+  .chk-circle.fail { background: #fee2e2; color: #dc2626; }
+  .receipt-box {
+    border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px;
+    background: #fcfdff; box-shadow: 0 6px 18px rgba(15,23,42,0.06); margin: 12px 0; text-align: left;
+  }
+  .rc-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 12.5px; border-bottom: 1px dashed #e2e8f0; }
+  .rc-row:last-child { border-bottom: none; }
+  .rc-row span { color: #64748b; }
+  .rc-row b { color: #0f172a; }
+
+  .info-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .info-tbl tr { border-bottom: 1px solid #f1f5f9; }
+  .info-tbl td { padding: 8px 4px; }
+  .info-tbl td:first-child { color: #64748b; }
+  .info-tbl td:last-child { text-align: right; font-weight: 700; color: #0f172a; }
+
+  .baa-footer {
+    height: 36px; flex-shrink: 0;
+    background: #06214d; color: #cbd5e1; padding: 0 22px;
+    display: flex; align-items: center; justify-content: space-between; font-size: 11px;
+  }
+  .sess-bar { display: flex; align-items: center; gap: 10px; }
+  .sess-track { width: 120px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.16); overflow: hidden; }
+  .sess-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #4ade80); width: 100%; transition: width .5s linear; }
+
+  .err-banner { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 8px 12px; border-radius: 9px; font-size: 12px; font-weight: 700; }
+  @media (max-width: 820px) {
+    .baa-body { grid-template-columns: 1fr; overflow-y: auto; }
+    .svc-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header class="baa-header">
+  <div class="baa-brand">
+    <div class="baa-logo">BAA</div>
+    <div>
+      <div class="baa-title">BANK ASIA AFRIKA</div>
+      <div class="baa-sub" id="modeSubtitle">Teller • Layanan Kartu &amp; Rekening Nasabah</div>
+    </div>
+  </div>
+  <div class="baa-head-right">
+    <div class="teller-badge" id="tellerBadge">
+      <span>DILAYANI OLEH</span>
+      <b>Andi Pratama</b>
+    </div>
+    <div class="wib-clock">
+      <div class="tm" id="wibTime">00:00:00</div>
+      <div class="dt" id="wibDate">Xyron Roleplay • WIB</div>
+    </div>
+    <button class="back-btn" id="btnCloseTop" style="background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3);">Tutup</button>
+  </div>
+</header>
+
+<main class="baa-body">
+  <section class="left-col" id="leftCol"></section>
+  <section class="right-col" id="rightCol"></section>
+</main>
+
+<footer class="baa-footer">
+  <div>BAA Bank Asia Afrika &nbsp;|&nbsp; Layanan Nasabah 1500-888</div>
+  <div class="sess-bar">
+    <span id="sessLabel">Sesi Teller</span>
+    <div class="sess-track"><div class="sess-fill" id="sessFill"></div></div>
+    <b id="sessCountdown">180 dtk</b>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const EV_BANK_DATA = 15;
+  const EV_BANK_ACTION = 16;
+  const EV_ATM_OPEN = 30;
+  const EV_BANK_RESULT = 44;
+
+  const state = {
+    icName: "Warga Kota",
+    ucp: "ucp",
+    accNum: 270001,
+    bank: 0,
+    cash: 0,
+    hasCard: false,
+    cardTier: 1,
+    cardName: "-",
+    cardNum: "-",
+    dailyLimit: 0,
+    dailyUsed: 0,
+    tellerMode: true,
+    pinVerified: false,
+    history: [],
+    page: "menu", // menu | create_card | deposit | withdraw | transfer | reset_pin | info | receipt
+    receipt: null,
+    pinEntry: "",
+    selTier: 1,
+    errorMsg: "",
+    sessionSec: 180
+  };
+
+  function bridgeCall(m, ...args) {
+    const b = window.Android || window.XyronBridge || window.samp;
+    if (b && typeof b[m] === "function") {
+      try { return b[m](...args); } catch (_) {}
+    }
+    return null;
+  }
+
+  function sendBankAction(payload) {
+    state.errorMsg = "";
+    bridgeCall("sendCustomPacketJson", EV_BANK_ACTION, JSON.stringify(payload));
+  }
+
+  function closeBank() {
+    bridgeCall("closeBank");
+  }
+
+  function fmtRp(n) {
+    return "Rp " + Number(Math.max(0, Math.round(n || 0))).toLocaleString("id-ID");
+  }
+
+  function esc(s) {
+    return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+  }
+
+  // WIB Live Clock + Session Countdown
+  function tickClock() {
+    const now = new Date(Date.now() + (new Date().getTimezoneOffset() + 420) * 60000);
+    const pad = n => String(n).padStart(2, "0");
+    document.getElementById("wibTime").textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    const days = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
+    const mons = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+    document.getElementById("wibDate").textContent = `${days[now.getDay()]}, ${now.getDate()} ${mons[now.getMonth()]} ${now.getFullYear()} • WIB`;
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  setInterval(() => {
+    state.sessionSec = Math.max(0, state.sessionSec - 1);
+    const fill = document.getElementById("sessFill");
+    const cd = document.getElementById("sessCountdown");
+    if (fill) fill.style.width = `${Math.round((state.sessionSec / 180) * 100)}%`;
+    if (cd) cd.textContent = `${state.sessionSec} dtk`;
+    if (state.sessionSec <= 0) closeBank();
+  }, 1000);
+
+  function renderLeft() {
+    const initials = (state.icName || "W").trim().charAt(0).toUpperCase();
+    const remain = Math.max(0, (state.dailyLimit || 0) - (state.dailyUsed || 0));
+    const cardCls = !state.hasCard ? "nocard" : (state.cardTier === 3 ? "tier3" : (state.cardTier === 2 ? "tier2" : ""));
+    document.getElementById("leftCol").innerHTML = `
+      <div class="card-panel">
+        <div class="nasabah-row">
+          <div class="avatar-sq">${esc(initials)}</div>
+          <div>
+            <div style="font-size:10px;color:#64748b;font-weight:700;">NASABAH</div>
+            <div style="font-size:14px;font-weight:800;">${esc(state.icName.replace(/_/g, " ").toUpperCase())}</div>
+            <div style="font-size:11px;color:#64748b;">UCP ${esc(state.ucp)} • Rek <b>${state.accNum}</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="bal-row">
+        <div class="bal-pill blue">
+          <div class="lbl">Saldo Rekening</div>
+          <div class="val">${fmtRp(state.bank)}</div>
+        </div>
+        <div class="bal-pill green">
+          <div class="lbl">Uang Tunai</div>
+          <div class="val">${fmtRp(state.cash)}</div>
+        </div>
+      </div>
+      <div class="card-panel" style="padding:10px;">
+        <div class="debit-card ${cardCls}">
+          <div class="dc-top">
+            <div class="dc-chip"></div>
+            <div style="font-size:11px;font-weight:800;opacity:0.85;">BAA DEBIT</div>
+          </div>
+          <div class="dc-num">${state.hasCard ? esc(state.cardNum) : "•••• •••• •••• ••••"}</div>
+          <div class="dc-foot">
+            <div>
+              <span>CARD HOLDER</span>
+              <b>${esc(state.icName.replace(/_/g, " ").toUpperCase())}</b>
+              <div style="margin-top:2px;font-size:10px;font-weight:700;">${state.hasCard ? esc(state.cardName.toUpperCase()) : "BELUM ADA KARTU"}</div>
+            </div>
+            <div style="text-align:right;">
+              <span>EXPIRES</span>
+              <b>${state.hasCard ? "12/31" : "--/--"}</b>
+            </div>
+          </div>
+        </div>
+        <div class="dc-brand">XYRON ROLEPLAY GTA SAMP</div>
+      </div>
+      <div class="card-panel">
+        <div class="meta-list">
+          <div class="meta-row"><span>Jenis Kartu</span><b>${state.hasCard ? esc(state.cardName) : "-"}</b></div>
+          <div class="meta-row"><span>Status Kartu</span><span class="status-pill ${state.hasCard ? "ok" : "no"}">${state.hasCard ? "AKTIF" : "BELUM ADA"}</span></div>
+          <div class="meta-row"><span>Nomor Kartu</span><b>${state.hasCard ? esc(state.cardNum) : "-"}</b></div>
+          <div class="meta-row"><span>Limit Harian</span><b>${state.hasCard ? fmtRp(state.dailyLimit) : "Rp 0"}</b></div>
+          <div class="meta-row"><span>Sisa Limit Hari Ini</span><b>${state.hasCard ? fmtRp(remain) : "Rp 0"}</b></div>
+        </div>
+      </div>
+      <div class="sec-note">
+        <span style="font-size:17px;">🛡️</span>
+        <div><b>${state.tellerMode ? "Layanan Teller Terlindungi" : "Transaksi Anda Terlindungi"}</b><br>PIN di-hash di server BAA dan tidak pernah dibagikan.</div>
+      </div>
+    `;
+  }
+
+  function renderHeaderMode() {
+    document.getElementById("modeSubtitle").textContent = state.tellerMode
+      ? "Teller • Layanan Kartu & Rekening Nasabah"
+      : "ATM • Layanan Transaksi Mandiri";
+    document.getElementById("tellerBadge").style.display = state.tellerMode ? "block" : "none";
+    document.getElementById("sessLabel").textContent = state.tellerMode ? "Sesi Teller" : "Sesi ATM";
+  }
+
+  function renderRight() {
+    const rc = document.getElementById("rightCol");
+    const errHtml = state.errorMsg ? `<div class="err-banner">${esc(state.errorMsg)}</div>` : "";
+
+    // RECEIPT SCREEN
+    if (state.page === "receipt" && state.receipt) {
+      const r = state.receipt;
+      rc.innerHTML = `
+        <div class="receipt-wrap">
+          <div class="chk-circle ${r.ok ? "" : "fail"}">${r.ok ? "✓" : "✕"}</div>
+          <h2 style="font-size:18px;font-weight:800;">${esc(r.type)} ${r.ok ? "Berhasil" : "Gagal"}</h2>
+          <p style="font-size:12.5px;color:#64748b;margin-top:3px;">${esc(r.msg)}</p>
+          <div class="receipt-box">
+            <div style="text-align:center;margin-bottom:10px;">
+              <div style="font-weight:800;font-size:14px;color:#06397c;letter-spacing:1px;">BANK ASIA AFRIKA</div>
+              <div style="font-size:10.5px;color:#64748b;">${state.tellerMode ? "TELLER BAA • Andi Pratama" : "ATM BAA • Transaksi Mandiri"}</div>
+            </div>
+            <div class="rc-row"><span>Jenis Layanan</span><b>${esc(r.type)}</b></div>
+            <div class="rc-row"><span>Nominal</span><b>${fmtRp(r.amount)}</b></div>
+            <div class="rc-row"><span>Nomor Rekening</span><b>${state.accNum}</b></div>
+            <div class="rc-row"><span>Saldo Setelah Transaksi</span><b style="color:#0b5ed7;font-size:14px;">${fmtRp(r.bank)}</b></div>
+            <div style="text-align:center;font-size:10.5px;color:#94a3b8;margin-top:10px;">REF ${esc(r.ref)}</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn-primary" id="rcDone">Selesai</button>
+            <button class="btn-sec" id="rcClose">Tutup</button>
+          </div>
+        </div>
+      `;
+      document.getElementById("rcDone").onclick = () => { state.page = "menu"; renderRight(); };
+      document.getElementById("rcClose").onclick = closeBank;
+      return;
+    }
+
+    // ATM BLOCK IF NO CARD
+    if (!state.tellerMode && !state.hasCard) {
+      rc.innerHTML = `
+        <div class="right-head">
+          <div><h2>Layanan ATM Tidak Tersedia</h2><p>Kartu Debit BAA belum terdaftar di akun ini</p></div>
+        </div>
+        <div class="form-box" style="text-align:center;padding:24px 12px;">
+          <div style="font-size:44px;">💳</div>
+          <h3 style="font-size:17px;font-weight:800;">Anda Belum Memiliki Kartu Debit BAA</h3>
+          <p style="font-size:13px;color:#64748b;line-height:1.5;">
+            Silakan temui <b>Teller Bank Asia Afrika</b> terlebih dahulu untuk menerbitkan Kartu Debit dan PIN 6-digit.
+          </p>
+          <button class="btn-primary" id="noCardClose">Tutup Layar ATM</button>
+        </div>
+      `;
+      document.getElementById("noCardClose").onclick = closeBank;
+      return;
+    }
+
+    // ATM PIN VERIFICATION
+    if (!state.tellerMode && state.hasCard && !state.pinVerified) {
+      const dots = Array.from({ length: 6 }, (_, i) =>
+        `<div class="pin-dot ${i < state.pinEntry.length ? "filled" : ""}">${i < state.pinEntry.length ? "•" : ""}</div>`
+      ).join("");
+      rc.innerHTML = `
+        <div class="right-head">
+          <div><h2>Masukkan PIN Kartu ATM</h2><p>Verifikasi 6 digit PIN Kartu Debit Bank Asia Afrika</p></div>
+        </div>
+        <div class="pin-wrap">
+          ${errHtml}
+          <div class="pin-dots">${dots}</div>
+          <div class="keypad">
+            ${[1,2,3,4,5,6,7,8,9].map(n => `<button class="kp-btn" data-kp="${n}">${n}</button>`).join("")}
+            <button class="kp-btn" data-kp="clr" style="font-size:12px;color:#dc2626;">HAPUS</button>
+            <button class="kp-btn" data-kp="0">0</button>
+            <button class="kp-btn" data-kp="bk">⌫</button>
+          </div>
+          <div class="btn-row" style="margin-top:14px;">
+            <button class="btn-sec" id="pinCancel">Batal</button>
+            <button class="btn-primary" id="pinSubmit">Masuk ATM</button>
+          </div>
+        </div>
+      `;
+      rc.querySelectorAll("[data-kp]").forEach(b => b.onclick = () => {
+        const k = b.dataset.kp;
+        if (k === "clr") state.pinEntry = "";
+        else if (k === "bk") state.pinEntry = state.pinEntry.slice(0, -1);
+        else if (state.pinEntry.length < 6) state.pinEntry += k;
+        renderRight();
+      });
+      document.getElementById("pinCancel").onclick = closeBank;
+      document.getElementById("pinSubmit").onclick = () => {
+        if (state.pinEntry.length !== 6) {
+          state.errorMsg = "PIN harus 6 digit angka!";
+          renderRight();
+          return;
+        }
+        sendBankAction({ act: "verify_pin", pin: state.pinEntry });
+        state.pinEntry = "";
+      };
+      return;
+    }
+
+    // MAIN MENU (TELLER OR ATM VERIFIED)
+    if (state.page === "menu") {
+      if (state.tellerMode) {
+        rc.innerHTML = `
+          <div class="right-head">
+            <div><h2>Menu Layanan Teller BAA</h2><p>Pilih layanan transaksi atau penerbitan kartu nasabah</p></div>
+          </div>
+          ${errHtml}
+          <div class="svc-grid">
+            <button class="svc-card" data-nav="create_card">
+              <div class="svc-ico gold">💳</div>
+              <div><h3>${state.hasCard ? "Upgrade / Ganti Kartu" : "Buat Kartu Debit"}</h3><p>${state.hasCard ? "Upgrade tier Silver/Gold/Platinum" : "Terbitkan kartu ATM & buat PIN 6-digit"}</p></div>
+            </button>
+            <button class="svc-card" data-nav="deposit">
+              <div class="svc-ico green">↓</div>
+              <div><h3>Setor Tunai</h3><p>Masukkan uang tunai ke rekening bank</p></div>
+            </button>
+            <button class="svc-card" data-nav="withdraw">
+              <div class="svc-ico">↑</div>
+              <div><h3>Tarik Tunai</h3><p>Ambil dana dari rekening tanpa limit ATM</p></div>
+            </button>
+            <button class="svc-card" data-nav="transfer">
+              <div class="svc-ico">⇄</div>
+              <div><h3>Transfer Rekening</h3><p>Kirim dana ke ID / No. Rekening nasabah</p></div>
+            </button>
+            ${state.hasCard ? `<button class="svc-card" data-nav="reset_pin">
+              <div class="svc-ico gold">🔐</div>
+              <div><h3>Reset PIN ATM</h3><p>Perbarui 6-digit PIN kartu debit Anda</p></div>
+            </button>` : ""}
+            <button class="svc-card" data-nav="info">
+              <div class="svc-ico">ℹ</div>
+              <div><h3>Informasi Saldo &amp; Mutasi</h3><p>Cek riwayat rekening &amp; status limit</p></div>
+            </button>
+          </div>
+        `;
+      } else {
+        rc.innerHTML = `
+          <div class="right-head">
+            <div><h2>Menu Utama ATM BAA</h2><p>Pilih transaksi mandiri yang Anda inginkan</p></div>
+          </div>
+          ${errHtml}
+          <div class="svc-grid">
+            <button class="svc-card" data-nav="withdraw">
+              <div class="svc-ico">↑</div>
+              <div><h3>Tarik Tunai</h3><p>Penarikan tunai sesuai limit kartu harian</p></div>
+            </button>
+            <button class="svc-card" data-nav="deposit">
+              <div class="svc-ico green">↓</div>
+              <div><h3>Setor Tunai</h3><p>Setor uang tunai ke saldo rekening</p></div>
+            </button>
+            <button class="svc-card" data-nav="transfer">
+              <div class="svc-ico">⇄</div>
+              <div><h3>Transfer Dana</h3><p>Limit ATM lebih besar dari Mobile HP</p></div>
+            </button>
+            <button class="svc-card" data-nav="info">
+              <div class="svc-ico gold">ℹ</div>
+              <div><h3>Informasi Saldo</h3><p>Lihat detail rekening, kartu &amp; mutasi</p></div>
+            </button>
+          </div>
+        `;
+      }
+      rc.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
+        state.errorMsg = "";
+        state.page = b.dataset.nav;
+        renderRight();
+      });
+      return;
+    }
+
+    // CREATE / UPGRADE CARD (TELLER)
+    if (state.page === "create_card") {
+      const tiers = [
+        { t: 1, name: "Classic Silver", fee: state.hasCard ? 25000 : 50000, lim: "Rp 5.000.000/hr" },
+        { t: 2, name: "Gold Priority",  fee: state.hasCard ? 150000 : 250000, lim: "Rp 20.000.000/hr" },
+        { t: 3, name: "Platinum Infinite", fee: state.hasCard ? 300000 : 750000, lim: "Unlimited" }
+      ];
+      rc.innerHTML = `
+        <div class="right-head">
+          <div><h2>${state.hasCard ? "Upgrade / Ganti Kartu Debit" : "Buat Kartu Debit BAA"}</h2><p>Pilih tier kartu dan tentukan PIN ATM 6 digit</p></div>
+          <button class="back-btn" id="pgBack">← Kembali</button>
+        </div>
+        <div class="form-box">
+          ${errHtml}
+          <div>
+            <label class="inp-lbl">Pilih Tier Kartu</label>
+            <div class="tier-row">
+              ${tiers.map(x => `
+                <div class="tier-opt ${state.selTier === x.t ? "active" : ""}" data-tier="${x.t}">
+                  <b>${x.name}</b>
+                  <span>Biaya: ${fmtRp(x.fee)}</span>
+                  <span>Limit: ${x.lim}</span>
+                </div>`).join("")}
+            </div>
+          </div>
+          ${!state.hasCard ? `
+          <div>
+            <label class="inp-lbl">Buat PIN ATM Baru (6 Digit Angka)</label>
+            <input class="inp" id="newCardPin" type="password" inputmode="numeric" maxlength="6" placeholder="Contoh: 123456" />
+          </div>` : ""}
+          <div class="btn-row">
+            <button class="btn-sec" id="pgCancel">Batal</button>
+            <button class="btn-primary" id="pgCreateCard">${state.hasCard ? "Terbitkan Kartu Baru" : "Buat Kartu Sekarang"}</button>
+          </div>
+        </div>
+      `;
+      rc.querySelectorAll("[data-tier]").forEach(el => el.onclick = () => { state.selTier = Number(el.dataset.tier); renderRight(); });
+      document.getElementById("pgBack").onclick = () => { state.page = "menu"; renderRight(); };
+      document.getElementById("pgCancel").onclick = () => { state.page = "menu"; renderRight(); };
+      document.getElementById("pgCreateCard").onclick = () => {
+        if (!state.hasCard) {
+          const pin = (document.getElementById("newCardPin").value || "").trim();
+          if (!/^\d{6}$/.test(pin)) { state.errorMsg = "PIN wajib tepat 6 digit angka!"; renderRight(); return; }
+          sendBankAction({ act: "create_card", tier: state.selTier, pin });
+        } else {
+          sendBankAction({ act: "replace_card", tier: state.selTier });
+        }
+      };
+      return;
+    }
+
+    // RESET PIN
+    if (state.page === "reset_pin") {
+      rc.innerHTML = `
+        <div class="right-head">
+          <div><h2>Reset PIN Kartu ATM</h2><p>Buat ulang 6 digit PIN Kartu Debit Anda</p></div>
+          <button class="back-btn" id="pgBack">← Kembali</button>
+        </div>
+        <div class="form-box">
+          ${errHtml}
+          <div>
+            <label class="inp-lbl">PIN ATM Baru (6 Digit)</label>
+            <input class="inp" id="resetPinInp" type="password" inputmode="numeric" maxlength="6" placeholder="6 digit angka" />
+          </div>
+          <div class="btn-row">
+            <button class="btn-sec" id="pgCancel">Batal</button>
+            <button class="btn-primary" id="pgSavePin">Simpan PIN Baru</button>
+          </div>
+        </div>
+      `;
+      document.getElementById("pgBack").onclick = () => { state.page = "menu"; renderRight(); };
+      document.getElementById("pgCancel").onclick = () => { state.page = "menu"; renderRight(); };
+      document.getElementById("pgSavePin").onclick = () => {
+        const newPin = (document.getElementById("resetPinInp").value || "").trim();
+        if (!/^\d{6}$/.test(newPin)) { state.errorMsg = "PIN baru wajib tepat 6 digit angka!"; renderRight(); return; }
+        sendBankAction({ act: "reset_pin", newPin });
+      };
+      return;
+    }
+
+    // DEPOSIT / WITHDRAW / TRANSFER
+    if (state.page === "deposit" || state.page === "withdraw" || state.page === "transfer") {
+      const titles = { deposit: "Setor Tunai", withdraw: "Tarik Tunai", transfer: "Transfer Dana" };
+      rc.innerHTML = `
+        <div class="right-head">
+          <div><h2>${titles[state.page]}</h2><p>Saldo: ${fmtRp(state.bank)} • Tunai: ${fmtRp(state.cash)}</p></div>
+          <button class="back-btn" id="pgBack">← Kembali</button>
+        </div>
+        <div class="form-box">
+          ${errHtml}
+          ${state.page === "transfer" ? `
+          <div>
+            <label class="inp-lbl">ID Pemain / No. Rekening BAA Penerima</label>
+            <input class="inp" id="txTo" type="number" inputmode="numeric" placeholder="Contoh: 1 atau 270002" />
+          </div>` : ""}
+          <div>
+            <label class="inp-lbl">Nominal Transaksi (Rp)</label>
+            <input class="inp" id="txAmt" type="number" inputmode="numeric" placeholder="Masukkan jumlah Rupiah" />
+          </div>
+          <div class="presets">
+            <button class="chip" data-add="50000">+50rb</button>
+            <button class="chip" data-add="100000">+100rb</button>
+            <button class="chip" data-add="500000">+500rb</button>
+            <button class="chip" data-add="1000000">+1jt</button>
+            ${state.page === "deposit" ? `<button class="chip" id="txAllCash">Semua Tunai</button>` : ""}
+          </div>
+          <div class="btn-row">
+            <button class="btn-sec" id="pgCancel">Batal</button>
+            <button class="btn-primary" id="pgTxSubmit">Proses ${titles[state.page]}</button>
+          </div>
+        </div>
+      `;
+      rc.querySelectorAll("[data-add]").forEach(c => c.onclick = () => {
+        const el = document.getElementById("txAmt");
+        el.value = String((Number(el.value) || 0) + Number(c.dataset.add));
+      });
+      const allBtn = document.getElementById("txAllCash");
+      if (allBtn) allBtn.onclick = () => { document.getElementById("txAmt").value = String(state.cash); };
+      document.getElementById("pgBack").onclick = () => { state.page = "menu"; renderRight(); };
+      document.getElementById("pgCancel").onclick = () => { state.page = "menu"; renderRight(); };
+      document.getElementById("pgTxSubmit").onclick = () => {
+        const amt = Math.round(Number(document.getElementById("txAmt").value || 0));
+        if (amt <= 0) { state.errorMsg = "Masukkan nominal lebih dari Rp 0."; renderRight(); return; }
+        const payload = { act: state.page, amt };
+        if (state.page === "transfer") {
+          const to = parseInt((document.getElementById("txTo").value || "").trim(), 10);
+          if (Number.isNaN(to) || to < 0) { state.errorMsg = "Masukkan ID / No. Rekening penerima yang valid."; renderRight(); return; }
+          payload.to = to;
+        }
+        sendBankAction(payload);
+      };
+      return;
+    }
+
+    // INFO SALDO & MUTASI
+    if (state.page === "info") {
+      const remain = Math.max(0, (state.dailyLimit || 0) - (state.dailyUsed || 0));
+      rc.innerHTML = `
+        <div class="right-head">
+          <div><h2>Informasi Saldo &amp; Mutasi</h2><p>Ringkasan rekening Bank Asia Afrika Anda</p></div>
+          <button class="back-btn" id="pgBack">← Kembali</button>
+        </div>
+        <table class="info-tbl">
+          <tr><td>Saldo Rekening</td><td>${fmtRp(state.bank)}</td></tr>
+          <tr><td>Uang Tunai</td><td>${fmtRp(state.cash)}</td></tr>
+          <tr><td>Nomor Rekening</td><td>${state.accNum}</td></tr>
+          <tr><td>Jenis Kartu</td><td>${state.hasCard ? esc(state.cardName) : "Belum Ada Kartu"}</td></tr>
+          <tr><td>Limit Harian ATM</td><td>${state.hasCard ? fmtRp(state.dailyLimit) : "Rp 0"}</td></tr>
+          <tr><td>Terpakai Hari Ini</td><td>${fmtRp(state.dailyUsed)}</td></tr>
+          <tr><td>Sisa Limit Hari Ini</td><td>${state.hasCard ? fmtRp(remain) : "Rp 0"}</td></tr>
+        </table>
+        <div style="margin-top:14px;font-size:12px;font-weight:800;color:#475569;text-transform:uppercase;">Mutasi Rekening Terakhir</div>
+        <table class="info-tbl" style="margin-top:4px;">
+          ${(state.history || []).length ? state.history.map(h => `
+            <tr>
+              <td>${esc(h.title)}</td>
+              <td style="color:${Number(h.amount) >= 0 ? "#16a34a" : "#dc2626"}">${Number(h.amount) >= 0 ? "+" : "-"}${fmtRp(Math.abs(h.amount))}</td>
+            </tr>`).join("") : `<tr><td colspan="2" style="text-align:center;color:#94a3b8;">Belum ada riwayat transaksi.</td></tr>`}
+        </table>
+      `;
+      document.getElementById("pgBack").onclick = () => { state.page = "menu"; renderRight(); };
+    }
+  }
+
+  function applyPacket(raw) {
+    let p = raw;
+    if (typeof raw === "string") { try { p = JSON.parse(raw); } catch (_) { return; } }
+    if (!p || typeof p !== "object") return;
+    const evId = Number(p.eventId);
+    const d = p.data || {};
+    if (evId === EV_BANK_DATA || evId === EV_ATM_OPEN) {
+      if (d.icName) state.icName = String(d.icName);
+      if (d.ucp) state.ucp = String(d.ucp);
+      if (d.accNum) state.accNum = Number(d.accNum);
+      if (typeof d.bank === "number") state.bank = d.bank;
+      if (typeof d.cash === "number") state.cash = d.cash;
+      if (typeof d.hasCard === "boolean") state.hasCard = d.hasCard;
+      if (typeof d.cardTier === "number") state.cardTier = d.cardTier;
+      if (d.cardName) state.cardName = String(d.cardName);
+      if (d.cardNum) state.cardNum = String(d.cardNum);
+      if (typeof d.dailyLimit === "number") state.dailyLimit = d.dailyLimit;
+      if (typeof d.dailyUsed === "number") state.dailyUsed = d.dailyUsed;
+      if (typeof d.tellerMode === "boolean") state.tellerMode = d.tellerMode;
+      else if (evId === EV_ATM_OPEN) state.tellerMode = false;
+      if (typeof d.pinVerified === "boolean") state.pinVerified = d.pinVerified;
+      if (Array.isArray(d.history)) state.history = d.history;
+      if (state.page !== "receipt") {
+        // stay on current menu/subpage cleanly
+      }
+      renderHeaderMode();
+      renderLeft();
+      renderRight();
+    } else if (evId === EV_BANK_RESULT) {
+      if (typeof d.bank === "number") state.bank = d.bank;
+      if (typeof d.cash === "number") state.cash = d.cash;
+      if (d.type === "Verifikasi PIN") {
+        if (d.ok) {
+          state.pinVerified = true;
+          state.errorMsg = "";
+          state.page = "menu";
+        } else {
+          state.errorMsg = d.msg || "PIN salah!";
+        }
+        renderLeft();
+        renderRight();
+        return;
+      }
+      state.receipt = {
+        ok: !!d.ok,
+        type: d.type || "Transaksi",
+        amount: Number(d.amount || 0),
+        ref: d.ref || "BAA000000",
+        msg: d.msg || "",
+        bank: Number(d.bank ?? state.bank)
+      };
+      if (d.ok) {
+        state.page = "receipt";
+        // Refresh full card/history state without quota fee
+        bridgeCall("sendCustomPacketJson", EV_BANK_DATA, "{}");
+      } else {
+        state.errorMsg = d.msg || "Transaksi gagal.";
+      }
+      renderLeft();
+      renderRight();
+    }
+  }
+
+  document.getElementById("btnCloseTop").onclick = closeBank;
+  window.addEventListener("keydown", e => { if (e.key === "Escape") closeBank(); });
+  window.XyronOnServerPacket = applyPacket;
+  window.XyronHydrate = () => { renderHeaderMode(); renderLeft(); renderRight(); };
+
+  const cached = bridgeCall("getLastBankSync");
+  if (cached) applyPacket(cached);
+  renderHeaderMode();
+  renderLeft();
+  renderRight();
+})();
+</script>
+</body>
+</html>

@@ -9,52 +9,49 @@
   html, body {
     width: 100%; height: 100%; overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: radial-gradient(circle at 20% 15%, rgba(14,165,233,0.22), rgba(2,6,23,0.92) 55%), rgba(2,6,23,0.88);
+    background: radial-gradient(circle at 20% 15%, rgba(14,165,233,0.22), rgba(2,6,23,0.94) 58%), rgba(2,6,23,0.90);
     color: #f8fafc; display: flex; align-items: center; justify-content: center;
   }
   .shell {
-    width: min(760px, 94vw); max-height: 92vh; overflow-y: auto;
-    background: rgba(15, 23, 42, 0.90); border: 1px solid rgba(148,163,184,0.24);
+    width: min(740px, 94vw); max-height: 92vh; overflow-y: auto;
+    background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(148,163,184,0.24);
     border-radius: 22px; padding: 22px 24px;
-    box-shadow: 0 28px 80px rgba(0,0,0,0.65);
+    box-shadow: 0 28px 80px rgba(0,0,0,0.68);
     backdrop-filter: blur(18px);
   }
-  .brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
   .brand h1 { font-size: 20px; font-weight: 800; letter-spacing: 0.4px; }
   .brand h1 span { color: #38bdf8; }
-  .ucp-tag { font-size: 11.5px; color: #cbd5e1; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); padding: 4px 10px; border-radius: 999px; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-  .tab {
-    flex: 1; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.2);
-    background: rgba(30,41,59,0.55); color: #94a3b8; font-weight: 700; font-size: 12.5px; cursor: pointer;
-  }
-  .tab.active { background: linear-gradient(135deg,#0284c7,#2563eb); color: #fff; border-color: transparent; }
+  .tag-row { display: flex; align-items: center; gap: 8px; }
+  .ucp-tag { font-size: 11.5px; color: #cbd5e1; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); padding: 4px 10px; border-radius: 999px; font-weight: 700; }
+  .mode-pill { font-size: 11px; color: #fde047; background: rgba(250,204,21,0.14); border: 1px solid rgba(250,204,21,0.35); padding: 4px 10px; border-radius: 999px; font-weight: 700; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
   .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
   .field label { font-size: 11px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
   .field input, .field select {
-    width: 100%; height: 40px; border-radius: 11px;
-    border: 1px solid rgba(148,163,184,0.26); background: rgba(2,6,23,0.72);
-    color: #f8fafc; padding: 0 12px; font-size: 13px; outline: none;
+    width: 100%; height: 42px; border-radius: 11px;
+    border: 1px solid rgba(148,163,184,0.28); background: rgba(2,6,23,0.78);
+    color: #f8fafc; padding: 0 12px; font-size: 13.5px; outline: none;
   }
-  .field input:focus, .field select:focus { border-color: #38bdf8; }
+  .field input:focus, .field select:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56,189,248,0.18); }
+  .hint { font-size: 11px; color: #64748b; }
   .gender-row { display: flex; gap: 10px; }
   .gender-btn {
     flex: 1; height: 42px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.26);
     background: rgba(30,41,59,0.6); color: #e2e8f0; font-weight: 700; font-size: 13px; cursor: pointer;
   }
   .gender-btn.active { background: rgba(14,165,233,0.24); border-color: #38bdf8; color: #fff; }
-  .skin-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-top: 8px; }
+  .skin-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin: 8px 0 14px; }
   .skin-card {
     border-radius: 14px; border: 1px solid rgba(148,163,184,0.22);
     background: rgba(2,6,23,0.65); padding: 10px 8px; text-align: center; cursor: pointer;
     transition: transform .12s, border-color .12s;
   }
   .skin-card.active { border-color: #facc15; background: rgba(250,204,21,0.12); transform: scale(1.03); }
-  .skin-ico { font-size: 28px; margin-bottom: 4px; }
+  .skin-num { font-size: 18px; font-weight: 800; color: #38bdf8; margin-bottom: 3px; }
   .skin-name { font-size: 11.5px; font-weight: 700; color: #f8fafc; }
   .skin-sub { font-size: 10px; color: #94a3b8; }
-  .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .actions { display: flex; gap: 10px; margin-top: 12px; }
   .btn {
     flex: 1; height: 44px; border-radius: 13px; border: none; font-weight: 800; font-size: 13.5px; cursor: pointer;
   }
@@ -72,17 +69,15 @@
 <div class="shell">
   <div class="brand">
     <h1>XYRON <span>ROLEPLAY</span></h1>
-    <div class="ucp-tag" id="ucpLabel">UCP: —</div>
+    <div class="tag-row">
+      <div class="mode-pill" id="modeBadge">Memeriksa Akun...</div>
+      <div class="ucp-tag" id="ucpLabel">UCP: —</div>
+    </div>
   </div>
-  <div class="maint-box" id="maintBox">Server sedang pemeliharaan. Login pemain baru ditutup sementara.</div>
+  <div class="maint-box" id="maintBox">Server sedang pemeliharaan. Pendaftaran akun baru ditutup sementara.</div>
 
-  <div class="tabs">
-    <button class="tab active" id="tabLogin">Masuk Akun UCP</button>
-    <button class="tab" id="tabRegister">Buat Karakter Baru</button>
-  </div>
-
-  <!-- LOGIN VIEW -->
-  <div id="viewLogin">
+  <!-- LOGIN VIEW (UCP TERDAFTAR) -->
+  <div id="viewLogin" style="display:none">
     <div class="field">
       <label>Password Akun UCP</label>
       <input type="password" id="loginPass" placeholder="Masukkan password UCP kamu" />
@@ -92,31 +87,28 @@
     </div>
   </div>
 
-  <!-- REGISTER STEP 1: DATA IC -->
+  <!-- REGISTER STEP 1: IDENTITAS IC (BELUM ADA PASSWORD DI SINI) -->
   <div id="viewReg1" style="display:none">
     <div class="grid2">
       <div class="field">
-        <label>Nama IC (Karakter)</label>
-        <input type="text" id="regIcName" placeholder="Contoh: Budi_Santoso" maxlength="28" />
+        <label>Nama Karakter (IC)</label>
+        <input type="text" id="regIcName" maxlength="24" placeholder="Contoh: Budi_Santoso" />
       </div>
       <div class="field">
-        <label>Password UCP</label>
-        <input type="password" id="regPass" placeholder="Minimal 4 karakter" />
-      </div>
-      <div class="field">
-        <label>Tanggal Lahir</label>
-        <input type="date" id="regDob" value="2000-05-15" />
+        <label>Tanggal Lahir (DD/MM/YYYY)</label>
+        <input type="text" id="regDob" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY (contoh: 15/05/2000)" />
+        <span class="hint">Ketik angka saja, format otomatis DD/MM/YYYY</span>
       </div>
       <div class="field">
         <label>Tempat Lahir (Negara)</label>
         <select id="regBirth"></select>
       </div>
-    </div>
-    <div class="field">
-      <label>Gender Karakter</label>
-      <div class="gender-row">
-        <button type="button" class="gender-btn active" id="gMale">♂ Laki-laki</button>
-        <button type="button" class="gender-btn" id="gFemale">♀ Perempuan</button>
+      <div class="field">
+        <label>Gender Karakter</label>
+        <div class="gender-row">
+          <button type="button" class="gender-btn active" id="gMale">Laki-laki</button>
+          <button type="button" class="gender-btn" id="gFemale">Perempuan</button>
+        </div>
       </div>
     </div>
     <div class="actions">
@@ -124,12 +116,16 @@
     </div>
   </div>
 
-  <!-- REGISTER STEP 2: SKIN PICKER -->
+  <!-- REGISTER STEP 2: SKIN + PASSWORD SATU KALI DI AKHIR -->
   <div id="viewReg2" style="display:none">
     <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:4px">
       Pilih penampilan awal karakter <strong id="skinGenderTxt">Laki-laki</strong>:
     </div>
     <div class="skin-grid" id="skinGrid"></div>
+    <div class="field">
+      <label>Buat Password UCP (1x Pengisian)</label>
+      <input type="password" id="regPass" placeholder="Minimal 4 karakter untuk keamanan UCP" />
+    </div>
     <div class="actions">
       <button class="btn btn-sec" id="btnBackReg1">← Kembali</button>
       <button class="btn btn-confirm" id="btnConfirmReg">Konfirmasi & Mulai Bermain</button>
@@ -138,13 +134,11 @@
 
   <div class="msg" id="authMsg"></div>
 </div>
-
 <script>
 (() => {
   const EV_AUTH_OPEN = 36;
   const EV_AUTH_SUBMIT = 37;
   const EV_AUTH_RESULT = 38;
-
   const COUNTRIES = [
     "Indonesia", "Malaysia", "Singapura", "Brunei Darussalam", "Thailand",
     "Filipina", "Vietnam", "Jepang", "Korea Selatan", "Tiongkok",
@@ -153,36 +147,51 @@
     "Italia", "Rusia", "Brasil", "Meksiko", "Argentina",
     "Arab Saudi", "Uni Emirat Arab", "Turki", "Mesir", "Afrika Selatan"
   ];
-
   const SKINS_MALE = [
-    { id: 29,  name: "Street Hoodie", sub: "Kasual Muda", ico: "🧥" },
-    { id: 21,  name: "Urban Jacket",  sub: "Santai Kota", ico: "🧍" },
-    { id: 22,  name: "Classic Tee",   sub: "Gaya Jalanan", ico: "👕" },
-    { id: 170, name: "Smart Casual",  sub: "Eksekutif", ico: "👔" },
-    { id: 185, name: "Polo Rider",    sub: "Modern", ico: "🕶️" },
-    { id: 240, name: "Suit Agent",    sub: "Formal", ico: "🤵" },
-    { id: 2,   name: "Mechanic Pro",  sub: "Pekerja", ico: "🔧" },
-    { id: 101, name: "Denim Style",   sub: "Retro", ico: "🧢" }
+    { id: 29,  name: "Street Hoodie", sub: "Kasual Muda" },
+    { id: 21,  name: "Urban Jacket",  sub: "Santai Kota" },
+    { id: 22,  name: "Classic Tee",   sub: "Gaya Jalanan" },
+    { id: 170, name: "Smart Casual",  sub: "Eksekutif" },
+    { id: 185, name: "Polo Rider",    sub: "Modern" },
+    { id: 240, name: "Suit Agent",    sub: "Formal" },
+    { id: 2,   name: "Mechanic Pro",  sub: "Pekerja" },
+    { id: 101, name: "Denim Style",   sub: "Retro" }
   ];
-
   const SKINS_FEMALE = [
-    { id: 12,  name: "Chic Dress",    sub: "Elegan", ico: "👗" },
-    { id: 40,  name: "Urban Casual",  sub: "Santai", ico: "🧍‍♀️" },
-    { id: 56,  name: "Sporty Look",   sub: "Aktif", ico: "👟" },
-    { id: 91,  name: "City Fashion",  sub: "Modern", ico: "🕶️" },
-    { id: 93,  name: "Office Smart",  sub: "Formal", ico: "💼" },
-    { id: 141, name: "Classic Agent", sub: "Profesional", ico: "👠" },
-    { id: 193, name: "Street Style",  sub: "Trendi", ico: "🧢" },
-    { id: 211, name: "Casual Worker", sub: "Praktis", ico: "🧥" }
+    { id: 12,  name: "Chic Dress",    sub: "Elegan" },
+    { id: 40,  name: "Urban Casual",  sub: "Santai" },
+    { id: 56,  name: "Sporty Look",   sub: "Aktif" },
+    { id: 91,  name: "City Fashion",  sub: "Modern" },
+    { id: 93,  name: "Office Smart",  sub: "Formal" },
+    { id: 141, name: "Classic Agent", sub: "Profesional" },
+    { id: 193, name: "Street Style",  sub: "Trendi" },
+    { id: 211, name: "Casual Worker", sub: "Praktis" }
   ];
-
   let state = { mode: "login", ucp: "", gender: 0, skin: 29, apkVer: 2 };
-
   const sel = document.getElementById("regBirth");
   COUNTRIES.forEach(c => {
     const o = document.createElement("option");
     o.value = c; o.textContent = c; sel.appendChild(o);
   });
+
+  // Manual DD/MM/YYYY formatting (zero calendar picker)
+  const dobInput = document.getElementById("regDob");
+  dobInput.addEventListener("input", () => {
+    const digits = dobInput.value.replace(/\D/g, "").slice(0, 8);
+    let out = digits.slice(0, 2);
+    if (digits.length > 2) out += "/" + digits.slice(2, 4);
+    if (digits.length > 4) out += "/" + digits.slice(4, 8);
+    dobInput.value = out;
+  });
+
+  function validateDob(val) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((val || "").trim());
+    if (!m) return false;
+    const dd = Number(m[1]), mm = Number(m[2]), yyyy = Number(m[3]);
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || yyyy < 1940 || yyyy > 2012) return false;
+    const dt = new Date(yyyy, mm - 1, dd);
+    return dt.getFullYear() === yyyy && dt.getMonth() === mm - 1 && dt.getDate() === dd;
+  }
 
   function showMsg(txt, ok) {
     const el = document.getElementById("authMsg");
@@ -191,11 +200,11 @@
   }
 
   function setMode(m) {
-    state.mode = m;
-    document.getElementById("tabLogin").classList.toggle("active", m === "login");
-    document.getElementById("tabRegister").classList.toggle("active", m === "register");
-    document.getElementById("viewLogin").style.display = m === "login" ? "block" : "none";
-    document.getElementById("viewReg1").style.display = m === "register" ? "block" : "none";
+    state.mode = m === "register" ? "register" : "login";
+    document.getElementById("modeBadge").textContent =
+      state.mode === "register" ? "UCP Baru — Buat Karakter" : "UCP Terdaftar — Masuk";
+    document.getElementById("viewLogin").style.display = state.mode === "login" ? "block" : "none";
+    document.getElementById("viewReg1").style.display = state.mode === "register" ? "block" : "none";
     document.getElementById("viewReg2").style.display = "none";
     showMsg("");
   }
@@ -207,9 +216,9 @@
     const grid = document.getElementById("skinGrid");
     grid.innerHTML = list.map(s => `
       <div class="skin-card ${s.id === state.skin ? "active" : ""}" data-skin="${s.id}">
-        <div class="skin-ico">${s.ico}</div>
+        <div class="skin-num">#${s.id}</div>
         <div class="skin-name">${s.name}</div>
-        <div class="skin-sub">${s.sub} • #${s.id}</div>
+        <div class="skin-sub">${s.sub}</div>
       </div>`).join("");
     grid.querySelectorAll(".skin-card").forEach(el => {
       el.onclick = () => { state.skin = Number(el.dataset.skin); renderSkins(); };
@@ -221,14 +230,10 @@
       const b = window.samp || window.Android || window.XyronBridge;
       if (b && typeof b.sendCustomPacketJson === "function") {
         b.sendCustomPacketJson(EV_AUTH_SUBMIT, JSON.stringify(payload));
-      } else if (b && typeof b.closeAuthOverlay === "function") {
-        b.closeAuthOverlay();
       }
     } catch (_) {}
   }
 
-  document.getElementById("tabLogin").onclick = () => setMode("login");
-  document.getElementById("tabRegister").onclick = () => setMode("register");
   document.getElementById("gMale").onclick = () => {
     state.gender = 0;
     document.getElementById("gMale").classList.add("active");
@@ -249,9 +254,13 @@
 
   document.getElementById("btnNextSkin").onclick = () => {
     const ic = document.getElementById("regIcName").value.trim();
-    const pass = document.getElementById("regPass").value;
-    if (ic.length < 5) return showMsg("Nama IC minimal 5 karakter (contoh: Budi_Santoso).", false);
-    if (pass.length < 4) return showMsg("Password minimal 4 karakter.", false);
+    const dob = dobInput.value.trim();
+    if (ic.length < 5 || !ic.includes("_")) {
+      return showMsg("Nama IC wajib format Depan_Belakang minimal 5 karakter (contoh: Budi_Santoso).", false);
+    }
+    if (!validateDob(dob)) {
+      return showMsg("Tanggal Lahir wajib format DD/MM/YYYY yang valid (contoh: 15/05/2000).", false);
+    }
     showMsg("");
     document.getElementById("viewReg1").style.display = "none";
     document.getElementById("viewReg2").style.display = "block";
@@ -265,9 +274,10 @@
 
   document.getElementById("btnConfirmReg").onclick = () => {
     const ic = document.getElementById("regIcName").value.trim();
-    const pass = document.getElementById("regPass").value;
-    const dob = document.getElementById("regDob").value || "2000-01-01";
+    const dob = dobInput.value.trim();
     const birth = document.getElementById("regBirth").value || "Indonesia";
+    const pass = document.getElementById("regPass").value;
+    if (pass.length < 4) return showMsg("Buat Password UCP minimal 4 karakter.", false);
     showMsg("Membuat karakter & menyimpan ke database...", true);
     bridgeSend({
       mode: "register",
@@ -297,12 +307,12 @@
           setTimeout(() => {
             const b = window.samp || window.Android || window.XyronBridge;
             if (b && typeof b.closeAuthOverlay === "function") b.closeAuthOverlay();
-          }, 450);
+          }, 420);
         }
       }
     } catch (_) {}
   };
-
+  setMode("login");
   renderSkins();
 })();
 </script>
