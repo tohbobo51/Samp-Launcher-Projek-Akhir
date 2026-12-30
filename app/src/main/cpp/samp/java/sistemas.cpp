@@ -1044,4 +1044,25 @@ extern "C" {
             pEnv->ReleaseByteArrayElements(payload, pData, JNI_ABORT);
         }
     }
+
+    int g_phoneCamMode = 0;       // 0=off, 1=rear first-person, 2=front selfie
+    float g_phoneCamZoom = 1.0f;  // 1.0..5.0
+    float g_phoneCamYaw = 0.0f;   // radians offset
+    float g_phoneCamPitch = 0.0f; // radians offset
+    bool g_phoneCamNeedsRestore = false;
+
+    JNIEXPORT void JNICALL Java_com_xyron_game_main_SAMP_setPhoneCameraMode(JNIEnv* pEnv, jobject thiz, jint mode, jfloat zoom, jfloat yaw, jfloat pitch)
+    {
+        (void)pEnv; (void)thiz;
+        const int prevMode = g_phoneCamMode;
+        g_phoneCamMode = (mode == 1 || mode == 2) ? static_cast<int>(mode) : 0;
+        if (zoom < 1.0f) zoom = 1.0f;
+        if (zoom > 5.0f) zoom = 5.0f;
+        g_phoneCamZoom = zoom;
+        g_phoneCamYaw = yaw;
+        g_phoneCamPitch = pitch;
+        if (prevMode != 0 && g_phoneCamMode == 0) {
+            g_phoneCamNeedsRestore = true;
+        }
+    }
 }

@@ -31,6 +31,7 @@ import android.view.PixelCopy;
 import android.view.SurfaceView;
 import android.view.View;
 import java.io.ByteArrayOutputStream;
+import org.json.JSONArray;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
@@ -146,6 +147,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     native float[] getPlayerPlacementSnapshot();
     native boolean showLocalPickupPreview(int modelId, int pickupType, float x, float y, float z);
     native void selectWeapon(int weaponId);
+    native void setPhoneCameraMode(int mode, float zoom, float yaw, float pitch);
 
     private CustomKeyboard mKeyboard;
     private DialogManager mDialog;
@@ -181,6 +183,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private volatile String lastGpsPacket;
     private volatile String lastShopPacket;
     private volatile String lastIncomingAirdropPacket;
+    private volatile String lastDataSyncPacket;
+    private volatile String lastFactionSyncPacket;
+    private volatile String lastAtmPacket;
+    private boolean cameraFullscreenActive;
     private volatile String pendingPhoneAppTarget;
     private View hudSettingsPanel;
     private TextView hudSettingsSummary;
@@ -1994,7 +2000,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 lastTaxiPacket,
                 lastTwitPacket,
                 lastNearbyPacket,
-                lastGpsPacket
+                lastGpsPacket,
+                lastDataSyncPacket,
+                lastFactionSyncPacket
         };
         for (String pkt : cached) {
             if (pkt != null && !pkt.isEmpty()) {
@@ -2206,6 +2214,15 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     }
 
     private void hidePhoneOverlayInternal() {
+        if (cameraFullscreenActive) {
+            cameraFullscreenActive = false;
+            try { setPhoneCameraMode(0, 1.0f, 0.0f, 0.0f); } catch (UnsatisfiedLinkError ignored) {}
+            if (hud_main != null) {
+                View mRow = hud_main.findViewById(R.id.hud_money_row);
+                if (mRow != null) mRow.setVisibility(View.VISIBLE);
+            }
+            showMapOverlayInternal();
+        }
         setPhoneOverlayHiddenState(phoneOverlayConfigured ? View.INVISIBLE : View.GONE);
         updateRuntimeOverlayExecutionState();
         refreshRuntimeChrome();
@@ -3209,6 +3226,134 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
 
         @JavascriptInterface
+        public void setPhoneCameraLens(int mode, float zoom, float yaw, float pitch) {
+            runOnUiThread(() -> {
+                cameraFullscreenActive = (mode == 1 || mode == 2);
+                if (hud_main != null) {
+                    View radarTop = hud_main.findViewById(R.id.hud_money_row);
+                    if (radarTop != null) radarTop.setVisibility(cameraFullscreenActive ? View.INVISIBLE : View.VISIBLE);
+                }
+                if (cameraFullscreenActive) {
+                    hideMapOverlayInternal();
+                } else {
+                    showMapOverlayInternal();
+                }
+                try {
+                    setPhoneCameraMode(mode, zoom, yaw, pitch);
+                } catch (UnsatisfiedLinkError ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void captureGamePhotoWithMeta(String filterName, String locationName) {
+            runOnUiThread(() -> {
+                final SurfaceView sv = (mSurfaceView != null) ? mSurfaceView
+                        : (view != null ? view : (SurfaceView) findViewById(R.id.main_sv));
+                if (sv == null || sv.getWidth() <= 0 || sv.getHeight() <= 0) {
+                    evaluateOverlayJavascript(webcell, "window.XyronOnCameraCapture&&window.XyronOnCameraCapture('','','{}');");
+                    return;
+                }
+                final float prevPhoneAlpha = framewebcell != null ? framewebcell.getAlpha() : 1.0f;
+                if (framewebcell != null) framewebcell.setAlpha(0.0f);
+                uiHandler.postDelayed(() -> {
+                    int srcW = sv.getWidth();
+                    int srcH = sv.getHeight();
+                    int maxEdge = 1280;
+                    int outW = srcW >= srcH ? Math.min(maxEdge, Math.max(480, srcW)) : Math.max(360, Math.round(Math.min(maxEdge, srcH) * (srcW / (float) Math.max(1, srcH))));
+                    int outH = srcW >= srcH ? Math.max(270, Math.round(outW * (srcH / (float) Math.max(1, srcW)))) : Math.min(maxEdge, Math.max(480, srcH));
+                    final Bitmap bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+                    Runnable restorePhone = () -> {
+                        if (framewebcell != null) framewebcell.setAlpha(prevPhoneAlpha);
+                    };
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        try {
+                            PixelCopy.request(sv, bmp, copyResult -> {
+                                restorePhone.run();
+                                if (copyResult == PixelCopy.SUCCESS) {
+                                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                                    bmp.compress(Bitmap.CompressFormat.JPEG, 80, baos);
+                                    byte[] jpg = baos.toByteArray();
+                                    bmp.recycle();
+                                    String fileName = "xyron_" + System.currentTimeMillis() + ".jpg";
+                                    String savedPath = "";
+                                    try {
+                                        File galDir = new File(getFilesDir(), "gallery");
+                                        if (!galDir.exists()) galDir.mkdirs();
+                                        File outFile = new File(galDir, fileName);
+                                        try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                                            fos.write(jpg);
+                                        }
+                                        savedPath = outFile.getAbsolutePath();
+                                    } catch (Throwable ignored) {}
+                                    String dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(jpg, Base64.NO_WRAP);
+                                    String metaJson = "{}";
+                                    try {
+                                        JSONObject meta = new JSONObject();
+                                        meta.put("name", fileName);
+                                        meta.put("ts", System.currentTimeMillis());
+                                        meta.put("filter", filterName == null ? "Normal" : filterName);
+                                        meta.put("location", locationName == null ? "Los Santos" : locationName);
+                                        meta.put("sizeKb", Math.max(1, jpg.length / 1024));
+                                        metaJson = meta.toString();
+                                    } catch (Throwable ignored) {}
+                                    evaluateOverlayJavascript(
+                                            webcell,
+                                            "window.XyronOnCameraCapture&&window.XyronOnCameraCapture("
+                                                    + JSONObject.quote(dataUrl) + ","
+                                                    + JSONObject.quote(savedPath) + ","
+                                                    + JSONObject.quote(metaJson) + ");"
+                                    );
+                                } else {
+                                    bmp.recycle();
+                                    evaluateOverlayJavascript(webcell, "window.XyronOnCameraCapture&&window.XyronOnCameraCapture('','','{}');");
+                                }
+                            }, uiHandler);
+                            return;
+                        } catch (Throwable err) {
+                            Log.w(TAG, "PixelCopy failed", err);
+                        }
+                    }
+                    restorePhone.run();
+                    bmp.recycle();
+                    evaluateOverlayJavascript(webcell, "window.XyronOnCameraCapture&&window.XyronOnCameraCapture('','','{}');");
+                }, 60L);
+            });
+        }
+
+        @JavascriptInterface
+        public String listGalleryPhotos() {
+            JSONArray arr = new JSONArray();
+            try {
+                File galDir = new File(getFilesDir(), "gallery");
+                File[] files = galDir.listFiles((d, n) -> n.endsWith(".jpg"));
+                if (files != null) {
+                    java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                    int limit = Math.min(20, files.length);
+                    for (int i = 0; i < limit; i++) {
+                        JSONObject o = new JSONObject();
+                        o.put("name", files[i].getName());
+                        o.put("path", "file://" + files[i].getAbsolutePath());
+                        o.put("ts", files[i].lastModified());
+                        o.put("sizeKb", Math.max(1, (int) (files[i].length() / 1024)));
+                        arr.put(o);
+                    }
+                }
+            } catch (Throwable ignored) {}
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public boolean deleteGalleryPhoto(String fileName) {
+            if (fileName == null || fileName.contains("/") || fileName.contains("..")) return false;
+            try {
+                File f = new File(new File(getFilesDir(), "gallery"), fileName);
+                return f.exists() && f.delete();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public void setOverlayBlurEnabled(boolean enabled) {
             runOnUiThread(() -> setOverlayBlurEnabledInternal(enabled));
         }
@@ -3303,6 +3448,39 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     }
 
     public void onServerEvent(String eventName, String jsonPayload) {
+        if ("extraHudLayout".equals(eventName) && jsonPayload != null && hud_main != null) {
+            final String layoutJson = jsonPayload;
+            runOnUiThread(() -> {
+                try {
+                    JSONObject obj = new JSONObject(layoutJson);
+                    int screenW = hud_main.getWidth();
+                    int screenH = hud_main.getHeight();
+                    if (screenW <= 0 || screenH <= 0) return;
+                    String[][] map = new String[][] {
+                        {"extra_passenger", "enter_passenger"},
+                        {"extra_lock", "vehicle_lock_butt"},
+                        {"extra_veh_lock", "vehicle_lock_butt"}
+                    };
+                    for (String[] pair : map) {
+                        JSONObject item = obj.optJSONObject(pair[0]);
+                        if (item == null || item.optInt("c", 0) == 0) continue;
+                        int resId = getResources().getIdentifier(pair[1], "id", getPackageName());
+                        View v = resId != 0 ? hud_main.findViewById(resId) : null;
+                        if (v == null) continue;
+                        float scale = (float) Math.max(0.5, Math.min(1.5, item.optDouble("s", 1.0)));
+                        float alpha = (float) Math.max(0.25, Math.min(1.0, item.optDouble("o", 1.0)));
+                        float tx = (float) (item.optDouble("x", 0.5) * screenW) - (v.getLeft() + v.getWidth() * 0.5f);
+                        float ty = (float) (item.optDouble("y", 0.5) * screenH) - (v.getTop() + v.getHeight() * 0.5f);
+                        v.setTranslationX(tx);
+                        v.setTranslationY(ty);
+                        v.setScaleX(scale);
+                        v.setScaleY(scale);
+                        v.setAlpha(alpha);
+                    }
+                } catch (Throwable ignored) {}
+            });
+            return;
+        }
         if (mWebViewOverlay != null) {
             mWebViewOverlay.sendServerEvent(eventName, jsonPayload);
         }
@@ -3331,6 +3509,12 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 } else if (evId == 24) {
                     lastShopPacket = forwardPayload;
                     showShopOverlay(forwardPayload);
+                } else if (evId == 26) {
+                    lastDataSyncPacket = forwardPayload;
+                } else if (evId == 29) {
+                    lastFactionSyncPacket = forwardPayload;
+                } else if (evId == 30) {
+                    lastAtmPacket = forwardPayload;
                 }
 
                 if (evId == 9 && dataObj != null) {
@@ -3360,7 +3544,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     });
                 }
 
-                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23) {
+                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23 || evId == 26 || evId == 28 || evId == 29 || evId == 30 || evId == 33) {
                     runOnUiThread(() -> {
                         if (webcell != null && webcellcarregada && phoneOverlayConfigured) {
                             if (evId == 23) lastIncomingAirdropPacket = null;

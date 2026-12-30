@@ -428,7 +428,7 @@ void CNetGame::UpdateNetwork()
                     bsCef.Read(pktId);
                     bsCef.Read(evId);
                     bsCef.Read(jsonLen);
-                    if (jsonLen > 0 && jsonLen <= 4096 && (1 + 4 + 2 + jsonLen) <= pkt->length) {
+                    if (jsonLen > 0 && jsonLen <= 8192 && (1 + 4 + 2 + jsonLen) <= pkt->length) {
                         std::string jsonStr(jsonLen, '\0');
                         bsCef.Read(&jsonStr[0], jsonLen);
                         if (evId == 6) {

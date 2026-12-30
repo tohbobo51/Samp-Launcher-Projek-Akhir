@@ -1,6 +1,12 @@
 ﻿#include <jni.h>
 #include <pthread.h>
 #include <cmath>
+#include <algorithm>
+extern int g_phoneCamMode;
+extern float g_phoneCamZoom;
+extern float g_phoneCamYaw;
+extern float g_phoneCamPitch;
+extern bool g_phoneCamNeedsRestore;
 #include <syscall.h>
 
 #include "main.h"
@@ -1058,6 +1064,55 @@ void MainLoop()
 
 	if (pNetGame) {
 		pNetGame->Process();
+
+	if (g_phoneCamNeedsRestore) {
+		g_phoneCamNeedsRestore = false;
+		if (pGame) {
+			CCamera& cam = GTASAEngineApi::Camera();
+			cam.Restore();
+			CCamera::SetBehindPlayer();
+			pGame->DisplayHUD(false);
+		}
+	}
+	if (g_phoneCamMode != 0 && pNetGame && pNetGame->GetPlayerPool()) {
+		CLocalPlayer* pLP = pNetGame->GetPlayerPool()->GetLocalPlayer();
+		CPlayerPed* pPed = pLP ? pLP->GetPlayerPed() : nullptr;
+		if (pLP && !pLP->IsSpectating() && pPed && pPed->m_pPed) {
+			const CVector pos = pPed->m_pPed->GetPosition();
+			const float heading = pPed->m_pPed->m_fCurrentRotation;
+			const float headZ = pos.z + 0.65f;
+			const float zoomScale = std::max(1.0f, std::min(5.0f, g_phoneCamZoom));
+			float camX = pos.x, camY = pos.y, camZ = headZ;
+			float lookX = pos.x, lookY = pos.y, lookZ = headZ;
+			if (g_phoneCamMode == 1) {
+				// Rear first-person camera from player's head
+				const float ang = heading + g_phoneCamYaw;
+				const float fwdX = -std::sin(ang);
+				const float fwdY = std::cos(ang);
+				const float pitch = std::max(-0.85f, std::min(0.85f, g_phoneCamPitch));
+				camX = pos.x + fwdX * 0.42f;
+				camY = pos.y + fwdY * 0.42f;
+				camZ = headZ + 0.08f;
+				const float dist = 12.0f * zoomScale;
+				lookX = camX + fwdX * dist * std::cos(pitch);
+				lookY = camY + fwdY * dist * std::cos(pitch);
+				lookZ = camZ + dist * std::sin(pitch);
+			} else {
+				// Front selfie camera (~1.75m in front facing the character)
+				const float ang = heading + g_phoneCamYaw;
+				const float dist = std::max(0.55f, 1.85f / zoomScale);
+				camX = pos.x - std::sin(ang) * dist;
+				camY = pos.y + std::cos(ang) * dist;
+				camZ = headZ + 0.05f + g_phoneCamPitch * 0.45f;
+				lookX = pos.x;
+				lookY = pos.y;
+				lookZ = headZ - 0.08f;
+			}
+			GTASAEngineApi::Camera().SetPosition(camX, camY, camZ, 0.0f, 0.0f, 0.0f);
+			GTASAEngineApi::Camera().LookAtPoint(lookX, lookY, lookZ, 2);
+		}
+	}
+
 
 		CTextDrawPool* pTextDrawPool = pNetGame->GetTextDrawPool();
 		if(pTextDrawPool) pTextDrawPool->Draw();

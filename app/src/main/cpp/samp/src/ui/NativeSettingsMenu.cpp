@@ -146,22 +146,47 @@ void NativeSettingsMenu::RefreshLiveWidgetRects(EditorPage page) {
     }
 }
 
+void NativeSettingsMenu::PushExtraHudLayoutToJava() const {
+    if (!pJavaWrapper) return;
+    char json[512]{};
+    int pos = 0;
+    pos += std::snprintf(json + pos, sizeof(json) - pos, "{");
+    bool first = true;
+    auto appendArr = [&](const auto& arr) {
+        for (const auto& it : arr) {
+            if (it.widgetId >= 0) continue;
+            if (!first) pos += std::snprintf(json + pos, sizeof(json) - pos, ",");
+            first = false;
+            pos += std::snprintf(json + pos, sizeof(json) - pos,
+                "\"%s\":{\"x\":%.4f,\"y\":%.4f,\"s\":%.3f,\"o\":%.3f,\"c\":%d}",
+                it.id, it.normX, it.normY, it.sizeScale, it.opacity, it.customized ? 1 : 0);
+        }
+    };
+    appendArr(m_onFootItems);
+    appendArr(m_vehicleItems);
+    std::snprintf(json + pos, sizeof(json) - pos, "}");
+    pJavaWrapper->OnServerEvent("extraHudLayout", json);
+}
+
 void NativeSettingsMenu::SyncHudOverridesToWidgetGta(EditorPage page) const {
     if (page == EditorOnFoot) {
         std::array<HudWidgetOverride, 7> ov{};
-        for (size_t i = 0; i < m_onFootItems.size(); ++i) {
-            const auto& it = m_onFootItems[i];
-            ov[i] = {it.widgetId, false, it.customized, it.normX, it.normY, it.sizeScale, it.opacity};
+        size_t n = 0;
+        for (const auto& it : m_onFootItems) {
+            if (it.widgetId < 0 || n >= ov.size()) continue;
+            ov[n++] = {it.widgetId, false, it.customized, it.normX, it.normY, it.sizeScale, it.opacity};
         }
-        SetHudWidgetOverrides(ov.data(), static_cast<int>(ov.size()), false);
+        SetHudWidgetOverrides(ov.data(), static_cast<int>(n), false);
     } else if (page == EditorVehicle) {
         std::array<HudWidgetOverride, 8> ov{};
-        for (size_t i = 0; i < m_vehicleItems.size(); ++i) {
-            const auto& it = m_vehicleItems[i];
-            ov[i] = {it.widgetId, true, it.customized, it.normX, it.normY, it.sizeScale, it.opacity};
+        size_t n = 0;
+        for (const auto& it : m_vehicleItems) {
+            if (it.widgetId < 0 || n >= ov.size()) continue;
+            ov[n++] = {it.widgetId, true, it.customized, it.normX, it.normY, it.sizeScale, it.opacity};
         }
-        SetHudWidgetOverrides(ov.data(), static_cast<int>(ov.size()), true);
+        SetHudWidgetOverrides(ov.data(), static_cast<int>(n), true);
     }
+    PushExtraHudLayoutToJava();
 }
 
 void NativeSettingsMenu::EnsureHudEditorDefaultsLoaded() {
@@ -218,6 +243,8 @@ void NativeSettingsMenu::ResetHudEditorPage(EditorPage page) {
                 {WidgetIDs::WIDGET_BUTTON_CROUCH, "foot_crouch", "Jongkok", 0.78f, 0.78f, 0.072f, 0.13f, 1.0f, 1.0f, false},
                 {WidgetIDs::WIDGET_SWAP_WEAPONS, "foot_weapon", "Senjata", 0.88f, 0.22f, 0.090f, 0.15f, 1.0f, 1.0f, false},
                 {WidgetIDs::WIDGET_ENTER_CAR, "foot_enter", "Masuk", 0.72f, 0.64f, 0.075f, 0.13f, 1.0f, 1.0f, false},
+                {-1, "extra_passenger", "Penumpang", 0.64f, 0.64f, 0.068f, 0.12f, 1.0f, 1.0f, false},
+                {-2, "extra_lock", "Kunci", 0.56f, 0.64f, 0.064f, 0.11f, 1.0f, 1.0f, false},
         }};
         RefreshLiveWidgetRects(EditorOnFoot);
         ClearHudWidgetOverrides(false);
@@ -231,6 +258,7 @@ void NativeSettingsMenu::ResetHudEditorPage(EditorPage page) {
                 {WidgetIDs::WIDGET_ENTER_CAR, "veh_exit", "Keluar", 0.78f, 0.52f, 0.075f, 0.14f, 1.0f, 1.0f, false},
                 {WidgetIDs::WIDGET_HORN, "veh_horn", "Klakson", 0.15f, 0.56f, 0.072f, 0.13f, 1.0f, 1.0f, false},
                 {WidgetIDs::WIDGET_CAM_TOGGLE, "veh_cam", "Kamera", 0.88f, 0.34f, 0.070f, 0.13f, 1.0f, 1.0f, false},
+                {-2, "extra_veh_lock", "Kunci", 0.68f, 0.52f, 0.064f, 0.11f, 1.0f, 1.0f, false},
         }};
         RefreshLiveWidgetRects(EditorVehicle);
         ClearHudWidgetOverrides(true);
@@ -502,8 +530,8 @@ void NativeSettingsMenu::RenderHudEditor(ImDrawList* draw, const ImVec2& display
     }
 
     const char* hint = (m_editorPage == EditorOnFoot)
-            ? "Seret kotak HUD bawaan GTA (Lari, Serang, Bidik, dll) untuk atur posisi"
-            : "Seret kotak HUD kendaraan bawaan GTA (Gas, Rem, Kemudi, dll)";
+            ? "Seret tombol (termasuk Penumpang & Kunci berbingkai kuning) untuk atur posisi"
+            : "Seret tombol kendaraan (termasuk Kunci berbingkai kuning) untuk atur posisi";
     const float hfs = 14.5f * s;
     const ImVec2 hsz = font->CalcTextSizeA(hfs, 960.0f, 0.0f, hint);
     draw->AddText(font, hfs, ImVec2((displaySize.x - hsz.x) * 0.5f, barY + barH + 10.0f * s), kTextPrimary, hint);
@@ -521,10 +549,62 @@ void NativeSettingsMenu::RenderHudEditor(ImDrawList* draw, const ImVec2& display
         const ImVec2 bMin(cx - bw * 0.5f, cy - bh * 0.5f);
         const ImVec2 bMax(cx + bw * 0.5f, cy + bh * 0.5f);
         const bool selected = (i == m_selectedItemIdx);
-        const int alpha = static_cast<int>(item.opacity * 120.0f);
-        draw->AddRectFilled(bMin, bMax, selected ? IM_COL32(34, 150, 243, 52) : IM_COL32(14, 20, 30, alpha), 12.0f * s);
-        draw->AddRect(bMin, bMax, selected ? kAccentBlue : IM_COL32(255, 255, 255, 190), 12.0f * s, 0,
-                      selected ? 3.0f * s : 1.5f * s);
+        const int bgAlpha = std::clamp(static_cast<int>(item.opacity * 195.0f), 45, 220);
+        const int fgAlpha = std::clamp(static_cast<int>(item.opacity * 255.0f), 90, 255);
+        const float r = std::min(bw, bh) * 0.46f;
+        const bool isExtra = (item.widgetId < 0);
+        ImU32 ringCol = selected ? kAccentBlue : (isExtra ? IM_COL32(250, 204, 21, fgAlpha) : IM_COL32(226, 232, 240, fgAlpha));
+        ImU32 fillCol = IM_COL32(15, 23, 42, bgAlpha);
+        if (std::strcmp(item.id, "foot_attack") == 0) fillCol = IM_COL32(127, 29, 29, bgAlpha);
+        else if (std::strcmp(item.id, "foot_sprint") == 0 || std::strcmp(item.id, "veh_gas") == 0) fillCol = IM_COL32(20, 83, 45, bgAlpha);
+        else if (std::strcmp(item.id, "foot_jump") == 0 || std::strcmp(item.id, "veh_brake") == 0) fillCol = IM_COL32(113, 63, 18, bgAlpha);
+        else if (std::strcmp(item.id, "foot_enter") == 0 || std::strcmp(item.id, "veh_exit") == 0 || std::strcmp(item.id, "extra_passenger") == 0) fillCol = IM_COL32(12, 74, 110, bgAlpha);
+        else if (std::strcmp(item.id, "extra_lock") == 0 || std::strcmp(item.id, "extra_veh_lock") == 0) fillCol = IM_COL32(113, 63, 18, bgAlpha);
+        draw->AddCircleFilled(ImVec2(cx, cy), r, fillCol, 32);
+        draw->AddCircle(ImVec2(cx, cy), r, ringCol, 32, selected ? 3.5f * s : 2.0f * s);
+        const ImU32 ic = IM_COL32(248, 250, 252, fgAlpha);
+        const float ir = r * 0.44f;
+        const float lw = std::max(2.0f, 2.6f * s);
+        if (std::strcmp(item.id, "foot_jump") == 0 || std::strcmp(item.id, "veh_gas") == 0) {
+            draw->AddLine(ImVec2(cx, cy - ir), ImVec2(cx, cy + ir), ic, lw);
+            draw->AddLine(ImVec2(cx - ir * 0.65f, cy - ir * 0.2f), ImVec2(cx, cy - ir), ic, lw);
+            draw->AddLine(ImVec2(cx + ir * 0.65f, cy - ir * 0.2f), ImVec2(cx, cy - ir), ic, lw);
+        } else if (std::strcmp(item.id, "foot_crouch") == 0 || std::strcmp(item.id, "veh_brake") == 0) {
+            draw->AddLine(ImVec2(cx, cy - ir), ImVec2(cx, cy + ir), ic, lw);
+            draw->AddLine(ImVec2(cx - ir * 0.65f, cy + ir * 0.2f), ImVec2(cx, cy + ir), ic, lw);
+            draw->AddLine(ImVec2(cx + ir * 0.65f, cy + ir * 0.2f), ImVec2(cx, cy + ir), ic, lw);
+        } else if (std::strcmp(item.id, "veh_left") == 0) {
+            draw->AddLine(ImVec2(cx + ir, cy), ImVec2(cx - ir, cy), ic, lw);
+            draw->AddLine(ImVec2(cx - ir * 0.2f, cy - ir * 0.65f), ImVec2(cx - ir, cy), ic, lw);
+            draw->AddLine(ImVec2(cx - ir * 0.2f, cy + ir * 0.65f), ImVec2(cx - ir, cy), ic, lw);
+        } else if (std::strcmp(item.id, "veh_right") == 0) {
+            draw->AddLine(ImVec2(cx - ir, cy), ImVec2(cx + ir, cy), ic, lw);
+            draw->AddLine(ImVec2(cx + ir * 0.2f, cy - ir * 0.65f), ImVec2(cx + ir, cy), ic, lw);
+            draw->AddLine(ImVec2(cx + ir * 0.2f, cy + ir * 0.65f), ImVec2(cx + ir, cy), ic, lw);
+        } else if (std::strcmp(item.id, "foot_aim") == 0) {
+            draw->AddCircle(ImVec2(cx, cy), ir * 0.8f, ic, 24, lw);
+            draw->AddLine(ImVec2(cx - ir, cy), ImVec2(cx + ir, cy), ic, lw * 0.8f);
+            draw->AddLine(ImVec2(cx, cy - ir), ImVec2(cx, cy + ir), ic, lw * 0.8f);
+        } else if (std::strcmp(item.id, "foot_attack") == 0) {
+            draw->AddRectFilled(ImVec2(cx - ir * 0.65f, cy - ir * 0.45f), ImVec2(cx + ir * 0.65f, cy + ir * 0.6f), ic, 4.0f * s);
+            draw->AddLine(ImVec2(cx - ir * 0.3f, cy - ir * 0.8f), ImVec2(cx + ir * 0.3f, cy - ir * 0.8f), ic, lw);
+        } else if (std::strcmp(item.id, "foot_sprint") == 0) {
+            draw->AddCircleFilled(ImVec2(cx + ir * 0.25f, cy - ir * 0.65f), ir * 0.26f, ic, 16);
+            draw->AddLine(ImVec2(cx + ir * 0.1f, cy - ir * 0.35f), ImVec2(cx - ir * 0.15f, cy + ir * 0.2f), ic, lw);
+            draw->AddLine(ImVec2(cx - ir * 0.15f, cy + ir * 0.2f), ImVec2(cx + ir * 0.45f, cy + ir * 0.75f), ic, lw);
+            draw->AddLine(ImVec2(cx - ir * 0.15f, cy + ir * 0.2f), ImVec2(cx - ir * 0.55f, cy + ir * 0.7f), ic, lw);
+        } else if (std::strcmp(item.id, "extra_lock") == 0 || std::strcmp(item.id, "extra_veh_lock") == 0) {
+            draw->AddRectFilled(ImVec2(cx - ir * 0.6f, cy - ir * 0.1f), ImVec2(cx + ir * 0.6f, cy + ir * 0.75f), ic, 3.0f * s);
+            draw->AddCircle(ImVec2(cx, cy - ir * 0.2f), ir * 0.42f, ic, 18, lw);
+        } else if (std::strcmp(item.id, "foot_enter") == 0 || std::strcmp(item.id, "veh_exit") == 0 || std::strcmp(item.id, "extra_passenger") == 0) {
+            draw->AddRectFilled(ImVec2(cx - ir * 0.85f, cy - ir * 0.1f), ImVec2(cx + ir * 0.85f, cy + ir * 0.5f), ic, 3.0f * s);
+            draw->AddRectFilled(ImVec2(cx - ir * 0.55f, cy - ir * 0.6f), ImVec2(cx + ir * 0.55f, cy - ir * 0.05f), ic, 3.0f * s);
+            draw->AddCircleFilled(ImVec2(cx - ir * 0.5f, cy + ir * 0.58f), ir * 0.22f, fillCol, 12);
+            draw->AddCircleFilled(ImVec2(cx + ir * 0.5f, cy + ir * 0.58f), ir * 0.22f, fillCol, 12);
+        } else {
+            draw->AddCircle(ImVec2(cx, cy), ir * 0.75f, ic, 20, lw);
+            draw->AddCircleFilled(ImVec2(cx, cy), ir * 0.28f, ic, 12);
+        }
 
         const float lfs = 13.5f * s;
         const ImVec2 lsz = font->CalcTextSizeA(lfs, 220.0f, 0.0f, item.label);

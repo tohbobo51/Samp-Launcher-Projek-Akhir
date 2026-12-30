@@ -79,11 +79,12 @@ private:
     void SyncHudOverridesToWidgetGta(EditorPage page) const;
     void ResetHudEditorPage(EditorPage page);
     void SaveHudEditorLayout() const;
+    void PushExtraHudLayoutToJava() const;
     void RenderHudEditor(ImDrawList* draw, const ImVec2& displaySize);
     bool OnHudEditorTouch(int type, float fx, float fy);
 
-    std::array<HudControlItem, 7> m_onFootItems{};
-    std::array<HudControlItem, 8> m_vehicleItems{};
+    std::array<HudControlItem, 9> m_onFootItems{};
+    std::array<HudControlItem, 9> m_vehicleItems{};
     bool m_hudDefaultsLoaded = false;
 
     EditorPage m_editorPage = EditorNone;

@@ -346,7 +346,7 @@
             title: "Xyron Tech Zone",
             sub: "Pusat gadget resmi: Ponsel, Tablet, Radio HT, Boombox & perlengkapan digital",
             brand: "XYRON DIGITAL HUB",
-            cats: ["Semua", "Komunikasi", "Audio & Cam", "Alat"],
+            cats: ["Semua", "Paket Data", "Komunikasi", "Audio & Cam", "Alat"],
             items: [
                 { t: 3,  name: "Ponsel", price: 1500000, weight: "200g", ico: "📱", cat: "Komunikasi", desc: "HP pintar dengan WhatsApp, Bank, GoXyron & GPS" },
                 { t: 16, name: "Tablet", price: 3500000, weight: "500g", ico: "📲", cat: "Komunikasi", desc: "Tablet layar lebar produktivitas kota" },
@@ -357,7 +357,11 @@
                 { t: 18, name: "Powerbank", price: 180000, weight: "250g", ico: "🔋", cat: "Alat", desc: "Pengisi daya cadangan 20.000 mAh" },
                 { t: 19, name: "Smartwatch", price: 650000, weight: "100g", ico: "⌚", cat: "Alat", desc: "Pantau detak & waktu secara akurat" },
                 { t: 15, name: "Senter", price: 45000, weight: "300g", ico: "🔦", cat: "Alat", desc: "Senter LED terang area gelap" },
-                { t: 8,  name: "Repair Kit", price: 250000, weight: "1.0kg", ico: "🧰", cat: "Alat", desc: "Peralatan perbaikan bodi & mesin" }
+                { t: 8,  name: "Repair Kit", price: 250000, weight: "1.0kg", ico: "🧰", cat: "Alat", desc: "Peralatan perbaikan bodi & mesin" },
+                { t: 901, kind: "data", packId: "data_500mb", name: "Paket Data 500 MB", price: 85000,   weight: "Digital", ico: "📶", cat: "Paket Data", desc: "Kuota menumpuk 512.000 KB tanpa masa aktif" },
+                { t: 902, kind: "data", packId: "data_1gb",   name: "Paket Data 1 GB",   price: 150000,  weight: "Digital", ico: "🌐", cat: "Paket Data", desc: "Kuota menumpuk 1.048.576 KB tanpa masa aktif" },
+                { t: 903, kind: "data", packId: "data_3gb",   name: "Paket Data 3 GB",   price: 420000,  weight: "Digital", ico: "🚀", cat: "Paket Data", desc: "Kuota menumpuk 3.145.728 KB cocok streaming" },
+                { t: 904, kind: "data", packId: "data_10gb",  name: "Paket Data 10 GB",  price: 1250000, weight: "Digital", ico: "⚡", cat: "Paket Data", desc: "Kuota sultan 10.485.760 KB tanpa masa aktif" }
             ]
         }
     };
@@ -425,7 +429,7 @@
                     </div>
                     <div class="item-meta-row">
                         <span class="item-price">${fmtRp(it.price)}</span>
-                        <span class="item-weight">Berat: ${it.weight}</span>
+                        <span class="item-weight">${it.kind === "data" ? "Digital • Tanpa Expired" : "Berat: " + it.weight}</span>
                     </div>
                     <div class="item-actions">
                         <div class="qty-box">
@@ -455,8 +459,13 @@
             const t = Number(b.dataset.buy);
             const q = qtyFor(t);
             const it = (CATALOGS[mode] || CATALOGS.toko).items.find((x) => x.t === t);
-            callBridge("sendCustomPacketJson", EV_SHOP_BUY, JSON.stringify({ t, q, mode }));
-            showToast(`Membeli ${q}x ${it ? it.name : "Barang"}...`);
+            if (it && it.kind === "data") {
+                callBridge("sendCustomPacketJson", EV_SHOP_BUY, JSON.stringify({ kind: "data", packId: it.packId, mode: "elektronik" }));
+                showToast(`Membeli ${it.name}...`);
+            } else {
+                callBridge("sendCustomPacketJson", EV_SHOP_BUY, JSON.stringify({ t, q, mode }));
+                showToast(`Membeli ${q}x ${it ? it.name : "Barang"}...`);
+            }
         }));
     }
 
