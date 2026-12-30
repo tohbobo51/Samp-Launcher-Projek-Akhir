@@ -21,7 +21,6 @@ import android.util.Log;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 //import android.media.SoundPool;
-import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.graphics.Bitmap;
@@ -47,7 +46,6 @@ import com.xyron.game.main.ui.dialog.DialogManager;
 import com.xyron.game.main.ui.RadialMenu;
 import com.xyron.game.main.ui.RadialVehicles;
 import com.xyron.game.main.ui.Radinho;
-import com.xyron.game.main.ui.VirtualJoystickView;
 
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
@@ -148,8 +146,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     native float[] getPlayerPlacementSnapshot();
     native boolean showLocalPickupPreview(int modelId, int pickupType, float x, float y, float z);
     native void selectWeapon(int weaponId);
-    native void setNativeActionButtonState(int action, boolean pressed);
-    native void setNativeAnalogState(int leftRight, int upDown);
 
     private CustomKeyboard mKeyboard;
     private DialogManager mDialog;
@@ -187,8 +183,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private volatile String lastIncomingAirdropPacket;
     private volatile String pendingPhoneAppTarget;
     private View hudSettingsPanel;
-    private VirtualJoystickView virtualJoystick;
-    private View hudActionPad;
     private TextView hudSettingsSummary;
     private TextView hudRenderDistanceValue;
     private TextView hudFpsLimitValue;
@@ -1033,7 +1027,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         if (suppressAutomaticPause) {
             ResumeEventDone = false;
         }
-        resetTouchControls();
         try {
             if (mWebViewOverlay != null) mWebViewOverlay.onPause();
             if (loadingMediaHelper != null) loadingMediaHelper.onPause();
@@ -1663,32 +1656,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                         openSafeHudSettings();
                     }
                 });
-                virtualJoystick = hud_main.findViewById(R.id.hud_virtual_joystick);
-                hudActionPad = hud_main.findViewById(R.id.hud_action_pad);
-                if (virtualJoystick != null) {
-                    virtualJoystick.setOnMoveListener((lr, ud) -> {
-                        try {
-                            setNativeAnalogState(lr, ud);
-                        } catch (UnsatisfiedLinkError ignored) {}
-                    });
-                }
-                bindHoldActionButton(hud_main.findViewById(R.id.btn_act_sprint), 7);
-                bindHoldActionButton(hud_main.findViewById(R.id.btn_act_jump), 8);
-                bindHoldActionButton(hud_main.findViewById(R.id.btn_act_attack), 2);
-                bindHoldActionButton(hud_main.findViewById(R.id.btn_act_crouch), 11);
-                View enterCarBtn = hud_main.findViewById(R.id.btn_act_enter_car);
-                if (enterCarBtn != null) {
-                    enterCarBtn.setOnClickListener(v -> {
-                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                        v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60)
-                                .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(90).start())
-                                .start();
-                        try {
-                            setNativeActionButtonState(1, true);
-                            setNativeActionButtonState(1, false);
-                        } catch (UnsatisfiedLinkError ignored) {}
-                    });
-                }
                 refreshRuntimeChrome();
             }
         });
@@ -1703,7 +1670,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             public void run() {
                 if(hud_main == null) return;
                 iShowHud = 0;
-                resetTouchControls();
                 cancelOverlayWarmups();
                 hidePhoneOverlayInternal();
                 hideInventoryOverlayInternal();
@@ -2018,60 +1984,6 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                         + JSONObject.quote(payload)
                         + ");"
         );
-    }
-
-    private void resetTouchControls() {
-        if (virtualJoystick != null) {
-            virtualJoystick.reset();
-        } else {
-            try { setNativeAnalogState(0, 0); } catch (UnsatisfiedLinkError ignored) {}
-        }
-        int[] heldActions = new int[] { 2, 7, 8, 11 };
-        for (int actionId : heldActions) {
-            try { setNativeActionButtonState(actionId, false); } catch (UnsatisfiedLinkError ignored) {}
-        }
-    }
-
-    private void bindHoldActionButton(View button, int nativeAction) {
-        if (button == null) return;
-        final int[] pointerIdHolder = new int[] { MotionEvent.INVALID_POINTER_ID };
-        button.setOnTouchListener((v, ev) -> {
-            int act = ev.getActionMasked();
-            if (act == MotionEvent.ACTION_DOWN) {
-                pointerIdHolder[0] = ev.getPointerId(0);
-                if (v.getParent() != null) {
-                    v.getParent().requestDisallowInterceptTouchEvent(true);
-                }
-                v.setPressed(true);
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60).start();
-                try { setNativeActionButtonState(nativeAction, true); } catch (UnsatisfiedLinkError ignored) {}
-                return true;
-            } else if (act == MotionEvent.ACTION_POINTER_DOWN && pointerIdHolder[0] == MotionEvent.INVALID_POINTER_ID) {
-                int idx = ev.getActionIndex();
-                pointerIdHolder[0] = ev.getPointerId(idx);
-                v.setPressed(true);
-                v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60).start();
-                try { setNativeActionButtonState(nativeAction, true); } catch (UnsatisfiedLinkError ignored) {}
-                return true;
-            } else if (act == MotionEvent.ACTION_POINTER_UP) {
-                int idx = ev.getActionIndex();
-                if (ev.getPointerId(idx) == pointerIdHolder[0]) {
-                    pointerIdHolder[0] = MotionEvent.INVALID_POINTER_ID;
-                    v.setPressed(false);
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(80).start();
-                    try { setNativeActionButtonState(nativeAction, false); } catch (UnsatisfiedLinkError ignored) {}
-                }
-                return true;
-            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                pointerIdHolder[0] = MotionEvent.INVALID_POINTER_ID;
-                v.setPressed(false);
-                v.animate().scaleX(1f).scaleY(1f).setDuration(80).start();
-                try { setNativeActionButtonState(nativeAction, false); } catch (UnsatisfiedLinkError ignored) {}
-                return true;
-            }
-            return true;
-        });
     }
 
     private void replayCachedPhonePackets() {
@@ -2481,18 +2393,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 || isLegacyCreatorVisible()
                 || isHudSettingsVisible();
         setOverlayBlurEnabledInternal(modalVisible);
-        int controlsVis = (iShowHud == 1 && !modalVisible) ? View.VISIBLE : View.GONE;
         if (modalVisible) {
-            resetTouchControls();
             hideMapOverlayInternal();
         } else {
             showMapOverlayInternal();
-        }
-        if (virtualJoystick != null) {
-            virtualJoystick.setVisibility(controlsVis);
-        }
-        if (hudActionPad != null) {
-            hudActionPad.setVisibility(controlsVis);
         }
     }
 

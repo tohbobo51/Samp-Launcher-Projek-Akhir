@@ -880,7 +880,6 @@ extern "C"
 			case 7:
 			case 8:
 			case 9:
-			case 11:
 				Xyron::Input::SetHudActionState(action, pressed == JNI_TRUE);
 				break;
 			default:

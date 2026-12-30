@@ -1994,7 +1994,9 @@ void ScrTogglePlayerControllable(RPCParameters* rpcParams)
 	RakNet::BitStream bsData(Data, (iBitLength / 8) + 1, false);
 	bsData.Read(byteControllable);
 
-	pGame->FindPlayerPed()->TogglePlayerControllable(byteControllable);
+	if (pGame && pGame->FindPlayerPed()) {
+		pGame->FindPlayerPed()->TogglePlayerControllable(byteControllable);
+	}
 }
 
 void ScrPlayerPlaySound(RPCParameters* rpcParams)

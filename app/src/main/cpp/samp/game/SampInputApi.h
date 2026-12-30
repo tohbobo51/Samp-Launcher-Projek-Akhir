@@ -38,7 +38,6 @@ struct SourceHudState {
     bool sprintPressed = false;
     bool jumpPressed = false;
     bool hornPressed = false;
-    bool crouchPressed = false;
     int16_t analogLeftRight = 0;
     int16_t analogUpDown = 0;
 };
@@ -102,8 +101,6 @@ bool ConsumeDriverEnterVehicleTaskStarted(bool taskActive);
 bool ConsumeExitVehicleTaskStarted(bool taskActive);
 void PressCameraAction();
 bool ConsumeJumpJustPressed();
-bool ConsumeCrouchJustPressed();
-bool IsSourceCrouchPressed();
 uint8_t ConsumeAdditionalKey();
 uint16_t PackSampKeys(bool inVehicle, uint16_t* lrAnalog, uint16_t* udAnalog, bool clearMainButtons);
 
