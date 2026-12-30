@@ -3801,6 +3801,11 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     lastBankResultPacket = forwardPayload;
                 } else if (evId == 36) {
                     showAuthOverlay(forwardPayload);
+                } else if (evId == 9 && dataObj != null) {
+                    String uiName = dataObj.optString("ui", "").trim().toLowerCase(Locale.US);
+                    if ("auth".equals(uiName) || "ucp".equals(uiName)) {
+                        showAuthOverlay(forwardPayload);
+                    }
                 } else if (evId == 38) {
                     runOnUiThread(() -> {
                         if (webAuth != null) {
