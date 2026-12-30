@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="oval">
+            <solid android:color="#CC243044" />
+            <stroke android:width="1.8dp" android:color="#CCFFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:angle="270"
+                android:startColor="#9E1A2332"
+                android:endColor="#B50A0F18" />
+            <stroke android:width="1.2dp" android:color="#4DFFFFFF" />
+        </shape>
+    </item>
+</selector>

@@ -656,8 +656,8 @@ extern "C" void StartVehicleSelfTestInput(int durationMs, int steering, bool thr
 		 pGtaVehicle ? pGtaVehicle->GetModelId() : 0);
 }
 
-uint16_t(*CPad__GetPedWalkLeftRight)(uintptr_t thiz);
-uint16_t CPad__GetPedWalkLeftRight_hook(uintptr_t thiz)
+int16_t(*CPad__GetPedWalkLeftRight)(uintptr_t thiz);
+int16_t CPad__GetPedWalkLeftRight_hook(uintptr_t thiz)
 {
 	if (CWorld::PlayerInFocus)
 	{
@@ -668,24 +668,24 @@ uint16_t CPad__GetPedWalkLeftRight_hook(uintptr_t thiz)
 		{
 			dwResult = 0x20;
 		}
-		return dwResult;
+		return static_cast<int16_t>(dwResult);
 	}
 	else
 	{
 		// Local player
 		if (Xyron::Input::IsSourceInputOverrideEnabled()) {
-			return static_cast<uint16_t>(Xyron::Input::SourceAnalogLeftRight());
+			return Xyron::Input::SourceAnalogLeftRight();
 		}
-		const uint16_t srcLR = static_cast<uint16_t>(Xyron::Input::SourceAnalogLeftRight());
-		const uint16_t natLR = CPad__GetPedWalkLeftRight(thiz);
-		const uint16_t leftRight = (srcLR != 0) ? srcLR : natLR;
-		InputApi::SetCompatibilityAnalogLeftRight(leftRight);
+		const int16_t srcLR = Xyron::Input::SourceAnalogLeftRight();
+		const int16_t natLR = CPad__GetPedWalkLeftRight(thiz);
+		const int16_t leftRight = (srcLR != 0) ? srcLR : natLR;
+		InputApi::SetCompatibilityAnalogLeftRight(static_cast<uint16_t>(leftRight));
 		return leftRight;
 	}
 }
 
-uint16_t(*CPad__GetPedWalkUpDown)(uintptr_t thiz);
-uint16_t CPad__GetPedWalkUpDown_hook(uintptr_t thiz)
+int16_t(*CPad__GetPedWalkUpDown)(uintptr_t thiz);
+int16_t CPad__GetPedWalkUpDown_hook(uintptr_t thiz)
 {
 	if (CWorld::PlayerInFocus)
 	{
@@ -696,18 +696,18 @@ uint16_t CPad__GetPedWalkUpDown_hook(uintptr_t thiz)
 		{
 			dwResult = 0x20;
 		}
-		return dwResult;
+		return static_cast<int16_t>(dwResult);
 	}
 	else
 	{
 		// Local player
 		if (Xyron::Input::IsSourceInputOverrideEnabled()) {
-			return static_cast<uint16_t>(Xyron::Input::SourceAnalogUpDown());
+			return Xyron::Input::SourceAnalogUpDown();
 		}
-		const uint16_t srcUD = static_cast<uint16_t>(Xyron::Input::SourceAnalogUpDown());
-		const uint16_t natUD = CPad__GetPedWalkUpDown(thiz);
-		const uint16_t upDown = (srcUD != 0) ? srcUD : natUD;
-		InputApi::SetCompatibilityAnalogUpDown(upDown);
+		const int16_t srcUD = Xyron::Input::SourceAnalogUpDown();
+		const int16_t natUD = CPad__GetPedWalkUpDown(thiz);
+		const int16_t upDown = (srcUD != 0) ? srcUD : natUD;
+		InputApi::SetCompatibilityAnalogUpDown(static_cast<uint16_t>(upDown));
 		return upDown;
 	}
 }
@@ -947,19 +947,21 @@ int16_t CPad__GetSteeringLeftRight_hook(uintptr_t thiz)
 		if (Xyron::Input::IsSourceInputOverrideEnabled()) {
 			return Xyron::Input::SourceAnalogLeftRight();
 		}
-		const uint16_t leftRight = CPad__GetSteeringLeftRight(thiz);
-		InputApi::SetCompatibilityAnalogLeftRight(leftRight);
+		const int16_t srcLR = Xyron::Input::SourceAnalogLeftRight();
+		const int16_t natLR = CPad__GetSteeringLeftRight(thiz);
+		const int16_t leftRight = (srcLR != 0) ? srcLR : natLR;
+		InputApi::SetCompatibilityAnalogLeftRight(static_cast<uint16_t>(leftRight));
 		return leftRight;
 	}
 }
 
-uint16_t(*CPad__GetSteeringUpDown)(uintptr_t thiz);
-uint16_t CPad__GetSteeringUpDown_hook(uintptr_t thiz)
+int16_t(*CPad__GetSteeringUpDown)(uintptr_t thiz);
+int16_t CPad__GetSteeringUpDown_hook(uintptr_t thiz)
 {
 	if (CWorld::PlayerInFocus)
 	{
 		// remote player
-		return RemotePlayerKeys[byteCurPlayer].wKeyUD;
+		return static_cast<int16_t>(RemotePlayerKeys[byteCurPlayer].wKeyUD);
 	}
 	else
 	{
@@ -972,15 +974,17 @@ uint16_t CPad__GetSteeringUpDown_hook(uintptr_t thiz)
 		{
 			++g_vehicleSelfTestSteerHookCount;
 			ApplyVehicleSelfTestInputKeys();
-			const uint16_t upDown = static_cast<uint16_t>(GetVehicleSelfTestPitch(pPlayerPed->GetGtaVehicle()));
-			InputApi::SetCompatibilityAnalogUpDown(upDown);
+			const int16_t upDown = GetVehicleSelfTestPitch(pPlayerPed->GetGtaVehicle());
+			InputApi::SetCompatibilityAnalogUpDown(static_cast<uint16_t>(upDown));
 			return upDown;
 		}
 		if (Xyron::Input::IsSourceInputOverrideEnabled()) {
-			return static_cast<uint16_t>(Xyron::Input::SourceAnalogUpDown());
+			return Xyron::Input::SourceAnalogUpDown();
 		}
-		const uint16_t upDown = CPad__GetSteeringUpDown(thiz);
-		InputApi::SetCompatibilityAnalogUpDown(upDown);
+		const int16_t srcUD = Xyron::Input::SourceAnalogUpDown();
+		const int16_t natUD = CPad__GetSteeringUpDown(thiz);
+		const int16_t upDown = (srcUD != 0) ? srcUD : natUD;
+		InputApi::SetCompatibilityAnalogUpDown(static_cast<uint16_t>(upDown));
 		return upDown;
 	}
 }
@@ -1024,7 +1028,7 @@ uint16_t CPad__GetAccelerate_hook(uintptr_t thiz)
 		}
 
 		// local player
-		uint16_t wAccelerate = std::max<uint16_t>(CPad__GetAccelerate(thiz), Xyron::Input::IsSourceAcceleratePressed() ? 0xFF : 0x00);
+		uint16_t wAccelerate = std::max<uint16_t>(CPad__GetAccelerate(thiz), Xyron::Input::IsSourceSprintActionPressed() ? 0xFF : 0x00);
 		InputApi::SetCompatibilityButton(SourceButton::Sprint, wAccelerate != 0);
 		if (wAccelerate != 0 && pPlayerPed)
 		{
@@ -1083,7 +1087,7 @@ uint16_t CPad__GetBrake_hook(uintptr_t thiz)
 		}
 
 		// local player
-		uint16_t wBrake = std::max<uint16_t>(CPad__GetBrake(thiz), Xyron::Input::IsSourceBrakePressed() ? 0xFF : 0x00);
+		uint16_t wBrake = std::max<uint16_t>(CPad__GetBrake(thiz), (Xyron::Input::IsSourceBrakePressed() || Xyron::Input::IsSourceJumpPressed()) ? 0xFF : 0x00);
 		InputApi::SetCompatibilityButton(SourceButton::Jump, wBrake != 0);
         if (wBrake != 0 && pPlayerPed)
         {
