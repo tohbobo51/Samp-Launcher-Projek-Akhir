@@ -162,6 +162,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private WebView webWeaponWheel;
     private FrameLayout framewebWeaponWheel;
     private WebView webshop;
+    private WebView webAuth;
+    private volatile String lastAuthPacket;
     private FrameLayout framewebshop;
     private RuntimeOverlayBridge runtimeOverlayBridge;
     private View overlayBlurScrim;
@@ -2097,6 +2099,59 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         });
     }
 
+    public void showAuthOverlay(String packetJson) {
+        runOnUiThread(() -> {
+            if (packetJson != null && !packetJson.isEmpty()) {
+                lastAuthPacket = packetJson;
+            }
+            if (hud_main == null) return;
+            if (webAuth == null) {
+                webAuth = new WebView(this);
+                android.webkit.WebSettings ws = webAuth.getSettings();
+                ws.setJavaScriptEnabled(true);
+                ws.setDomStorageEnabled(true);
+                ws.setAllowFileAccess(true);
+                ws.setAllowFileAccessFromFileURLs(true);
+                webAuth.setBackgroundColor(Color.TRANSPARENT);
+                webAuth.addJavascriptInterface(runtimeOverlayBridge, "Android");
+                webAuth.addJavascriptInterface(runtimeOverlayBridge, "XyronBridge");
+                webAuth.setWebViewClient(new android.webkit.WebViewClient() {
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        if (lastAuthPacket != null) {
+                            evaluateOverlayJavascript(
+                                    view,
+                                    "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastAuthPacket) + ");"
+                            );
+                        }
+                    }
+                });
+                ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                );
+                hud_main.addView(webAuth, lp);
+                webAuth.loadUrl("file:///android_asset/interfaces/auth/index.html");
+            }
+            webAuth.setVisibility(View.VISIBLE);
+            webAuth.bringToFront();
+            if (lastAuthPacket != null) {
+                evaluateOverlayJavascript(
+                        webAuth,
+                        "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastAuthPacket) + ");"
+                );
+            }
+        });
+    }
+
+    public void hideAuthOverlay() {
+        runOnUiThread(() -> {
+            if (webAuth != null) {
+                webAuth.setVisibility(View.GONE);
+            }
+        });
+    }
+
     public void hideShopOverlay() {
         runOnUiThread(this::hideShopOverlayInternal);
     }
@@ -3168,6 +3223,10 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         public void closeShop() {
             hideShopOverlay();
         }
+        @JavascriptInterface
+        public void closeAuthOverlay() {
+            hideAuthOverlay();
+        }
 
         @JavascriptInterface
         public void captureGamePhoto() {
@@ -3515,6 +3574,17 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     lastFactionSyncPacket = forwardPayload;
                 } else if (evId == 30) {
                     lastAtmPacket = forwardPayload;
+                } else if (evId == 36) {
+                    showAuthOverlay(forwardPayload);
+                } else if (evId == 38) {
+                    runOnUiThread(() -> {
+                        if (webAuth != null) {
+                            evaluateOverlayJavascript(
+                                    webAuth,
+                                    "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(forwardPayload) + ");"
+                            );
+                        }
+                    });
                 }
 
                 if (evId == 9 && dataObj != null) {
@@ -3544,7 +3614,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     });
                 }
 
-                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23 || evId == 26 || evId == 28 || evId == 29 || evId == 30 || evId == 33) {
+                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23 || evId == 26 || evId == 28 || evId == 29 || evId == 30 || evId == 33 || evId == 39 || evId == 40 || evId == 41) {
                     runOnUiThread(() -> {
                         if (webcell != null && webcellcarregada && phoneOverlayConfigured) {
                             if (evId == 23) lastIncomingAirdropPacket = null;

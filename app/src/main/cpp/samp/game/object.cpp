@@ -334,11 +334,7 @@ size_t BoundedStringLength(const char* value, size_t limit)
 
 CObject::CObject(int iModel, CVector vecPos, CVector vecRot, float fDrawDistance, uint8_t bAttached)
 {
-    if(!CModelInfo::GetModelInfo(iModel)) {
-        FLog("[OBJ_FIX64] invalid model %d, fallback to 18631", iModel);
-        iModel = 18631; // ????????
-    }
-    EnsureObjectModelLoaded(iModel);
+    // Defer model validation until after member initialization to avoid SIGSEGV 0x26.
 
 	m_AttachedVehicleID = INVALID_VEHICLE_ID;
 	m_AttachedObjectID = INVALID_OBJECT_ID;
@@ -382,8 +378,16 @@ CObject::CObject(int iModel, CVector vecPos, CVector vecRot, float fDrawDistance
     m_bHasMaterial = false;
     m_bHasMaterialText = false;
     m_bForceRender = ShouldForceRenderObject(vecPos);
-
-	ScriptCommand(&create_object, iModel, vecPos.x, vecPos.y, vecPos.z, &m_dwGTAId);
+    if (!Xyron::Streaming::IsValidResourceId(iModel) || !CModelInfo::GetModelInfo(iModel)) {
+        FLog("[OBJ_FIX64] skip invalid model %d (no CModelInfo)", iModel);
+        return;
+    }
+    EnsureObjectModelLoaded(iModel);
+    if (!CModelInfo::GetModelInfo(iModel)) {
+        FLog("[OBJ_FIX64] skip model %d after load check", iModel);
+        return;
+    }
+    ScriptCommand(&create_object, iModel, vecPos.x, vecPos.y, vecPos.z, &m_dwGTAId);
     if(!m_dwGTAId) {
         FLog("[OBJ_FIX64] create_object failed model=%d pos=%.2f %.2f %.2f",
              iModel, vecPos.x, vecPos.y, vecPos.z);
@@ -492,6 +496,9 @@ bool CObject::EnsureEntityAvailable(const char* reason, bool forceRecreate)
     m_dwLastEntityRecoverTick = now;
     ++m_byteEntityRecoverAttempts;
 
+    if (!Xyron::Streaming::IsValidResourceId(m_iModel) || !CModelInfo::GetModelInfo(m_iModel)) {
+        return false;
+    }
     EnsureObjectModelLoaded(m_iModel);
     Xyron::Streaming::WorldStreamRequest recoverRequest{};
     recoverRequest.areaCode = AREA_CODE_NORMAL_WORLD;

@@ -279,7 +279,7 @@ void CGame::PreloadObjectsAnims()
 	if(!IsModelLoaded(OBJECT_DYN_BEER_1)) RequestModel(OBJECT_DYN_BEER_1);
 	if(!IsModelLoaded(OBJECT_CJ_BEER_B_2)) RequestModel(OBJECT_CJ_BEER_B_2);
 	if(!IsModelLoaded(OBJECT_CJ_PINT_GLASS)) RequestModel(OBJECT_CJ_PINT_GLASS);
-	if(!IsModelLoaded(18631)) RequestModel(18631);
+	if(CModelInfo::GetModelInfo(18631) && !IsModelLoaded(18631)) RequestModel(18631);
 
 	// special action anim
 	if(IsAnimationLoaded("PARACHUTE") == 0) RequestAnimation("PARACHUTE");
@@ -429,8 +429,10 @@ uint32_t CGame::CreatePickup(int iModel, int iType, float x, float y, float z, i
     uintptr hnd;
 
     auto dwModelArray = CModelInfo::ms_modelInfoPtrs;
-    if(dwModelArray[iModel] == nullptr)
-        iModel = 18631; // вопросик
+    if(iModel < 0 || iModel >= 20000 || !dwModelArray || dwModelArray[iModel] == nullptr) {
+        if (CModelInfo::GetModelInfo(1210)) iModel = 1210;
+        else return 0;
+    }
 
     ScriptCommand(&create_pickup, iModel, iType, x, y, z, &hnd);
 

@@ -328,7 +328,7 @@
                 android:background="@drawable/xyron_edit_text_rounded"
                 android:fontFamily="@font/montserrat_bold"
                 android:gravity="center"
-                android:hint="Nama_Anda"
+                android:hint="Nama_UCP"
                 android:imeOptions="actionDone"
                 android:inputType="textNoSuggestions"
                 android:maxLength="24"

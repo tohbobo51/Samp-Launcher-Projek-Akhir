@@ -706,3 +706,259 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", buildUi);
     else buildUi();
 })();
+
+/* === Xyron RP Phone Extensions: WIB Clock, Push, Weather, Groups, Emergency, Accessibility === */
+(() => {
+  const EV_PHONE_SYNC = 3;
+  const EV_PUSH_NOTIFY = 39;
+  const EV_WORLD_SYNC = 40;
+  const EV_GROUP_CHAT = 41;
+
+  const ext = {
+    wibOffsetSec: 0,
+    hasWibSync: false,
+    weather: "Cerah",
+    nextWeather: "Berawan",
+    zoneType: "normal",
+    zoneName: "Los Santos",
+    groupMessages: [],
+    hudSize: localStorage.getItem("xy_hud_size") || "normal",
+    lang: localStorage.getItem("xy_lang") || "id",
+    lowPerf: localStorage.getItem("xy_low_perf") === "1"
+  };
+
+  function bridge() { return window.samp || window.Android || window.XyronBridge || null; }
+  function sendEv(evId, obj) {
+    try {
+      const b = bridge();
+      if (b && typeof b.sendCustomPacketJson === "function") b.sendCustomPacketJson(evId, JSON.stringify(obj));
+    } catch (_) {}
+  }
+
+  function applyPerfMode() {
+    document.body.classList.toggle("xy-low-perf", ext.lowPerf);
+    if (ext.lowPerf) {
+      let st = document.getElementById("xy-low-perf-style");
+      if (!st) {
+        st = document.createElement("style");
+        st.id = "xy-low-perf-style";
+        st.textContent = "*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition:none!important;animation:none!important;}";
+        document.head.appendChild(st);
+      }
+    } else {
+      const st = document.getElementById("xy-low-perf-style");
+      if (st) st.remove();
+    }
+  }
+
+  // Real-time WIB clock derived ONCE from serverTs offset (no per-second polling!)
+  function getWibClockStr() {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const wibTs = ext.hasWibSync ? (nowSec + ext.wibOffsetSec) : (nowSec + 7 * 3600);
+    const h = Math.floor(wibTs / 3600) % 24;
+    const m = Math.floor(wibTs / 60) % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} WIB`;
+  }
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #xy-push-toast {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 99999; min-width: 240px; max-width: 90vw;
+      background: rgba(15,23,42,0.95); border: 1px solid rgba(56,189,248,0.45);
+      color: #f8fafc; border-radius: 14px; padding: 10px 14px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45); display: none;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #xy-push-toast .pt-title { font-size: 11px; font-weight: 800; color: #38bdf8; }
+    #xy-push-toast .pt-body { font-size: 12px; color: #e2e8f0; margin-top: 2px; }
+    #xy-ext-badge {
+      position: fixed; top: 10px; right: 12px; z-index: 9990;
+      background: rgba(2,6,23,0.72); border: 1px solid rgba(148,163,184,0.28);
+      color: #e2e8f0; font-size: 10.5px; font-weight: 700; padding: 4px 10px;
+      border-radius: 999px; display: flex; gap: 8px; align-items: center;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      cursor: pointer;
+    }
+    #xy-ext-sheet {
+      position: fixed; inset: 0; z-index: 99980; background: rgba(2,6,23,0.75);
+      display: none; align-items: center; justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #xy-ext-card {
+      width: min(420px, 92vw); max-height: 86vh; overflow-y: auto;
+      background: #0f172a; border: 1px solid rgba(148,163,184,0.28);
+      border-radius: 18px; padding: 16px; color: #f8fafc;
+    }
+    .xy-ext-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+    .xy-ext-btn {
+      flex: 1; min-width: 96px; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid rgba(148,163,184,0.25); background: #1e293b;
+      color: #f8fafc; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .xy-ext-btn.active { background: #0284c7; border-color: #38bdf8; }
+    .xy-grp-box { background: #020617; border-radius: 10px; padding: 8px; max-height: 150px; overflow-y: auto; margin: 8px 0; font-size: 11.5px; }
+    .xy-grp-msg { padding: 4px 0; border-bottom: 1px solid rgba(148,163,184,0.12); }
+  `;
+  document.head.appendChild(style);
+
+  const toast = document.createElement("div");
+  toast.id = "xy-push-toast";
+  toast.innerHTML = `<div class="pt-title" id="xyPtTitle"></div><div class="pt-body" id="xyPtBody"></div>`;
+  document.body.appendChild(toast);
+
+  const badge = document.createElement("div");
+  badge.id = "xy-ext-badge";
+  badge.innerHTML = `<span id="xyWibClock">00:00 WIB</span><span>•</span><span id="xyWeatherChip">Cerah</span>`;
+  document.body.appendChild(badge);
+
+  const sheet = document.createElement("div");
+  sheet.id = "xy-ext-sheet";
+  sheet.innerHTML = `
+    <div id="xy-ext-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <strong style="font-size:14px">Layanan Cepat, Grup & Aksesibilitas</strong>
+        <button id="xyExtClose" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:4px 10px;cursor:pointer">Tutup</button>
+      </div>
+      <div style="font-size:11px;color:#94a3b8">Cuaca: <b id="xyExWeather">Cerah</b> → <span id="xyExNext">Berawan</span> | Zona: <b id="xyExZone">Normal</b></div>
+      <div style="font-size:11.5px;font-weight:700;margin-top:10px;color:#38bdf8">Kontak Darurat</div>
+      <div class="xy-ext-row">
+        <button class="xy-ext-btn" data-cmd="/polisi Butuh bantuan">🚓 Polisi 110</button>
+        <button class="xy-ext-btn" data-cmd="/ems">🚑 EMS 119</button>
+        <button class="xy-ext-btn" data-cmd="/bengkel">🔧 Bengkel 120</button>
+      </div>
+      <div style="font-size:11.5px;font-weight:700;margin-top:10px;color:#22c55e">Grup WA Faksi / Keluarga</div>
+      <div class="xy-grp-box" id="xyGrpBox">Belum ada pesan grup.</div>
+      <div class="xy-ext-row">
+        <input id="xyGrpInput" placeholder="Ketik pesan grup..." style="flex:1;background:#020617;border:1px solid #334155;color:#fff;border-radius:9px;padding:7px 10px;font-size:12px" />
+        <button class="xy-ext-btn" id="xyGrpSend" style="flex:0 0 auto;background:#16a34a">Kirim</button>
+        <button class="xy-ext-btn" id="xyGrpVoice" style="flex:0 0 auto;background:#0284c7">🎤 5d</button>
+      </div>
+      <div style="font-size:11.5px;font-weight:700;margin-top:10px;color:#facc15">Pengaturan & Aksesibilitas</div>
+      <div class="xy-ext-row">
+        <button class="xy-ext-btn" data-hud="small">HUD Kecil</button>
+        <button class="xy-ext-btn" data-hud="normal">HUD Normal</button>
+        <button class="xy-ext-btn" data-hud="large">HUD Besar</button>
+      </div>
+      <div class="xy-ext-row">
+        <button class="xy-ext-btn" id="xyLangToggle">Bahasa: ID</button>
+        <button class="xy-ext-btn" id="xyPerfToggle">Mode Hemat: OFF</button>
+      </div>
+    </div>`;
+  document.body.appendChild(sheet);
+
+  let toastTimer = null;
+  function showPush(title, body) {
+    document.getElementById("xyPtTitle").textContent = title || "Notifikasi";
+    document.getElementById("xyPtBody").textContent = body || "";
+    toast.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.style.display = "none"; }, 4200);
+  }
+
+  function renderGrp() {
+    const box = document.getElementById("xyGrpBox");
+    if (!ext.groupMessages.length) { box.textContent = "Belum ada pesan grup."; return; }
+    box.innerHTML = ext.groupMessages.map(m =>
+      `<div class="xy-grp-msg"><b style="color:#38bdf8">${m.sender}</b>: ${m.voice ? "🎤 " : ""}${m.text}</div>`
+    ).join("");
+  }
+
+  function refreshSettingsUi() {
+    sheet.querySelectorAll("[data-hud]").forEach(b => b.classList.toggle("active", b.dataset.hud === ext.hudSize));
+    document.getElementById("xyLangToggle").textContent = `Bahasa: ${ext.lang.toUpperCase()}`;
+    document.getElementById("xyPerfToggle").textContent = `Mode Hemat: ${ext.lowPerf ? "ON" : "OFF"}`;
+    document.getElementById("xyPerfToggle").classList.toggle("active", ext.lowPerf);
+    applyPerfMode();
+  }
+
+  badge.onclick = () => {
+    sheet.style.display = "flex";
+    sendEv(EV_GROUP_CHAT, { action: "list" });
+    refreshSettingsUi();
+  };
+  document.getElementById("xyExtClose").onclick = () => { sheet.style.display = "none"; };
+  sheet.querySelectorAll("[data-cmd]").forEach(b => {
+    b.onclick = () => {
+      try {
+        const br = bridge();
+        if (br && typeof br.sendCommand === "function") br.sendCommand(b.dataset.cmd);
+      } catch (_) {}
+      showPush("Panggilan Terkirim", b.dataset.cmd);
+    };
+  });
+  document.getElementById("xyGrpSend").onclick = () => {
+    const inp = document.getElementById("xyGrpInput");
+    const txt = inp.value.trim();
+    if (!txt) return;
+    sendEv(EV_GROUP_CHAT, { action: "send", text: txt, voice: 0 });
+    inp.value = "";
+  };
+  document.getElementById("xyGrpVoice").onclick = () => {
+    sendEv(EV_GROUP_CHAT, { action: "send", voice: 1, sec: 5, text: "" });
+    showPush("Pesan Suara", "Mengirim voice note grup (5 detik, berkuota).");
+  };
+  sheet.querySelectorAll("[data-hud]").forEach(b => {
+    b.onclick = () => {
+      ext.hudSize = b.dataset.hud;
+      localStorage.setItem("xy_hud_size", ext.hudSize);
+      refreshSettingsUi();
+    };
+  });
+  document.getElementById("xyLangToggle").onclick = () => {
+    ext.lang = ext.lang === "id" ? "en" : "id";
+    localStorage.setItem("xy_lang", ext.lang);
+    refreshSettingsUi();
+  };
+  document.getElementById("xyPerfToggle").onclick = () => {
+    ext.lowPerf = !ext.lowPerf;
+    localStorage.setItem("xy_low_perf", ext.lowPerf ? "1" : "0");
+    refreshSettingsUi();
+  };
+
+  setInterval(() => {
+    document.getElementById("xyWibClock").textContent = getWibClockStr();
+  }, 1000);
+
+  // Hook existing packet listener safely
+  const prevHandler = window.XyronOnServerPacket;
+  window.XyronOnServerPacket = function(raw) {
+    if (typeof prevHandler === "function") prevHandler(raw);
+    try {
+      const p = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (!p || !p.data) return;
+      if (p.eventId === EV_PHONE_SYNC && typeof p.data.serverTs === "number") {
+        ext.wibOffsetSec = p.data.serverTs - Math.floor(Date.now() / 1000);
+        ext.hasWibSync = true;
+      } else if (p.eventId === EV_PUSH_NOTIFY) {
+        showPush(p.data.title, p.data.body);
+      } else if (p.eventId === EV_WORLD_SYNC) {
+        ext.weather = p.data.weather || ext.weather;
+        ext.nextWeather = p.data.nextWeather || ext.nextWeather;
+        ext.zoneType = p.data.zoneType || "normal";
+        ext.zoneName = p.data.zoneName || "Los Santos";
+        if (typeof p.data.wibTs === "number") {
+          ext.wibOffsetSec = p.data.wibTs - Math.floor(Date.now() / 1000);
+          ext.hasWibSync = true;
+        }
+        document.getElementById("xyWeatherChip").textContent = ext.weather;
+        document.getElementById("xyExWeather").textContent = ext.weather;
+        document.getElementById("xyExNext").textContent = ext.nextWeather;
+        document.getElementById("xyExZone").textContent =
+          ext.zoneType === "safe" ? `SAFE (${ext.zoneName})` :
+          ext.zoneType === "red" ? `RED (${ext.zoneName})` : ext.zoneName;
+      } else if (p.eventId === EV_GROUP_CHAT) {
+        if (Array.isArray(p.data.messages)) {
+          ext.groupMessages = p.data.messages;
+          renderGrp();
+        } else if (p.data.new) {
+          ext.groupMessages.unshift(p.data.new);
+          if (ext.groupMessages.length > 20) ext.groupMessages.length = 20;
+          renderGrp();
+        }
+      }
+    } catch (_) {}
+  };
+
+  applyPerfMode();
+})();

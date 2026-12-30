@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Xyron Roleplay — UCP & Karakter</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 20% 15%, rgba(14,165,233,0.22), rgba(2,6,23,0.92) 55%), rgba(2,6,23,0.88);
+    color: #f8fafc; display: flex; align-items: center; justify-content: center;
+  }
+  .shell {
+    width: min(760px, 94vw); max-height: 92vh; overflow-y: auto;
+    background: rgba(15, 23, 42, 0.90); border: 1px solid rgba(148,163,184,0.24);
+    border-radius: 22px; padding: 22px 24px;
+    box-shadow: 0 28px 80px rgba(0,0,0,0.65);
+    backdrop-filter: blur(18px);
+  }
+  .brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .brand h1 { font-size: 20px; font-weight: 800; letter-spacing: 0.4px; }
+  .brand h1 span { color: #38bdf8; }
+  .ucp-tag { font-size: 11.5px; color: #cbd5e1; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); padding: 4px 10px; border-radius: 999px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tab {
+    flex: 1; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.2);
+    background: rgba(30,41,59,0.55); color: #94a3b8; font-weight: 700; font-size: 12.5px; cursor: pointer;
+  }
+  .tab.active { background: linear-gradient(135deg,#0284c7,#2563eb); color: #fff; border-color: transparent; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  .field label { font-size: 11px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+  .field input, .field select {
+    width: 100%; height: 40px; border-radius: 11px;
+    border: 1px solid rgba(148,163,184,0.26); background: rgba(2,6,23,0.72);
+    color: #f8fafc; padding: 0 12px; font-size: 13px; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: #38bdf8; }
+  .gender-row { display: flex; gap: 10px; }
+  .gender-btn {
+    flex: 1; height: 42px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.26);
+    background: rgba(30,41,59,0.6); color: #e2e8f0; font-weight: 700; font-size: 13px; cursor: pointer;
+  }
+  .gender-btn.active { background: rgba(14,165,233,0.24); border-color: #38bdf8; color: #fff; }
+  .skin-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-top: 8px; }
+  .skin-card {
+    border-radius: 14px; border: 1px solid rgba(148,163,184,0.22);
+    background: rgba(2,6,23,0.65); padding: 10px 8px; text-align: center; cursor: pointer;
+    transition: transform .12s, border-color .12s;
+  }
+  .skin-card.active { border-color: #facc15; background: rgba(250,204,21,0.12); transform: scale(1.03); }
+  .skin-ico { font-size: 28px; margin-bottom: 4px; }
+  .skin-name { font-size: 11.5px; font-weight: 700; color: #f8fafc; }
+  .skin-sub { font-size: 10px; color: #94a3b8; }
+  .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .btn {
+    flex: 1; height: 44px; border-radius: 13px; border: none; font-weight: 800; font-size: 13.5px; cursor: pointer;
+  }
+  .btn-primary { background: linear-gradient(135deg,#0ea5e9,#2563eb); color: #fff; }
+  .btn-sec { background: rgba(51,65,85,0.85); color: #e2e8f0; }
+  .btn-confirm { background: linear-gradient(135deg,#16a34a,#059669); color: #fff; }
+  .msg { margin-top: 10px; padding: 9px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; display: none; }
+  .msg.err { display: block; background: rgba(239,68,68,0.18); border: 1px solid rgba(239,68,68,0.45); color: #fecaca; }
+  .msg.ok  { display: block; background: rgba(34,197,94,0.18); border: 1px solid rgba(34,197,94,0.45); color: #bbf7d0; }
+  .maint-box { background: rgba(250,204,21,0.15); border: 1px solid rgba(250,204,21,0.45); color: #fef08a; padding: 10px 12px; border-radius: 12px; font-size: 12px; margin-bottom: 12px; display: none; }
+  @media (max-width: 580px) { .grid2 { grid-template-columns: 1fr; } .skin-grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="brand">
+    <h1>XYRON <span>ROLEPLAY</span></h1>
+    <div class="ucp-tag" id="ucpLabel">UCP: —</div>
+  </div>
+  <div class="maint-box" id="maintBox">Server sedang pemeliharaan. Login pemain baru ditutup sementara.</div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabLogin">Masuk Akun UCP</button>
+    <button class="tab" id="tabRegister">Buat Karakter Baru</button>
+  </div>
+
+  <!-- LOGIN VIEW -->
+  <div id="viewLogin">
+    <div class="field">
+      <label>Password Akun UCP</label>
+      <input type="password" id="loginPass" placeholder="Masukkan password UCP kamu" />
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" id="btnLogin">Masuk ke Los Santos</button>
+    </div>
+  </div>
+
+  <!-- REGISTER STEP 1: DATA IC -->
+  <div id="viewReg1" style="display:none">
+    <div class="grid2">
+      <div class="field">
+        <label>Nama IC (Karakter)</label>
+        <input type="text" id="regIcName" placeholder="Contoh: Budi_Santoso" maxlength="28" />
+      </div>
+      <div class="field">
+        <label>Password UCP</label>
+        <input type="password" id="regPass" placeholder="Minimal 4 karakter" />
+      </div>
+      <div class="field">
+        <label>Tanggal Lahir</label>
+        <input type="date" id="regDob" value="2000-05-15" />
+      </div>
+      <div class="field">
+        <label>Tempat Lahir (Negara)</label>
+        <select id="regBirth"></select>
+      </div>
+    </div>
+    <div class="field">
+      <label>Gender Karakter</label>
+      <div class="gender-row">
+        <button type="button" class="gender-btn active" id="gMale">♂ Laki-laki</button>
+        <button type="button" class="gender-btn" id="gFemale">♀ Perempuan</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" id="btnNextSkin">Lanjut Pilih Skin →</button>
+    </div>
+  </div>
+
+  <!-- REGISTER STEP 2: SKIN PICKER -->
+  <div id="viewReg2" style="display:none">
+    <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:4px">
+      Pilih penampilan awal karakter <strong id="skinGenderTxt">Laki-laki</strong>:
+    </div>
+    <div class="skin-grid" id="skinGrid"></div>
+    <div class="actions">
+      <button class="btn btn-sec" id="btnBackReg1">← Kembali</button>
+      <button class="btn btn-confirm" id="btnConfirmReg">Konfirmasi & Mulai Bermain</button>
+    </div>
+  </div>
+
+  <div class="msg" id="authMsg"></div>
+</div>
+
+<script>
+(() => {
+  const EV_AUTH_OPEN = 36;
+  const EV_AUTH_SUBMIT = 37;
+  const EV_AUTH_RESULT = 38;
+
+  const COUNTRIES = [
+    "Indonesia", "Malaysia", "Singapura", "Brunei Darussalam", "Thailand",
+    "Filipina", "Vietnam", "Jepang", "Korea Selatan", "Tiongkok",
+    "India", "Australia", "Selandia Baru", "Amerika Serikat", "Kanada",
+    "Inggris", "Belanda", "Jerman", "Prancis", "Spanyol",
+    "Italia", "Rusia", "Brasil", "Meksiko", "Argentina",
+    "Arab Saudi", "Uni Emirat Arab", "Turki", "Mesir", "Afrika Selatan"
+  ];
+
+  const SKINS_MALE = [
+    { id: 29,  name: "Street Hoodie", sub: "Kasual Muda", ico: "🧥" },
+    { id: 21,  name: "Urban Jacket",  sub: "Santai Kota", ico: "🧍" },
+    { id: 22,  name: "Classic Tee",   sub: "Gaya Jalanan", ico: "👕" },
+    { id: 170, name: "Smart Casual",  sub: "Eksekutif", ico: "👔" },
+    { id: 185, name: "Polo Rider",    sub: "Modern", ico: "🕶️" },
+    { id: 240, name: "Suit Agent",    sub: "Formal", ico: "🤵" },
+    { id: 2,   name: "Mechanic Pro",  sub: "Pekerja", ico: "🔧" },
+    { id: 101, name: "Denim Style",   sub: "Retro", ico: "🧢" }
+  ];
+
+  const SKINS_FEMALE = [
+    { id: 12,  name: "Chic Dress",    sub: "Elegan", ico: "👗" },
+    { id: 40,  name: "Urban Casual",  sub: "Santai", ico: "🧍‍♀️" },
+    { id: 56,  name: "Sporty Look",   sub: "Aktif", ico: "👟" },
+    { id: 91,  name: "City Fashion",  sub: "Modern", ico: "🕶️" },
+    { id: 93,  name: "Office Smart",  sub: "Formal", ico: "💼" },
+    { id: 141, name: "Classic Agent", sub: "Profesional", ico: "👠" },
+    { id: 193, name: "Street Style",  sub: "Trendi", ico: "🧢" },
+    { id: 211, name: "Casual Worker", sub: "Praktis", ico: "🧥" }
+  ];
+
+  let state = { mode: "login", ucp: "", gender: 0, skin: 29, apkVer: 2 };
+
+  const sel = document.getElementById("regBirth");
+  COUNTRIES.forEach(c => {
+    const o = document.createElement("option");
+    o.value = c; o.textContent = c; sel.appendChild(o);
+  });
+
+  function showMsg(txt, ok) {
+    const el = document.getElementById("authMsg");
+    el.textContent = txt || "";
+    el.className = txt ? ("msg " + (ok ? "ok" : "err")) : "msg";
+  }
+
+  function setMode(m) {
+    state.mode = m;
+    document.getElementById("tabLogin").classList.toggle("active", m === "login");
+    document.getElementById("tabRegister").classList.toggle("active", m === "register");
+    document.getElementById("viewLogin").style.display = m === "login" ? "block" : "none";
+    document.getElementById("viewReg1").style.display = m === "register" ? "block" : "none";
+    document.getElementById("viewReg2").style.display = "none";
+    showMsg("");
+  }
+
+  function renderSkins() {
+    const list = state.gender === 1 ? SKINS_FEMALE : SKINS_MALE;
+    if (!list.some(s => s.id === state.skin)) state.skin = list[0].id;
+    document.getElementById("skinGenderTxt").textContent = state.gender === 1 ? "Perempuan" : "Laki-laki";
+    const grid = document.getElementById("skinGrid");
+    grid.innerHTML = list.map(s => `
+      <div class="skin-card ${s.id === state.skin ? "active" : ""}" data-skin="${s.id}">
+        <div class="skin-ico">${s.ico}</div>
+        <div class="skin-name">${s.name}</div>
+        <div class="skin-sub">${s.sub} • #${s.id}</div>
+      </div>`).join("");
+    grid.querySelectorAll(".skin-card").forEach(el => {
+      el.onclick = () => { state.skin = Number(el.dataset.skin); renderSkins(); };
+    });
+  }
+
+  function bridgeSend(payload) {
+    try {
+      const b = window.samp || window.Android || window.XyronBridge;
+      if (b && typeof b.sendCustomPacketJson === "function") {
+        b.sendCustomPacketJson(EV_AUTH_SUBMIT, JSON.stringify(payload));
+      } else if (b && typeof b.closeAuthOverlay === "function") {
+        b.closeAuthOverlay();
+      }
+    } catch (_) {}
+  }
+
+  document.getElementById("tabLogin").onclick = () => setMode("login");
+  document.getElementById("tabRegister").onclick = () => setMode("register");
+  document.getElementById("gMale").onclick = () => {
+    state.gender = 0;
+    document.getElementById("gMale").classList.add("active");
+    document.getElementById("gFemale").classList.remove("active");
+  };
+  document.getElementById("gFemale").onclick = () => {
+    state.gender = 1;
+    document.getElementById("gFemale").classList.add("active");
+    document.getElementById("gMale").classList.remove("active");
+  };
+
+  document.getElementById("btnLogin").onclick = () => {
+    const pass = document.getElementById("loginPass").value;
+    if (pass.length < 4) return showMsg("Password minimal 4 karakter.", false);
+    showMsg("Memverifikasi akun UCP...", true);
+    bridgeSend({ mode: "login", ucp: state.ucp, password: pass, apkVer: state.apkVer });
+  };
+
+  document.getElementById("btnNextSkin").onclick = () => {
+    const ic = document.getElementById("regIcName").value.trim();
+    const pass = document.getElementById("regPass").value;
+    if (ic.length < 5) return showMsg("Nama IC minimal 5 karakter (contoh: Budi_Santoso).", false);
+    if (pass.length < 4) return showMsg("Password minimal 4 karakter.", false);
+    showMsg("");
+    document.getElementById("viewReg1").style.display = "none";
+    document.getElementById("viewReg2").style.display = "block";
+    renderSkins();
+  };
+
+  document.getElementById("btnBackReg1").onclick = () => {
+    document.getElementById("viewReg2").style.display = "none";
+    document.getElementById("viewReg1").style.display = "block";
+  };
+
+  document.getElementById("btnConfirmReg").onclick = () => {
+    const ic = document.getElementById("regIcName").value.trim();
+    const pass = document.getElementById("regPass").value;
+    const dob = document.getElementById("regDob").value || "2000-01-01";
+    const birth = document.getElementById("regBirth").value || "Indonesia";
+    showMsg("Membuat karakter & menyimpan ke database...", true);
+    bridgeSend({
+      mode: "register",
+      ucp: state.ucp,
+      password: pass,
+      icName: ic,
+      dob: dob,
+      birthplace: birth,
+      gender: state.gender,
+      skin: state.skin,
+      apkVer: state.apkVer
+    });
+  };
+
+  window.XyronOnServerPacket = function(raw) {
+    try {
+      const p = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (p.eventId === EV_AUTH_OPEN && p.data) {
+        state.ucp = p.data.ucp || state.ucp || "UCP";
+        document.getElementById("ucpLabel").textContent = "UCP: " + state.ucp;
+        if (p.data.maintenance) document.getElementById("maintBox").style.display = "block";
+        setMode(p.data.mode === "register" ? "register" : "login");
+        if (p.data.error) showMsg(p.data.error, false);
+      } else if (p.eventId === EV_AUTH_RESULT && p.data) {
+        showMsg(p.data.msg || "", !!p.data.ok);
+        if (p.data.ok) {
+          setTimeout(() => {
+            const b = window.samp || window.Android || window.XyronBridge;
+            if (b && typeof b.closeAuthOverlay === "function") b.closeAuthOverlay();
+          }, 450);
+        }
+      }
+    } catch (_) {}
+  };
+
+  renderSkins();
+})();
+</script>
+</body>
+</html>
