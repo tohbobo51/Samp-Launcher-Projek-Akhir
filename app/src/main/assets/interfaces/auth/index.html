@@ -312,6 +312,12 @@
       }
     } catch (_) {}
   };
+  document.getElementById("loginPass").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") document.getElementById("btnLogin").click();
+  });
+  document.getElementById("regPass").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") document.getElementById("btnConfirmReg").click();
+  });
   setMode("login");
   renderSkins();
 })();
