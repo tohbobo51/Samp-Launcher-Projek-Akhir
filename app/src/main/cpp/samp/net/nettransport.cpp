@@ -43,6 +43,7 @@ bool IsKnownPacketId(unsigned char id)
 		case ID_TRAILER_SYNC:
 		case ID_PASSENGER_SYNC:
 		case ID_CUSTOM_SYNC:
+		case ID_CUSTOM_CEF:
 		case 251:
 			return true;
 		default:
@@ -97,10 +98,10 @@ unsigned char PacketId(const Packet* packet)
 	const unsigned char id32 = idAt(sizeof(unsigned char) + 4u);
 	const unsigned char id64 = idAt(sizeof(unsigned char) + 8u);
 
-	if (id64 == ID_CUSTOM_SYNC || id64 == 251) {
+	if (id64 == ID_CUSTOM_SYNC || id64 == ID_CUSTOM_CEF || id64 == 251) {
 		return id64;
 	}
-	if (id32 == ID_CUSTOM_SYNC || id32 == 251) {
+	if (id32 == ID_CUSTOM_SYNC || id32 == ID_CUSTOM_CEF || id32 == 251) {
 		return id32;
 	}
 

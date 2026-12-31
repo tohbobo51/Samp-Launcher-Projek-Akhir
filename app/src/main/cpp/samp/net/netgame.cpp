@@ -431,6 +431,9 @@ void CNetGame::UpdateNetwork()
                     if (jsonLen > 0 && jsonLen <= 8192 && (1 + 4 + 2 + jsonLen) <= pkt->length) {
                         std::string jsonStr(jsonLen, '\0');
                         bsCef.Read(&jsonStr[0], jsonLen);
+                        if (evId == 36 || evId == 38 || evId == 9 || evId == 24) {
+                            FLog("[CEF64] recv ev=%d jsonLen=%u pktLen=%u", evId, (unsigned)jsonLen, pkt->length);
+                        }
                         if (evId == 6) {
                             const bool isOff = (jsonStr.find("\"active\":false") != std::string::npos);
                             if (isOff) {
@@ -451,7 +454,11 @@ void CNetGame::UpdateNetwork()
                         }
                         std::string wrapper = "{\"eventId\":" + std::to_string(evId) + ",\"data\":" + jsonStr + "}";
                         pJavaWrapper->OnServerEvent("packet", wrapper.c_str());
+                    } else {
+                        FLog("[CEF64] bad-len ev=%d jsonLen=%u pktLen=%u", evId, (unsigned)jsonLen, pkt->length);
                     }
+                } else {
+                    FLog("[CEF64] drop hasJava=%d pktLen=%u", pJavaWrapper ? 1 : 0, pkt ? pkt->length : 0);
                 }
                 break;
 

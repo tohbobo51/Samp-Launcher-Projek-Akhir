@@ -1701,14 +1701,13 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 hideBankOverlayInternal();
                 setOverlayBlurEnabledInternal(false);
                 hideHudSettingsPanel();
-                if (!isAuthOverlayVisible()) {
-                    hud_main.setVisibility(View.GONE);
-                }
                 hud1 = hud_main.findViewById(R.id.hud);
-
-
-                hud1.setVisibility(View.GONE);
-                hud1.setAlpha(0.0f);
+                if (hud1 != null) {
+                    hud1.setVisibility(View.GONE);
+                    hud1.setAlpha(1.0f);
+                }
+                hud_main.setVisibility(View.GONE);
+                hud_main.setAlpha(1.0f);
 
             }
         });
@@ -2121,11 +2120,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             lastAuthPacket = packetJson;
         }
         authOverlayPending = true;
+        Log.i(TAG, "showAuthOverlay called hasPacket=" + (lastAuthPacket != null));
         runOnUiThread(() -> {
-            if (loadingscreen != null && loadingscreen.getVisibility() == View.VISIBLE) {
-                hideLoadingScreen();
-            }
-            if (hud_main == null) return;
+            hideLoadingScreen();
             hideHudSettingsPanel();
             hidePhoneOverlayInternal();
             hideInventoryOverlayInternal();
@@ -2133,8 +2130,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             hideBankOverlayInternal();
             hideMapOverlayInternal();
             hideWeaponWheelOverlayInternal();
-            hud_main.setVisibility(View.VISIBLE);
-            hud_main.bringToFront();
+            if (runtimeOverlayBridge == null) {
+                runtimeOverlayBridge = new RuntimeOverlayBridge();
+            }
             if (webAuth == null) {
                 webAuth = new WebView(this);
                 android.webkit.WebSettings ws = webAuth.getSettings();
@@ -2157,19 +2155,16 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                         }
                     }
                 });
-                ConstraintLayout.LayoutParams lp = new ConstraintLayout.LayoutParams(
-                        ConstraintLayout.LayoutParams.MATCH_PARENT,
-                        ConstraintLayout.LayoutParams.MATCH_PARENT
+                android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
                 );
-                lp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID;
-                lp.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID;
-                lp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID;
-                lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID;
-                hud_main.addView(webAuth, lp);
+                addContentView(webAuth, lp);
                 webAuth.loadUrl("file:///android_asset/interfaces/auth/index.html");
             }
+            webAuth.setAlpha(1.0f);
             webAuth.setVisibility(View.VISIBLE);
-            webAuth.setElevation(1000f);
+            webAuth.setElevation(2000f);
             webAuth.setFocusable(true);
             webAuth.setFocusableInTouchMode(true);
             webAuth.bringToFront();
@@ -2190,8 +2185,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             if (webAuth != null) {
                 webAuth.setVisibility(View.GONE);
             }
-            if (hud_main != null && iShowHud != 1) {
-                hud_main.setVisibility(View.GONE);
+            if (hud_main != null) {
+                hud_main.setAlpha(1.0f);
+                hud_main.setVisibility(iShowHud == 1 ? View.VISIBLE : View.GONE);
             }
             refreshRuntimeChrome();
         });
@@ -2240,6 +2236,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             }
             bankOverlayVisible = true;
             webBank.setVisibility(View.VISIBLE);
+            webBank.setElevation(900f);
             webBank.bringToFront();
             refreshRuntimeChrome();
             if (lastBankPacket != null) {
@@ -2651,16 +2648,55 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
 
     private void refreshRuntimeChrome() {
         boolean modalVisible = isAnyModalOverlayVisible();
+        boolean authVisible = isAuthOverlayVisible();
+        boolean hudChildOverlayVisible = fullMapOverlayActive
+                || bankOverlayVisible
+                || isPhoneOverlayVisible()
+                || isInventoryOverlayVisible()
+                || isWeaponWheelOverlayVisible()
+                || isShopOverlayVisible()
+                || isHudSettingsVisible();
         setOverlayBlurEnabledInternal(modalVisible);
         if (hud_main != null) {
-            View hudRoot = hud_main.findViewById(R.id.hud);
-            if (hudRoot != null) {
-                if (iShowHud == 1) {
-                    hudRoot.setVisibility(modalVisible ? View.INVISIBLE : View.VISIBLE);
-                } else {
-                    hudRoot.setVisibility(View.GONE);
+            hud_main.setAlpha(1.0f);
+            if (authVisible) {
+                hud_main.setVisibility(View.GONE);
+            } else if (hudChildOverlayVisible) {
+                hud_main.setVisibility(View.VISIBLE);
+            } else if (iShowHud == 1) {
+                hud_main.setVisibility(View.VISIBLE);
+            } else {
+                hud_main.setVisibility(View.GONE);
+            }
+            // Hide/restore only non-overlay HUD controls when a modal inside hud_main is open
+            for (int i = 0; i < hud_main.getChildCount(); i++) {
+                View child = hud_main.getChildAt(i);
+                if (child == null) continue;
+                boolean isOverlayChild = child == framewebcell
+                        || child == framewebInventory
+                        || child == framewebMiniMap
+                        || child == framewebWeaponWheel
+                        || child == framewebshop
+                        || child == webBank
+                        || child == webAuth
+                        || child == overlayBlurScrim
+                        || child.getId() == R.id.hud_settings_panel;
+                if (isOverlayChild) continue;
+                if (hudChildOverlayVisible || authVisible) {
+                    if (child.getVisibility() == View.VISIBLE) {
+                        child.setTag(R.id.hud, Boolean.TRUE);
+                        child.setVisibility(View.INVISIBLE);
+                    }
+                } else if (Boolean.TRUE.equals(child.getTag(R.id.hud))) {
+                    child.setTag(R.id.hud, null);
+                    child.setVisibility(View.VISIBLE);
                 }
             }
+        }
+        if (authVisible && webAuth != null) {
+            webAuth.setAlpha(1.0f);
+            webAuth.setVisibility(View.VISIBLE);
+            webAuth.bringToFront();
         }
         if (!fullMapOverlayActive) {
             if (framewebMiniMap != null) framewebMiniMap.setVisibility(View.GONE);
@@ -3830,6 +3866,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 } else if (evId == 44) {
                     lastBankResultPacket = forwardPayload;
                 } else if (evId == 36) {
+                    Log.i(TAG, "onServerEvent EV_AUTH_OPEN len=" + forwardPayload.length());
                     showAuthOverlay(forwardPayload);
                 } else if (evId == 38) {
                     final boolean authOk = dataObj != null && dataObj.optBoolean("ok", false);
