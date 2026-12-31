@@ -3,35 +3,37 @@
     "use strict";
 
     const DEFAULT_CATEGORIES = [
-        { id: "player",   label: "Posisi Saya",    icon: "player",   color: "#22c55e" },
-        { id: "hospital", label: "Rumah Sakit",    icon: "hospital", color: "#ef4444" },
-        { id: "shop",     label: "Toko 24/7",      icon: "shop",     color: "#f59e0b" },
-        { id: "elec",     label: "Elektronik",     icon: "elec",     color: "#38bdf8" },
-        { id: "bank",     label: "Bank / ATM",     icon: "bank",     color: "#3b82f6" },
-        { id: "police",   label: "Kantor Polisi",  icon: "police",   color: "#60a5fa" },
-        { id: "gov",      label: "Pemerintahan",   icon: "gov",      color: "#a855f7" },
-        { id: "gojek",    label: "Gojek / Ojek",   icon: "gojek",    color: "#00aa13" },
-        { id: "food",     label: "Restoran",       icon: "food",     color: "#fb923c" },
-        { id: "airport",  label: "Bandara",        icon: "airport",  color: "#14b8a6" }
+        { id: "player",    label: "Posisi Saya",     icon: "player",    color: "#22c55e" },
+        { id: "police",    label: "Polisi (SAPD)",   icon: "police",    color: "#60a5fa" },
+        { id: "hospital",  label: "Rumah Sakit",     icon: "hospital",  color: "#ef4444" },
+        { id: "gov",       label: "Balai Kota",      icon: "gov",       color: "#a855f7" },
+        { id: "pedagang",  label: "Pedagang",        icon: "food",      color: "#fb923c" },
+        { id: "mekanik",   label: "Mekanik/Bengkel", icon: "elec",      color: "#a3e635" },
+        { id: "gojek",     label: "Gojek / Ojek",    icon: "gojek",     color: "#00aa13" },
+        { id: "bank",      label: "Bank Asia Afrika",icon: "bank",      color: "#3b82f6" },
+        { id: "insurance", label: "Kantor Asuransi", icon: "bank",      color: "#10b981" },
+        { id: "garkot",    label: "Garasi Kota",     icon: "pin",       color: "#06b6d4" },
+        { id: "shop",      label: "Toko 24/7",       icon: "shop",      color: "#f59e0b" },
+        { id: "elec",      label: "Toko Gadget",     icon: "elec",      color: "#38bdf8" },
+        { id: "airport",   label: "Bandara",         icon: "airport",   color: "#14b8a6" }
     ];
 
     const FALLBACK_PLACES = [
-        { id: "rs_all_saints", nama: "RS All Saints", kategori: "hospital", x: 1178.7, y: -1323.5, photo: "../shared/poi/hospital.png" },
-        { id: "rs_county",     nama: "RS County",     kategori: "hospital", x: 2033.2, y: -1416.8, photo: "../shared/poi/hospital.png" },
-        { id: "rs_elv",        nama: "RS El Quebrados", kategori: "hospital", x: -1514.8, y: 2527.1, photo: "../shared/poi/hospital.png" },
-        { id: "toko_idlewood", nama: "Toko 24/7 Idlewood", kategori: "shop", x: 1929.5, y: -1776.2, photo: "../shared/poi/shop.png" },
-        { id: "toko_vinewood", nama: "Toko 24/7 Vinewood", kategori: "shop", x: 1315.4, y: -898.1, photo: "../shared/poi/shop.png" },
-        { id: "toko_commerce", nama: "Toko 24/7 Commerce", kategori: "shop", x: 1352.3, y: -1759.2, photo: "../shared/poi/shop.png" },
-        { id: "elec_techzone", nama: "Tech Zone LS",  kategori: "elec",     x: 1352.0, y: -1550.0, photo: "../shared/poi/elec.png" },
-        { id: "elec_verona",   nama: "Tech Zone Verona", kategori: "elec",  x: 1038.2, y: -1340.5, photo: "../shared/poi/elec.png" },
-        { id: "bank_ls",       nama: "Bank Asia Afrika LS", kategori: "bank", x: 1462.5, y: -1011.2, photo: "../shared/poi/bank.png" },
-        { id: "bank_rodeo",    nama: "Bank BAA Rodeo", kategori: "bank",    x: 593.2,  y: -1249.8, photo: "../shared/poi/bank.png" },
-        { id: "pol_lspd",      nama: "LSPD Pusat",    kategori: "police",   x: 1554.8, y: -1675.6, photo: "../shared/poi/police.png" },
-        { id: "gov_balai",     nama: "Balai Kota LS", kategori: "gov",      x: 1480.8, y: -1749.2, photo: "../shared/poi/gov.png" },
-        { id: "gojek_base",    nama: "Basecamp Gojek LS", kategori: "gojek", x: 1743.0, y: -1862.5, photo: "../shared/poi/gojek.png" },
-        { id: "food_cluckin",  nama: "Cluckin Bell",  kategori: "food",     x: 928.5,  y: -1352.7, photo: "../shared/poi/food.png" },
-        { id: "food_bs",       nama: "Burger Shot",   kategori: "food",     x: 1199.2, y: -918.6,  photo: "../shared/poi/food.png" },
-        { id: "air_ls",        nama: "Bandara LSIA",  kategori: "airport",  x: 1642.6, y: -2241.2, photo: "../shared/poi/airport.png" }
+        { id: "pol_sapd",      nama: "Markas Polisi (SAPD)",     kategori: "police",    x: 956.1,  y: 2468.8,  photo: "../shared/poi/police.png" },
+        { id: "rs_ems",        nama: "Rumah Sakit (EMS)",        kategori: "hospital",  x: 1919.5, y: 602.4,   photo: "../shared/poi/hospital.png" },
+        { id: "gov_balkot",    nama: "Balai Kota",               kategori: "gov",       x: 1122.8, y: -2037.0, photo: "../shared/poi/gov.png" },
+        { id: "ped_pantai",    nama: "Pedagang Pantai",          kategori: "pedagang",  x: 494.0,  y: -1816.7, photo: "../shared/poi/food.png" },
+        { id: "mek_bengkel",   nama: "Mekanik / Bengkel",        kategori: "mekanik",   x: 990.1,  y: 501.7,   photo: "../shared/poi/elec.png" },
+        { id: "gojek_base",    nama: "Basecamp Gojek/Grab",      kategori: "gojek",     x: 1778.1, y: -1701.2, photo: "../shared/poi/gojek.png" },
+        { id: "bank_baa",      nama: "Bank Asia Afrika Pusat",   kategori: "bank",      x: 1461.2, y: -1012.0, photo: "../shared/poi/bank.png" },
+        { id: "insu_pusat",    nama: "Kantor Asuransi Pusat",    kategori: "insurance", x: 1449.5, y: -1011.2, photo: "../shared/poi/bank.png" },
+        { id: "gk_pershing",   nama: "Garkot Pershing Square",   kategori: "garkot",    x: 1528.8, y: -1678.0, photo: "../shared/poi/shop.png" },
+        { id: "gk_lsia",       nama: "Garkot Bandara LSIA",      kategori: "garkot",    x: 1696.0, y: -2251.5, photo: "../shared/poi/shop.png" },
+        { id: "gk_smb",        nama: "Garkot Santa Maria",       kategori: "garkot",    x: 367.5,  y: -2038.5, photo: "../shared/poi/shop.png" },
+        { id: "toko_vinewood", nama: "Toko 24/7 Vinewood",       kategori: "shop",      x: 1315.4, y: -898.6,  photo: "../shared/poi/shop.png" },
+        { id: "toko_eastls",   nama: "Toko 24/7 East LS",        kategori: "shop",      x: 2520.0, y: -1526.8, photo: "../shared/poi/shop.png" },
+        { id: "elec_eastls",   nama: "Toko Gadget East LS",      kategori: "elec",      x: 2407.1, y: -1386.4, photo: "../shared/poi/elec.png" },
+        { id: "air_ls",        nama: "Bandara LSIA",             kategori: "airport",   x: 1642.6, y: -2241.2, photo: "../shared/poi/airport.png" }
     ];
 
     function worldToNorm(wx, wy) {

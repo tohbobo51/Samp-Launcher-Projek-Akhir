@@ -609,7 +609,9 @@ void CObject::EnsureCollisionState(uint16_t objectId, const char* reason, bool f
         Xyron::Streaming::PrepareWorldAtPoint(pos, streamRequest);
     }
 
-    if (forceLog || needsRepair) {
+    static uint32_t s_collHealLogCount = 0;
+    if ((forceLog || needsRepair) && s_collHealLogCount < 20) {
+        ++s_collHealLogCount;
         FLog("[OBJ_FIX64] coll-heal reason=%s model=%d gta=%u pos=%.1f %.1f %.1f repaired=%d flagsBefore={use:%d,col:%d,hit:%d,simple:%d}",
              reason ? reason : "unknown",
              m_iModel,

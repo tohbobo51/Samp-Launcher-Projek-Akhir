@@ -1128,13 +1128,11 @@ void CGame::Process() {
 
         GTASAEngineApi::UpdateFireManager();
 
-        if (VER_x32) {
-            GTASAEngineApi::UpdatePopulation(false);
-        } else {
+        {
             static bool s_populationUpdateSkipLogged = false;
             if (!s_populationUpdateSkipLogged) {
                 s_populationUpdateSkipLogged = true;
-                FLog("[POP_FIX64] skipped CPopulation::Update on arm64");
+                FLog("[POP_OFF] disabled ambient NPC/traffic population for multiplayer performance");
             }
         }
 
@@ -1159,7 +1157,7 @@ void CGame::Process() {
             GTASAEngineApi::UpdateGarages();
 // 			CEntryExitManager::Update();
             GTASAEngineApi::UpdateStuntJumps();
-            GTASAEngineApi::UpdateBirds();
+            // Ambient birds disabled for multiplayer performance
             GTASAEngineApi::UpdateSpecialFx();
             // CRopes::Update();
         }

@@ -1,55 +1,267 @@
 {
-  "version": 1,
+  "version": 3,
+  "worldBounds": {
+    "minX": -3000,
+    "maxX": 3000,
+    "minY": -3000,
+    "maxY": 3000
+  },
   "categories": [
-    { "id": "player",   "label": "Player",           "color": "#22c55e", "icon": "player" },
-    { "id": "hospital", "label": "Rumah Sakit",      "color": "#ef4444", "icon": "hospital" },
-    { "id": "shop",     "label": "Toko 24/7",        "color": "#10b981", "icon": "shop" },
-    { "id": "elec",     "label": "Tech Zone",        "color": "#38bdf8", "icon": "elec" },
-    { "id": "bank",     "label": "Bank & ATM",       "color": "#f59e0b", "icon": "bank" },
-    { "id": "police",   "label": "Polisi (SAPD)",    "color": "#3b82f6", "icon": "police" },
-    { "id": "gov",      "label": "Balai Kota",       "color": "#a855f7", "icon": "gov" },
-    { "id": "gojek",    "label": "Gojek / Grab",     "color": "#16a34a", "icon": "gojek" },
-    { "id": "pedagang", "label": "Pedagang",         "color": "#f97316", "icon": "food" },
-    { "id": "airport",  "label": "Bandara",          "color": "#06b6d4", "icon": "airport" },
-    { "id": "landmark", "label": "Landmark",         "color": "#ec4899", "icon": "pin" }
+    {
+      "id": "police",
+      "label": "Polisi (SAPD)",
+      "color": "#60a5fa",
+      "icon": "police"
+    },
+    {
+      "id": "hospital",
+      "label": "Rumah Sakit (EMS)",
+      "color": "#ef4444",
+      "icon": "hospital"
+    },
+    {
+      "id": "gov",
+      "label": "Balai Kota",
+      "color": "#a855f7",
+      "icon": "gov"
+    },
+    {
+      "id": "pedagang",
+      "label": "Pedagang",
+      "color": "#fb923c",
+      "icon": "food"
+    },
+    {
+      "id": "mekanik",
+      "label": "Mekanik / Bengkel",
+      "color": "#a3e635",
+      "icon": "elec"
+    },
+    {
+      "id": "gojek",
+      "label": "Gojek / Grab",
+      "color": "#00aa13",
+      "icon": "gojek"
+    },
+    {
+      "id": "bank",
+      "label": "Bank Asia Afrika",
+      "color": "#3b82f6",
+      "icon": "bank"
+    },
+    {
+      "id": "insurance",
+      "label": "Kantor Asuransi",
+      "color": "#10b981",
+      "icon": "bank"
+    },
+    {
+      "id": "garkot",
+      "label": "Garasi Kota",
+      "color": "#06b6d4",
+      "icon": "pin"
+    },
+    {
+      "id": "shop",
+      "label": "Toko 24/7",
+      "color": "#f59e0b",
+      "icon": "shop"
+    },
+    {
+      "id": "elec",
+      "label": "Toko Gadget",
+      "color": "#38bdf8",
+      "icon": "elec"
+    },
+    {
+      "id": "airport",
+      "label": "Bandara",
+      "color": "#14b8a6",
+      "icon": "airport"
+    },
+    {
+      "id": "landmark",
+      "label": "Landmark",
+      "color": "#facc15",
+      "icon": "pin"
+    }
   ],
   "places": [
-    { "id": "hosp_as",    "nama": "RS All Saints",        "kategori": "hospital", "x": 1178.9,  "y": -1323.5, "icon": "hospital", "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "hosp_jeff",  "nama": "RS Jefferson",         "kategori": "hospital", "x": 2034.0,  "y": -1403.5, "icon": "hospital", "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "hosp_sf",    "nama": "RS San Fierro",        "kategori": "hospital", "x": -2655.1, "y": 639.0,   "icon": "hospital", "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "hosp_lv",    "nama": "RS Las Venturas",      "kategori": "hospital", "x": 1607.4,  "y": 1817.6,  "icon": "hospital", "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_idle",  "nama": "24/7 Idlewood",        "kategori": "shop",     "x": 1929.5,  "y": -1776.2, "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_vw",    "nama": "24/7 Vinewood",        "kategori": "shop",     "x": 1315.4,  "y": -898.6,  "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_mul",   "nama": "24/7 Mulholland",      "kategori": "shop",     "x": 1352.3,  "y": -1759.2, "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_com",   "nama": "24/7 Commerce",        "kategori": "shop",     "x": 1000.3,  "y": -919.9,  "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_mar",   "nama": "24/7 Marina",          "kategori": "shop",     "x": 811.4,   "y": -1616.0, "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_eb",    "nama": "24/7 East Beach",      "kategori": "shop",     "x": 2884.9,  "y": -1521.1, "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_bb",    "nama": "24/7 Blueberry",       "kategori": "shop",     "x": 254.9,   "y": -55.0,   "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_pal",   "nama": "24/7 Palomino",        "kategori": "shop",     "x": 2244.4,  "y": -5.0,    "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_dil",   "nama": "24/7 Dillimore",       "kategori": "shop",     "x": 662.2,   "y": -573.3,  "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_ap",    "nama": "24/7 Angel Pine",      "kategori": "shop",     "x": -2162.8, "y": -2385.6, "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_sfj",   "nama": "24/7 SF Juniper",      "kategori": "shop",     "x": -2442.7, "y": 754.8,   "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_sfg",   "nama": "24/7 SF Garcia",       "kategori": "shop",     "x": -2225.4, "y": -80.2,   "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_lvs",   "nama": "24/7 LV Strip",        "kategori": "shop",     "x": 2194.6,  "y": 1991.0,  "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "shop_lvc",   "nama": "24/7 LV Creek",        "kategori": "shop",     "x": 2884.8,  "y": 2453.2,  "icon": "shop",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "elec_ls",    "nama": "Tech Zone LS",         "kategori": "elec",     "x": 1466.2,  "y": -1742.5, "icon": "elec",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "elec_mkt",   "nama": "Tech Zone Market",     "kategori": "elec",     "x": 1124.2,  "y": -1489.0, "icon": "elec",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "elec_east",  "nama": "Tech Zone East LS",    "kategori": "elec",     "x": 2407.1,  "y": -1386.4, "icon": "elec",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "elec_sf",    "nama": "Tech Zone SF",         "kategori": "elec",     "x": -1980.8, "y": 138.0,   "icon": "elec",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "elec_lv",    "nama": "Tech Zone LV",         "kategori": "elec",     "x": 2104.5,  "y": 2257.6,  "icon": "elec",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "bank_ls",    "nama": "Bank Los Santos",      "kategori": "bank",     "x": 1456.6,  "y": -1010.8, "icon": "bank",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "bank_lsia",  "nama": "ATM Bandara LSIA",     "kategori": "bank",     "x": 1638.0,  "y": -2238.5, "icon": "bank",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "bank_idle",  "nama": "ATM Idlewood",         "kategori": "bank",     "x": 1928.1,  "y": -1772.0, "icon": "bank",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "pol_lspd",   "nama": "Markas Polisi (SAPD)", "kategori": "police",   "x": 1554.9,  "y": -1675.6, "icon": "police",   "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "pol_sfpd",   "nama": "SFPD HQ",              "kategori": "police",   "x": -1605.6, "y": 710.8,   "icon": "police",   "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "gov_ls",     "nama": "Balai Kota LS",        "kategori": "gov",      "x": 1481.0,  "y": -1772.3, "icon": "gov",      "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "gov_sf",     "nama": "Balai Kota SF",        "kategori": "gov",      "x": -2765.6, "y": 375.5,   "icon": "gov",      "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "goj_base",   "nama": "Basecamp Gojek/Grab",  "kategori": "gojek",    "x": 1778.1,  "y": -1701.2, "icon": "gojek",    "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "ped_ls",     "nama": "Lounge Pedagang LS",   "kategori": "pedagang", "x": 2000.3,  "y": -1445.0, "icon": "food",     "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "air_ls",     "nama": "Bandara Los Santos",   "kategori": "airport",  "x": 1642.6,  "y": -2241.2, "icon": "airport",  "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "air_sf",     "nama": "Bandara San Fierro",   "kategori": "airport",  "x": -1421.7, "y": -290.9,  "icon": "airport",  "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "lm_grove",   "nama": "Grove Street",         "kategori": "landmark", "x": 2495.3,  "y": -1687.4, "icon": "pin",      "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "lm_lv",      "nama": "Kasino Caligula (LV)", "kategori": "landmark", "x": 2194.2,  "y": 1677.1,  "icon": "pin",      "photo": "", "credit": "Xyron In-Game", "license": "CC0" },
-    { "id": "lm_chiliad", "nama": "Mount Chiliad",        "kategori": "landmark", "x": -2315.9, "y": -1635.7, "icon": "pin",      "photo": "", "credit": "Xyron In-Game", "license": "CC0" }
+    {
+      "id": "pol_sapd",
+      "nama": "Markas Polisi (SAPD)",
+      "kategori": "police",
+      "x": 956.1,
+      "y": 2468.8,
+      "icon": "police",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "rs_ems",
+      "nama": "Rumah Sakit (EMS)",
+      "kategori": "hospital",
+      "x": 1919.5,
+      "y": 602.4,
+      "icon": "hospital",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "gov_balkot",
+      "nama": "Balai Kota",
+      "kategori": "gov",
+      "x": 1122.8,
+      "y": -2037.0,
+      "icon": "gov",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "ped_pantai",
+      "nama": "Pedagang Pantai",
+      "kategori": "pedagang",
+      "x": 494.0,
+      "y": -1816.7,
+      "icon": "food",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "mek_bengkel",
+      "nama": "Mekanik / Bengkel",
+      "kategori": "mekanik",
+      "x": 990.1,
+      "y": 501.7,
+      "icon": "elec",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "goj_base",
+      "nama": "Basecamp Gojek/Grab",
+      "kategori": "gojek",
+      "x": 1778.1,
+      "y": -1701.2,
+      "icon": "gojek",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "bank_baa",
+      "nama": "Bank Asia Afrika Pusat",
+      "kategori": "bank",
+      "x": 1461.2,
+      "y": -1012.0,
+      "icon": "bank",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "insu_pusat",
+      "nama": "Kantor Asuransi Pusat",
+      "kategori": "insurance",
+      "x": 1449.5,
+      "y": -1011.2,
+      "icon": "bank",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "gk_pershing",
+      "nama": "Garkot Pershing Square",
+      "kategori": "garkot",
+      "x": 1528.8,
+      "y": -1678.0,
+      "icon": "pin",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "gk_lsia",
+      "nama": "Garkot Bandara LSIA",
+      "kategori": "garkot",
+      "x": 1696.0,
+      "y": -2251.5,
+      "icon": "pin",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "gk_smb",
+      "nama": "Garkot Santa Maria",
+      "kategori": "garkot",
+      "x": 367.5,
+      "y": -2038.5,
+      "icon": "pin",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "shop_vinewood",
+      "nama": "24/7 Vinewood",
+      "kategori": "shop",
+      "x": 1315.4,
+      "y": -898.6,
+      "icon": "shop",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "shop_eastls",
+      "nama": "24/7 East LS",
+      "kategori": "shop",
+      "x": 2520.0,
+      "y": -1526.8,
+      "icon": "shop",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "elec_east",
+      "nama": "Toko Gadget East LS",
+      "kategori": "elec",
+      "x": 2407.1,
+      "y": -1386.4,
+      "icon": "elec",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "air_ls",
+      "nama": "Bandara Los Santos",
+      "kategori": "airport",
+      "x": 1642.6,
+      "y": -2241.2,
+      "icon": "airport",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    },
+    {
+      "id": "lm_grove",
+      "nama": "Grove Street",
+      "kategori": "landmark",
+      "x": 2495.3,
+      "y": -1687.4,
+      "icon": "pin",
+      "photo": "",
+      "credit": "Xyron CopyGM",
+      "license": "CC0"
+    }
   ]
 }

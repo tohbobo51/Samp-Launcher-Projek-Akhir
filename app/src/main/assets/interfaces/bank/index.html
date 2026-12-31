@@ -587,9 +587,9 @@
     // CREATE / UPGRADE CARD (TELLER)
     if (state.page === "create_card") {
       const tiers = [
-        { t: 1, name: "Classic Silver", fee: state.hasCard ? 25000 : 50000, lim: "Rp 5.000.000/hr" },
-        { t: 2, name: "Gold Priority",  fee: state.hasCard ? 150000 : 250000, lim: "Rp 20.000.000/hr" },
-        { t: 3, name: "Platinum Infinite", fee: state.hasCard ? 300000 : 750000, lim: "Unlimited" }
+        { t: 1, name: "Classic Silver", fee: state.hasCard ? 25000 : 0, lim: "Rp 5.000.000/hr" },
+        { t: 2, name: "Gold Priority",  fee: state.hasCard ? 150000 : 150000, lim: "Rp 20.000.000/hr" },
+        { t: 3, name: "Platinum Infinite", fee: state.hasCard ? 300000 : 300000, lim: "Unlimited" }
       ];
       rc.innerHTML = `
         <div class="right-head">

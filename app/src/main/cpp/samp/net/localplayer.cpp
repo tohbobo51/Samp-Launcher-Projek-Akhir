@@ -1614,7 +1614,11 @@ void CLocalPlayer::SendPassengerFullSyncData()
 	//if(m_pPlayerPed->IsCuffed()) byteUnk = psSync.byteSeatFlags | 0x80;
 	psSync.byteSeatFlags = (byteUnk ^ (m_pPlayerPed->IsInPassengerDriveByMode() << 6)) & 0x40 ^ byteUnk;
 
-    psSync.vecPos = GetReliablePedSyncPosition64(m_pPlayerPed, "passenger");
+    if (pGtaVehicle && pGtaVehicle->m_matrix) {
+        psSync.vecPos = pGtaVehicle->m_matrix->GetPosition();
+    } else {
+        psSync.vecPos = GetReliablePedSyncPosition64(m_pPlayerPed, "passenger");
+    }
 
 	if (IsNeedSyncDataSend(&m_psSync, &psSync, sizeof(PASSENGER_SYNC_DATA)))
 	{
@@ -1709,7 +1713,7 @@ void CLocalPlayer::UpdateCameraTarget()
 }
 
 void CLocalPlayer::ProcessSurfing() {
-	if(m_pPlayerPed && !m_pPlayerPed->IsDead() && !Xyron::Input::IsJumpDown()) {
+	if(m_pPlayerPed && !m_pPlayerPed->IsDead() && !m_pPlayerPed->IsInVehicle() && !Xyron::Input::HasPendingPassengerVehicleAction() && !Xyron::Input::IsJumpDown()) {
 		CEntityGTA* contactEntity = m_pPlayerPed->GetEntityUnderPlayer();
 		if(contactEntity && pNetGame){
 			CVehiclePool* vehiclePool = pNetGame->GetVehiclePool();
@@ -1913,14 +1917,31 @@ bool CLocalPlayer::HandlePassengerEntry()
 	CVehicle* pVehicle = pVehiclePool->GetAt(ClosetVehicleID);
 	if (!pVehicle) return false;
 
-	if (pVehicle->m_pVehicle->GetDistanceFromLocalPlayerPed() < 8.0f)
+	if (pVehicle->m_pVehicle && !pVehicle->m_bIsLocked && pVehicle->m_pVehicle->GetDistanceFromLocalPlayerPed() < 5.0f)
 	{
-		if (m_pPlayerPed->GetCurrentWeapon() == WEAPON_PARACHUTE) {
-			m_pPlayerPed->SetArmedWeapon(0, false);
+		int maxPassengers = static_cast<int>(pVehicle->m_pVehicle->m_nMaxPassengers);
+		if (maxPassengers < 1) maxPassengers = 1;
+		if (maxPassengers > 8) maxPassengers = 8;
+		bool hasFreeSeat = false;
+		for (int s = 0; s < maxPassengers; ++s) {
+			if (!pVehicle->m_pVehicle->m_apPassengers[s]) {
+				hasFreeSeat = true;
+				break;
+			}
 		}
-
-		m_pPlayerPed->EnterVehicle(pVehicle->m_dwGTAId, true);
-		SendEnterVehicleNotification(ClosetVehicleID, true);
+		if (hasFreeSeat) {
+			if (m_pPlayerPed->GetCurrentWeapon() == WEAPON_PARACHUTE) {
+				m_pPlayerPed->SetArmedWeapon(0, false);
+			}
+			m_surfData.bIsActive = false;
+			if (m_pPlayerPed->m_pPed) {
+				m_pPlayerPed->m_pPed->m_vecMoveSpeed.x = 0.0f;
+				m_pPlayerPed->m_pPed->m_vecMoveSpeed.y = 0.0f;
+				m_pPlayerPed->m_pPed->m_vecMoveSpeed.z = 0.0f;
+			}
+			m_pPlayerPed->EnterVehicle(pVehicle->m_dwGTAId, true);
+			SendEnterVehicleNotification(ClosetVehicleID, true);
+		}
 		Xyron::Input::ClearPassengerVehicleActionRequest();
 	}
 	Xyron::Input::ClearPassengerVehicleActionRequest();

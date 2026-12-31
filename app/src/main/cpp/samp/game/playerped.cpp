@@ -1026,11 +1026,27 @@ void CPlayerPed::EnterVehicle(uint32_t dwVehicleGTAId, bool bPassenger)
 
 	if(pGtaVehicle) {
         if (bPassenger) {
+            int maxPassengers = static_cast<int>(pGtaVehicle->m_nMaxPassengers);
+            if (maxPassengers < 1) maxPassengers = 1;
+            if (maxPassengers > 8) maxPassengers = 8;
+            int freeSeat = -1;
+            for (int s = 0; s < maxPassengers; ++s) {
+                if (!pGtaVehicle->m_apPassengers[s]) {
+                    freeSeat = s;
+                    break;
+                }
+            }
+            if (freeSeat < 0) {
+                return;
+            }
+            m_pPed->m_vecMoveSpeed.x = 0.0f;
+            m_pPed->m_vecMoveSpeed.y = 0.0f;
+            m_pPed->m_vecMoveSpeed.z = 0.0f;
             if (pGtaVehicle->m_nModelIndex != TRAIN_PASSENGER ||
                 m_pPed != GamePool_FindPlayerPed()) {
-                ScriptCommand(&send_actor_to_car_passenger, m_dwGTAId, dwVehicleGTAId, 3000, -1);
+                ScriptCommand(&send_actor_to_car_passenger, m_dwGTAId, dwVehicleGTAId, 3000, freeSeat);
             } else {
-                ScriptCommand(&put_actor_in_car2, m_dwGTAId, dwVehicleGTAId, -1);
+                ScriptCommand(&put_actor_in_car2, m_dwGTAId, dwVehicleGTAId, freeSeat);
             }
         } else {
             ScriptCommand(&send_actor_to_car_driverseat, m_dwGTAId, dwVehicleGTAId, 3000);
