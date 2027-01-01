@@ -5,8 +5,49 @@
 #include "CFileMgr.h"
 #include "GTASAEngineApi.h"
 #include "main.h"
+#include <cstring>
+#include <sys/stat.h>
 
 namespace {
+constexpr long kCrmpMinfoSize = 41100;
+constexpr uint8_t kCrmpMinfoHeader[16] = {
+    0x71, 0x0b, 0x6f, 0x0b, 0x65, 0x0b, 0x70, 0x0b,
+    0x17, 0x0c, 0x87, 0x0b, 0x49, 0x0b, 0x47, 0x0b
+};
+
+void PurgeIncompatibleMinfoCache()
+{
+    if (!g_pszStorage || !g_pszStorage[0]) {
+        return;
+    }
+    static constexpr const char* kRelPaths[] = {
+        "models/MINFO.BIN",
+        "MODELS/MINFO.BIN",
+        "models/minfo.bin"
+    };
+    for (const char* rel : kRelPaths) {
+        char fullPath[512]{};
+        snprintf(fullPath, sizeof(fullPath), "%s%s", g_pszStorage, rel);
+        struct stat st{};
+        if (stat(fullPath, &st) != 0 || S_ISDIR(st.st_mode) || st.st_size != kCrmpMinfoSize) {
+            continue;
+        }
+        FILE* f = fopen(fullPath, "rb");
+        if (!f) {
+            continue;
+        }
+        uint8_t header[16]{};
+        const size_t n = fread(header, 1, sizeof(header), f);
+        fclose(f);
+        if (n == sizeof(header) && memcmp(header, kCrmpMinfoHeader, sizeof(header)) == 0) {
+            if (remove(fullPath) == 0) {
+                FLog("[FILE_FIX64] purged incompatible CRMP MINFO.BIN: %s", fullPath);
+            } else {
+                FLog("[FILE_FIX64] failed to remove incompatible CRMP MINFO.BIN: %s", fullPath);
+            }
+        }
+    }
+}
 bool FileExistsReadable(const char* path)
 {
     if (!path || !path[0]) {
@@ -75,6 +116,7 @@ int32_t CFileMgr::CloseFile(FILE* file) {
 }
 
 void CFileMgr::Initialise() {
+    PurgeIncompatibleMinfoCache();
     AddSampArchiveStorage();
     GTASAEngineApi::InitialiseFileManagerNative();
 }

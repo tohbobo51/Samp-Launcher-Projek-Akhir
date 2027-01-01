@@ -42,6 +42,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class AssetQueueDownloader {
     private static final long PROGRESS_EMIT_INTERVAL_MS = 180L;
     private static final int MAX_REDIRECTS = 6;
+    private static final long CRMP_MINFO_SIZE = 41100L;
+    private static final String CRMP_MINFO_SHA256 = "b1265e7de91040c13973210ffe0bdf6fc53f584bdecc398aaf474a566ecc5a39";
 
     private final Context appContext;
     private final UpdateCallback callback;
@@ -99,6 +101,7 @@ public final class AssetQueueDownloader {
             }
 
             ManifestModel manifest = ManifestModel.parse(manifestJson);
+            purgeKnownIncompatibleCache(rootDir, manifest);
 
             // Kumpulkan varian GPU yang tersedia per group file.
             // Contoh: texdb/player/player.pvr.dat tidak punya varian dxt/etc, sehingga tetap
@@ -530,6 +533,33 @@ public final class AssetQueueDownloader {
             return 100;
         }
         return (int) Math.max(0L, Math.min(100L, (fileIndex * 100L) / pendingCount));
+    }
+
+    private static void purgeKnownIncompatibleCache(File rootDir, ManifestModel manifest) throws IOException {
+        if (rootDir == null || manifest == null) {
+            return;
+        }
+        boolean manifestHasMinfo = false;
+        for (ManifestModel.AssetEntry entry : manifest.files) {
+            if (entry.path != null && "models/minfo.bin".equalsIgnoreCase(entry.path.replace('\\', '/'))) {
+                manifestHasMinfo = true;
+                break;
+            }
+        }
+        if (manifestHasMinfo) {
+            return;
+        }
+        for (String rel : new String[] { "models/MINFO.BIN", "MODELS/MINFO.BIN", "models/minfo.bin" }) {
+            File candidate = resolveSafeFile(rootDir, rel);
+            if (candidate.exists() && candidate.isFile() && candidate.length() == CRMP_MINFO_SIZE) {
+                try {
+                    if (CRMP_MINFO_SHA256.equalsIgnoreCase(Sha256Util.sha256(candidate))) {
+                        deleteQuietly(candidate);
+                    }
+                } catch (IOException ignored) {
+                }
+            }
+        }
     }
 
     private static void deleteQuietly(File file) {

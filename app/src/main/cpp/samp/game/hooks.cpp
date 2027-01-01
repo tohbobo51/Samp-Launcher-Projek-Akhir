@@ -3186,6 +3186,26 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
 
     if(f)
     {
+        if (!strcmp(normalizedPath, "MODELS/MINFO.BIN") && openedPath) {
+            struct stat minfoSt{};
+            if (stat(openedPath, &minfoSt) == 0 && minfoSt.st_size == 41100) {
+                static constexpr uint8_t kCrmpMinfoHeader[16] = {
+                    0x71, 0x0b, 0x6f, 0x0b, 0x65, 0x0b, 0x70, 0x0b,
+                    0x17, 0x0c, 0x87, 0x0b, 0x49, 0x0b, 0x47, 0x0b
+                };
+                uint8_t header[16]{};
+                const size_t n = fread(header, 1, sizeof(header), f);
+                if (n == sizeof(header) && !memcmp(header, kCrmpMinfoHeader, sizeof(header))) {
+                    fclose(f);
+                    remove(openedPath);
+                    FLog("[FILE_FIX64] rejected incompatible CRMP MINFO.BIN: %s", openedPath);
+                    free(st);
+                    return nullptr;
+                }
+                rewind(f);
+            }
+        }
+
         if (openedPath && strcmp(openedPath, path)) {
             FLog("[FILE_FIX64] NvFOpen fallback: req=%s base=%s opened=%s",
                  r1 ? r1 : "<null>",

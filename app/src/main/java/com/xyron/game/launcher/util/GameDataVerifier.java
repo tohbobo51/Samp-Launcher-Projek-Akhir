@@ -15,7 +15,6 @@ public final class GameDataVerifier {
 
     private static final String[] REQUIRED_FILES = new String[] {
             "SAMP/main.scm",
-            "models/MINFO.BIN",
             "texdb/SAMPCOL.img",
             "texdb/gta3.img",
             "texdb/gta_int.img",

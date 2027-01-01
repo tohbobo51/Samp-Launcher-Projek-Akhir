@@ -22,6 +22,7 @@
 #include <functional>
 #include <vector>
 #include <iostream>
+#include <sys/stat.h>
 
 extern UI *pUI;
 
@@ -40,6 +41,60 @@ int32 OpenImageArchiveWithFallback(const char* requestedName, const char** opene
         {"TEXDB\\GTA_INT.IMG", {"texdb/gta_int.img", "texdb/GTA_INT.img", "TEXDB/GTA_INT.IMG", nullptr}},
         {"TEXDB\\CUSTOM.IMG", {"texdb/custom.img", "texdb/CUSTOM.img", "TEXDB/CUSTOM.IMG", nullptr}},
     };
+
+    auto storageRelativeExists = [](const char* relPath) -> bool {
+        if (!g_pszStorage || !g_pszStorage[0] || !relPath || !relPath[0]) {
+            return false;
+        }
+        char fullPath[512]{};
+        const size_t baseLen = strlen(g_pszStorage);
+        size_t pos = 0;
+        for (; pos < baseLen && pos + 1 < sizeof(fullPath); ++pos) {
+            fullPath[pos] = g_pszStorage[pos];
+        }
+        if (pos > 0 && fullPath[pos - 1] != '/' && pos + 1 < sizeof(fullPath)) {
+            fullPath[pos++] = '/';
+        }
+        for (size_t i = 0; relPath[i] && pos + 1 < sizeof(fullPath); ++i) {
+            fullPath[pos++] = (relPath[i] == '\\') ? '/' : relPath[i];
+        }
+        fullPath[pos] = '\0';
+        struct stat st{};
+        return stat(fullPath, &st) == 0 && !S_ISDIR(st.st_mode);
+    };
+
+    if (g_pszStorage && g_pszStorage[0]) {
+        for (const auto& set : kFallbacks) {
+            if (strcmp(set.requested, requestedName) != 0) {
+                continue;
+            }
+            if (!storageRelativeExists(requestedName)) {
+                for (const char* candidate : set.candidates) {
+                    if (!candidate) {
+                        break;
+                    }
+                    if (storageRelativeExists(candidate)) {
+                        const int32 handle = CdStreamOpen(candidate, bNotPlayerImg);
+                        if (handle >= 0) {
+                            FLog("[STREAM_FIX64] image disk-match requested=%s candidate=%s handle=%d",
+                                 requestedName,
+                                 candidate,
+                                 handle);
+                            if (openedName) {
+                                *openedName = candidate;
+                            }
+                            return handle;
+                        }
+                    }
+                }
+                if (strcmp(requestedName, "TEXDB\\CUSTOM.IMG") == 0) {
+                    FLog("[STREAM_FIX64] skip optional archive not found: %s", requestedName);
+                    return -1;
+                }
+            }
+            break;
+        }
+    }
 
     int32 handle = CdStreamOpen(requestedName, bNotPlayerImg);
     if (handle >= 0) {
