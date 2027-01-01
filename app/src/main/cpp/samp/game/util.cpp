@@ -2798,8 +2798,11 @@ RpMaterial* ObjectMaterialCallBack(RpMaterial* material, void* data)
 
         if(pObject->m_dwMaterialColor[i]) {
             rpAtomic->geometry->flags = rpAtomic->geometry->flags & 0xFFFFFFF7 | 0x40;
-            RwRGBA* color = reinterpret_cast<RwRGBA*>(&pObject->m_dwMaterialColor[i]);
-            material->color = *color;
+            const uint32_t c = pObject->m_dwMaterialColor[i];
+            material->color.alpha = static_cast<RwUInt8>((c >> 24) & 0xFF);
+            material->color.red   = static_cast<RwUInt8>((c >> 16) & 0xFF);
+            material->color.green = static_cast<RwUInt8>((c >> 8) & 0xFF);
+            material->color.blue  = static_cast<RwUInt8>(c & 0xFF);
             material->surfaceProps.ambient = 1.0f;
             material->surfaceProps.specular = 0.0f;
             material->surfaceProps.diffuse = 1.0f;
