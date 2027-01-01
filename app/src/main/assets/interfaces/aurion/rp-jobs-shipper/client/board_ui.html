@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.shipper.board.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipper Dispatch</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  #panel { --owner: #ff9b21; }
+  .row .pay { margin-left: auto; font-weight: 600; text-align: right; display: flex; flex-direction: column; }
+  .row .pay small { font-weight: 400; color: var(--text-3); }
+  .row kbd { margin-left: var(--s-2); }
+  .row-meta .sep { color: var(--text-3); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 0.78em; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.18)); }
+  .chip.kind_bulk { border-color: #c8862a; }
+  .chip.kind_chilled { border-color: #6fc3ff; }
+  .chip.rush { border-color: #ff5d5d; }
+  .chip.port { border-color: #3ddc84; }
+  .list-head { color: var(--text-3); font-size: var(--fs-cap); padding: var(--s-2) var(--s-2) 0; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" id="panel" role="dialog" aria-modal="true" aria-labelledby="bTitle" data-hit>
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">LS Harbour Freight</p>
+        <h1 class="ph-title" id="bTitle">Shipper Dispatch</h1>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div class="scroll" id="body"></div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--lg" id="btnCancel" hidden>Cancel dispatch</button>
+        <button type="button" class="btn btn--primary btn--lg" id="btnConfirm">Load manifests</button>
+      </div>
+    </footer>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // offers / claimed: [{ id, place, district, lane, good_name, kind, slots,
+  //   crates, dist_m, pay, rush, source, rush_left }]
+  var st = {
+    offers: [], claimed: [], active: false, sel: {}, busy: false,
+    slotsMax: 4, countMax: 4, now: 0, note: "", canAdd: false, slotsUsed: 0, payRate: null,
+  };
+
+  function offerOf(id) {
+    for (var i = 0; i < st.offers.length; i++) if (st.offers[i].id === id) return st.offers[i];
+    return null;
+  }
+  function selectedIds() {
+    var out = [];
+    for (var i = 0; i < st.offers.length; i++) {
+      if (st.sel[st.offers[i].id]) out.push(st.offers[i].id);
+    }
+    return out;
+  }
+  function selectedSlots() {
+    var n = 0;
+    for (var i = 0; i < st.offers.length; i++) {
+      if (st.sel[st.offers[i].id]) n += Number(st.offers[i].slots) || 0;
+    }
+    return n;
+  }
+  function selectedPay() {
+    var n = 0;
+    for (var i = 0; i < st.offers.length; i++) {
+      if (st.sel[st.offers[i].id]) n += Number(st.offers[i].pay) || 0;
+    }
+    return n;
+  }
+  function clock(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function km(dist) {
+    return (Math.max(0, Number(dist) || 0) / 1000).toFixed(1);
+  }
+
+  function chips(o) {
+    var h = '<div class="chips">';
+    h += '<span class="chip kind_' + AUI.esc(o.kind) + '">' +
+      AUI.esc(AUI.tr("kind_" + o.kind, o.kind)) + "</span>";
+    if (o.rush) {
+      var rush = AUI.tr("badge_rush", "Rush");
+      if (o.rush_left != null) rush += " " + clock(o.rush_left);
+      else rush += " \u00b7 " + AUI.tr("rush_now", "+25% if on time");
+      h += '<span class="chip rush">' + AUI.esc(rush) + "</span>";
+    }
+    if (o.source === "port") {
+      h += '<span class="chip port">' + AUI.esc(AUI.tr("source_port", "Port stock +30%")) + "</span>";
+    } else {
+      h += '<span class="chip">' + AUI.esc(AUI.tr("source_city", "City cargo")) + "</span>";
+    }
+    return h + "</div>";
+  }
+
+  function rowHtml(o, n, claimed) {
+    var selected = claimed || !!st.sel[o.id];
+    var meta = [];
+    if (o.district) meta.push(AUI.esc(o.district));
+    meta.push(AUI.esc(AUI.tr("lane_" + o.lane, o.lane)));
+    meta.push(AUI.esc(km(o.dist_m)) + " km");
+    if (o.good_name) meta.push(AUI.esc(o.good_name));
+    meta.push(AUI.esc(String(o.crates)) + " " + AUI.esc(AUI.tr("crates", "crates")));
+    return '<button type="button" class="row" role="option" data-offer="' + AUI.esc(o.id) + '"' +
+      (claimed ? ' data-claimed="1"' : "") +
+      ' aria-selected="' + (selected ? "true" : "false") + '">' +
+      '<div class="row-media">' + AUI.icon(o.kind === "bulk" ? "package" : (o.kind === "chilled" ? "cup-soda" : "package")) + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(o.place) + "</span>" +
+      '<div class="row-meta"><span>' + meta.join(' <span class="sep">\u00b7</span> ') + "</span></div>" +
+      chips(o) +
+      "</div>" +
+      '<span class="pay num cash">' + AUI.esc(AUI.tr("est", "est.")) + " " + AUI.esc(AUI.money(o.pay)) +
+      "<small>" + AUI.esc(String(o.slots)) + " " + AUI.esc(AUI.tr("slots", "slots")) + "</small></span>" +
+      (AUI.touch || claimed || n > 9 ? "" : "<kbd>" + n + "</kbd>") +
+      "</button>";
+  }
+
+  function paintBody() {
+    var el = $("body");
+    if (st.active && st.claimed.length) {
+      var hc = '<div class="list-head">' + AUI.esc(AUI.tr("section_claimed", "Your dispatch")) + "</div>" +
+        '<div class="list" role="listbox" aria-label="' + AUI.esc(AUI.tr("section_claimed", "Your dispatch")) + '">';
+      for (var i = 0; i < st.claimed.length; i++) hc += rowHtml(st.claimed[i], i + 1, true);
+      hc += "</div>";
+      if (st.canAdd && st.offers.length) {
+        hc += '<div class="list-head">' + AUI.esc(AUI.tr("section_add", "Add to your dispatch")) + "</div>" +
+          '<div class="list" role="listbox" aria-label="' + AUI.esc(AUI.tr("section_add", "Add to your dispatch")) + '">';
+        for (var k = 0; k < st.offers.length; k++) hc += rowHtml(st.offers[k], k + 1, false);
+        hc += "</div>";
+      }
+      el.innerHTML = hc;
+      return;
+    }
+    if (!st.offers.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("package") +
+        '</div><p class="empty-title">' + AUI.esc(AUI.tr("empty", "No manifests posted right now.")) + "</p></div>";
+      return;
+    }
+    var html = '<div class="list-head">' + AUI.esc(AUI.tr("section_offers", "Available manifests")) + "</div>" +
+      '<div class="list" role="listbox" aria-label="' + AUI.esc(AUI.tr("title", "Shipper Dispatch")) + '">';
+    for (var j = 0; j < st.offers.length; j++) html += rowHtml(st.offers[j], j + 1, false);
+    el.innerHTML = html + "</div>";
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    var btnConfirm = $("btnConfirm");
+    var btnCancel = $("btnCancel");
+    btnConfirm.textContent = AUI.tr("confirm", "Load manifests");
+    btnCancel.textContent = AUI.tr("cancel", "Cancel dispatch");
+    var keys = AUI.touch ? "" :
+      '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("keys_confirm", "confirm")) +
+      "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("keys_close", "close")) + "</span></span>";
+
+    if (st.active) {
+      btnCancel.hidden = false;
+      btnCancel.disabled = st.busy;
+      var addIds = selectedIds();
+      btnConfirm.hidden = !st.canAdd;
+      btnConfirm.textContent = AUI.tr("add", "Add to dispatch");
+      btnConfirm.disabled = st.busy || addIds.length < 1;
+      var total = selectedPay();
+      for (var i = 0; i < st.claimed.length; i++) total += Number(st.claimed[i].pay) || 0;
+      var slots = (Number(st.slotsUsed) || 0) + selectedSlots();
+      var line = AUI.esc(AUI.tr("claimed_hint", "")) + " \u00b7 " +
+        AUI.esc(AUI.tr("van_slots", "Van slots")) + " " + slots + "/" + (st.slotsMax || 4) +
+        " \u00b7 " + AUI.esc(AUI.tr("est", "est.")) + " " + AUI.esc(AUI.money(total));
+      info.innerHTML = AUI.payRateHtml(st.payRate) + '<span class="pf-line">' + line + "</span>" + keys;
+      return;
+    }
+    btnCancel.hidden = true;
+    btnConfirm.hidden = false;
+    var ids = selectedIds();
+    var selSlots = selectedSlots();
+    btnConfirm.disabled = st.busy || ids.length < 1 || selSlots > (st.slotsMax || 4);
+    var text = st.note
+      ? '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(st.note) + "</span>"
+      : '<span class="pf-line">' + AUI.esc(AUI.tr("pick_hint", "")) + "</span>";
+    var summary = AUI.esc(AUI.tr("van_slots", "Van slots")) + " " +
+      AUI.esc(String(selSlots)) + "/" + AUI.esc(String(st.slotsMax || 4));
+    if (ids.length) summary += " \u00b7 " + AUI.esc(AUI.tr("est", "est.")) + " " + AUI.esc(AUI.money(selectedPay()));
+    info.innerHTML = AUI.payRateHtml(st.payRate) + text + '<span class="pf-line">' + summary + "</span>" + keys;
+  }
+
+  function paint() {
+    $("mark").innerHTML = AUI.icon("package");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("close", "Close"));
+    $("bTitle").textContent = AUI.tr("title", "Shipper Dispatch");
+    $("eyebrow").textContent = AUI.tr("eyebrow", "LS Harbour Freight");
+    document.title = AUI.tr("title", "Shipper Dispatch");
+    paintBody();
+    paintFooter();
+  }
+
+  function toggle(id) {
+    if ((st.active && !st.canAdd) || st.busy) return;
+    var o = offerOf(id);
+    if (!o) return;
+    if (st.sel[id]) {
+      delete st.sel[id];
+      st.note = "";
+    } else {
+      var count = selectedIds().length + 1 + (st.active ? st.claimed.length : 0);
+      var slots = selectedSlots() + (Number(o.slots) || 0) + (st.active ? st.slotsUsed : 0);
+      if (count > (st.countMax || 4)) {
+        st.note = AUI.tr("over_slots", "Only 4 van slots.");
+      } else if (slots > (st.slotsMax || 4)) {
+        st.note = AUI.tr("over_slots", "Only 4 van slots.");
+      } else {
+        st.sel[id] = true;
+        st.note = "";
+      }
+    }
+    paint();
+  }
+
+  function confirm() {
+    if (st.busy || (st.active && !st.canAdd)) return;
+    var ids = selectedIds();
+    var used = st.active ? st.slotsUsed : 0;
+    if (!ids.length || used + selectedSlots() > (st.slotsMax || 4)) return;
+    st.busy = true;
+    st.note = "";
+    paintFooter();
+    AUI.rpc("rp.shipper.board.claim", { ids: ids });
+    setTimeout(function () { st.busy = false; paintFooter(); }, 1500);
+  }
+
+  function cancelDispatch() {
+    if (st.busy) return;
+    st.busy = true;
+    paintFooter();
+    AUI.rpc("rp.shipper.board.cancel", {});
+    setTimeout(function () { st.busy = false; paintFooter(); }, 1500);
+  }
+
+  function close() { AUI.rpc("rp.shipper.board.close", {}); }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "btnConfirm") { confirm(); return; }
+    if (b.id === "btnCancel") { cancelDispatch(); return; }
+    if (b.dataset && b.dataset.offer && !b.dataset.claimed) toggle(b.dataset.offer);
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key === "Enter") { e.preventDefault(); confirm(); return; }
+    if (st.active && !st.canAdd) return;
+    if (e.key >= "1" && e.key <= "9") {
+      var o = st.offers[parseInt(e.key, 10) - 1];
+      if (o) { e.preventDefault(); toggle(o.id); }
+    }
+  }, true);
+
+  AUI.onMessage("rp_shipper_board", function (d) {
+    if (d.op === "close") return;
+    st.offers = Array.isArray(d.offers) ? d.offers : [];
+    st.claimed = Array.isArray(d.claimed) ? d.claimed : [];
+    st.active = !!d.active;
+    st.canAdd = !!d.can_add;
+    st.slotsMax = Number(d.slots_max) || 4;
+    st.countMax = Number(d.count_max) || 4;
+    st.slotsUsed = Number(d.slots_used) || 0;
+    st.now = Number(d.now) || 0;
+    st.payRate = d.pay_rate && typeof d.pay_rate === "object" ? d.pay_rate : null;
+    st.busy = false;
+    st.note = "";
+    var keep = {};
+    for (var i = 0; i < st.offers.length; i++) {
+      if (st.sel[st.offers[i].id]) keep[st.offers[i].id] = true;
+    }
+    st.sel = keep;
+    if (selectedSlots() + (st.active ? st.slotsUsed : 0) > st.slotsMax) st.sel = {};
+    paint();
+  });
+
+  setInterval(function () {
+    if (!st.active) return;
+    var changed = false;
+    for (var i = 0; i < st.claimed.length; i++) {
+      var c = st.claimed[i];
+      if (c.rush_left != null && c.rush_left > 0) {
+        c.rush_left = Math.max(0, c.rush_left - 1);
+        changed = true;
+      }
+    }
+    if (changed) paintBody();
+  }, 1000);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

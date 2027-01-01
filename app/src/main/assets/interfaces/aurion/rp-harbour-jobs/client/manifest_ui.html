@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.harbour.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manifest</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #5b6f8a; }
+  .hb-main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+  .hb-tools { flex: none; display: flex; flex-direction: column; gap: var(--s-2);
+    padding: var(--s-3) var(--s-3) var(--s-2); border-bottom: 1px solid var(--line); }
+  .seg--wrap { display: flex; flex-wrap: wrap; }
+  .hb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3);
+    align-items: center; width: 100%; text-align: left; }
+  .hb-id { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-2); }
+  .hb-prog { min-width: 7.5rem; }
+  .hb-prog .meter-value { font-variant-numeric: tabular-nums; }
+  .inspector-head > div { min-width: 0; flex: 1; }
+  .inspector-sub { overflow-wrap: anywhere; }
+  /* Detail card: id + flow chip on one row, then the dock map, a seal fact,
+     contents. Nothing is a sentence, and no label shares a line box with a
+     value that can grow (the fact row wraps the value under the label). */
+  .hb-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); min-width: 0; }
+  .hb-head-row .inspector-title { min-width: 0; overflow-wrap: anywhere; }
+  .hb-flow { flex: none; }
+  .hb-map { display: block; width: 100%; height: auto; max-height: 12rem; margin-top: var(--s-1); }
+  .hb-map-bg { fill: var(--ink-0); stroke: var(--line); }
+  .hb-half-in { fill: rgba(255, 240, 220, 0.055); }
+  .hb-half-out { fill: rgba(255, 240, 220, 0.02); }
+  .hb-apron { fill: rgba(255, 240, 220, 0.012); }
+  .hb-split { stroke: var(--line-2); stroke-dasharray: 3 3; }
+  .hb-lane { fill: rgba(255, 240, 220, 0.04); stroke: var(--line); }
+  .hb-lane-l { fill: var(--text-3); font-size: 7px; font-family: var(--font-mono); text-anchor: middle; }
+  .hb-quay { stroke: var(--line-2); stroke-width: 1.5; }
+  .hb-deck { fill: rgba(122, 172, 255, 0.07); stroke: rgba(122, 172, 255, 0.22); }
+  .hb-hatch-line { stroke: var(--text-2); stroke-width: 1; }
+  .hb-box { stroke-width: 0.8; }
+  .hb-box-in { fill: var(--info); stroke: var(--info); fill-opacity: 0.5; }
+  .hb-box-out { fill: url(#hbHatch); stroke: var(--text-2); }
+  .hb-box2 { fill: none; stroke: var(--text-2); stroke-width: 0.5; }
+  .hb-box.is-sel { fill: var(--accent); fill-opacity: 0.55; stroke: var(--accent-hi); stroke-width: 1.6; }
+  .hb-cap { margin: var(--s-1) 0 0; font-size: var(--fs-meta); color: var(--text-2); overflow-wrap: anywhere; }
+  .hb-where-none { margin: var(--s-2) 0 0; font-size: var(--fs-meta); color: var(--text-2); overflow-wrap: anywhere; }
+  .hb-fact { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: var(--s-1) var(--s-3); margin-top: var(--s-2); font-size: var(--fs-body); }
+  .hb-fact-l { color: var(--text-3); }
+  .hb-fact-v { min-width: 0; margin-left: auto; text-align: right; overflow-wrap: anywhere;
+    font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .hb-sec { margin: var(--s-2) 0 0; font-size: var(--fs-cap); color: var(--text-3); letter-spacing: 0.02em; }
+  .hb-good { display: flex; align-items: center; gap: var(--s-2); padding: 0.0625rem 0;
+    border-bottom: 1px solid var(--line); font-size: var(--fs-body); }
+  .hb-good:last-child { border-bottom: 0; }
+  .hb-n { flex: none; min-width: 1.75rem; justify-content: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .hb-good-name { min-width: 0; overflow-wrap: anywhere; }
+  html[data-compact] .hb-prog { display: none; }
+  html[data-compact] .hb-tools { padding: var(--s-2) var(--s-3) var(--s-1); }
+  .hb-cols { display: block; }
+  .hb-col-facts { min-width: 0; }
+  html[data-compact] .hb-cols { display: flex; gap: var(--s-4); align-items: flex-start; }
+  html[data-compact] .hb-col-map { flex: none; width: 9rem; }
+  html[data-compact] .hb-col-facts { flex: 1; min-width: 0; }
+  html[data-compact] .hb-map { max-height: 6rem; }
+  html[data-compact] .hb-fact { margin-top: 0; }
+  html[data-compact] .hb-sec { margin-top: var(--s-1); }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--board" id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+  <header class="ph">
+    <div class="ph-mark" id="mark"></div>
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="eyebrow"></p>
+      <h1 class="ph-title" id="title"></h1>
+    </div>
+    <div class="ph-meters" id="meters">
+      <div class="meter">
+        <span class="meter-label" id="mPhase"></span>
+        <span class="meter-value" id="mWhen" aria-live="polite"></span>
+      </div>
+      <div class="meter hb-prog">
+        <span class="meter-label" id="mInLabel"></span>
+        <span class="meter-value" id="mInVal"></span>
+        <div class="bar bar--ok"><i id="mInBar"></i></div>
+      </div>
+      <div class="meter hb-prog">
+        <span class="meter-label" id="mOutLabel"></span>
+        <span class="meter-value" id="mOutVal"></span>
+        <div class="bar bar--accent"><i id="mOutBar"></i></div>
+      </div>
+    </div>
+    <button class="btn-icon ph-close" id="btnClose" type="button"></button>
+  </header>
+
+  <div class="pbody">
+    <main class="hb-main">
+      <div class="hb-tools">
+        <div class="seg" id="tabs" role="tablist"></div>
+        <div class="seg seg--wrap" id="filters" role="group"></div>
+      </div>
+      <div class="scroll" id="listScroll"><div class="list" id="rows"></div></div>
+    </main>
+    <aside class="inspector inspector--drawer is-empty" id="insp">
+      <div class="inspector-head">
+        <button class="btn-icon inspector-back" id="inspBack" type="button"></button>
+        <div>
+          <div class="hb-head-row">
+            <h2 class="inspector-title" id="inspTitle"></h2>
+            <span class="badge hb-flow" id="inspFlow"></span>
+          </div>
+          <p class="inspector-sub" id="inspSub"></p>
+        </div>
+      </div>
+      <div class="inspector-body" id="inspBody"></div>
+    </aside>
+  </div>
+
+  <footer class="pf">
+    <div class="pf-info" id="pfInfo"></div>
+    <div class="pf-actions">
+      <button class="btn btn--primary btn--lg" id="btnGps" type="button"></button>
+    </div>
+  </footer>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var MSG = "rp_harbour";
+  var RPC = "rp.harbour";
+  var FILTERS = ["all", "on_ship", "yard", "bay", "done"];
+
+  var st = {
+    loading: true,
+    call: 0,
+    phase: "",
+    left0: 0,
+    at0: 0,
+    rows: [],
+    tab: "in",
+    filter: "all",
+    sel: ""
+  };
+
+  function arr(v) { return Array.isArray(v) ? v : []; }
+  function obj(v) { return v && typeof v === "object" && !Array.isArray(v) ? v : null; }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function str(v) { return typeof v === "string" ? v : ""; }
+
+  function close() { AUI.rpc(RPC + ".close", {}); }
+
+  // ── state groups ──────────────────────────────────────────────────
+  function groupOf(state) {
+    if (state === "on_ship" || state === "yard" || state === "bay") return state;
+    if (state === "open" || state === "stripped" || state === "empty"
+        || state === "stuffing" || state === "sealed") return "bay";
+    if (state === "sailed" || state === "seized") return "done";
+    return "other";
+  }
+  function inTab(r) { return r.flow === st.tab; }
+  function tabRows() {
+    return st.rows.filter(inTab);
+  }
+  function visibleRows() {
+    var rows = tabRows();
+    if (st.filter === "all") return rows;
+    return rows.filter(function (r) { return groupOf(r.state) === st.filter; });
+  }
+  function rowById(id) {
+    for (var i = 0; i < st.rows.length; i++) if (st.rows[i].id === id) return st.rows[i];
+    return null;
+  }
+  function curRow() {
+    var r = rowById(st.sel);
+    if (r && inTab(r) && (st.filter === "all" || groupOf(r.state) === st.filter)) return r;
+    return null;
+  }
+  function filterCount(f) {
+    if (f === "all") return tabRows().length;
+    return tabRows().filter(function (r) { return groupOf(r.state) === f; }).length;
+  }
+  function progress(flow) {
+    var rows = st.rows.filter(function (r) { return r.flow === flow; });
+    var done = 0;
+    rows.forEach(function (r) {
+      if (flow === "in" ? r.state !== "on_ship" : (r.state === "on_ship" || r.state === "sailed")) done++;
+    });
+    return [done, rows.length];
+  }
+  function pct(pair) {
+    return pair[1] > 0 ? (pair[0] / pair[1] * 100).toFixed(1) + "%" : "0%";
+  }
+
+  function filterLabel(f) {
+    if (f === "done") {
+      return st.tab === "out"
+        ? AUI.tr("f_sailed", "Sailed") : AUI.tr("f_done", "Done");
+    }
+    return AUI.tr("f_" + f, f.charAt(0).toUpperCase() + f.slice(1));
+  }
+
+  // ── countdown ─────────────────────────────────────────────────────
+  function whenText() {
+    if (!st.phase) return "";
+    if (st.phase === "departing") return AUI.tr("when_departing", "Leaving harbour");
+    var key, fallback;
+    if (st.phase === "berthed") { key = "when_berthed"; fallback = "Sails in %d min"; }
+    else if (st.phase === "away") { key = "when_away"; fallback = "Inbound in %d min"; }
+    else if (st.phase === "arriving") { key = "when_arriving"; fallback = "Alongside in %d min"; }
+    else return "";
+    var left = st.left0 - (Date.now() / 1000 - st.at0);
+    if (left < 0) left = 0;
+    var mins = Math.ceil(left / 60);
+    if (mins < 1) return AUI.trf("when_soon", "in %d s", Math.ceil(left));
+    return AUI.trf(key, fallback, mins);
+  }
+
+  function stateChip(r) {
+    var cls = r.state === "on_ship" ? "badge--info"
+      : (r.state === "empty" || r.state === "sailed") ? "badge--ok" : "";
+    var icon = r.state === "on_ship" ? "package"
+      : r.state === "yard" ? "grid-2x2"
+      : r.state === "bay" ? "store" : "circle-check";
+    return '<span class="badge ' + cls + '">' + AUI.icon(icon, "i--sm") +
+      AUI.esc(str(r.state_text) || str(r.state)) + "</span>";
+  }
+
+  // ── paint ─────────────────────────────────────────────────────────
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("scroll-text");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("inspBack").innerHTML = AUI.icon("chevron-left");
+  }
+
+  function paintChrome() {
+    $("eyebrow").textContent = AUI.tr("eyebrow", "LS Harbour Freight Co.");
+    $("title").textContent = st.call > 0
+      ? AUI.trf("title", "Manifest · Call %d", st.call)
+      : AUI.tr("title_plain", "Manifest");
+    document.title = AUI.tr("doc_title", "Manifest");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("tabs").setAttribute("aria-label", AUI.tr("tabs_aria", "Cargo flow"));
+    $("filters").setAttribute("aria-label", AUI.tr("filters_aria", "Box state"));
+    $("rows").setAttribute("aria-label", AUI.tr("aria_rows", "Manifest boxes"));
+    $("inspBack").setAttribute("aria-label", AUI.tr("aria_back", "Back to the boxes"));
+  }
+
+  function paintMeters() {
+    $("mPhase").textContent = st.phase
+      ? AUI.tr("phase_" + st.phase, st.phase.charAt(0).toUpperCase() + st.phase.slice(1)) : "";
+    $("mWhen").textContent = whenText();
+    $("mInLabel").textContent = AUI.tr("meter_in", "Import");
+    $("mOutLabel").textContent = AUI.tr("meter_out", "Export");
+    var pin = progress("in"), pout = progress("out");
+    $("mInVal").textContent = AUI.trf("prog_in", "%d/%d off the ship", pin[0], pin[1]);
+    $("mOutVal").textContent = AUI.trf("prog_out", "%d/%d on the ship", pout[0], pout[1]);
+    $("mInBar").style.setProperty("--v", pct(pin));
+    $("mOutBar").style.setProperty("--v", pct(pout));
+  }
+
+  function paintTabs() {
+    var el = $("tabs");
+    if (st.loading) {
+      el.innerHTML = '<span class="skel" style="width:14rem;height:1.6rem"></span>';
+      return;
+    }
+    var counts = { in: 0, out: 0 };
+    st.rows.forEach(function (r) { counts[r.flow] = (counts[r.flow] || 0) + 1; });
+    el.innerHTML = ["in", "out"].map(function (flow) {
+      return '<button type="button" role="tab" data-tab="' + flow + '" aria-pressed="' +
+        (st.tab === flow) + '">' + AUI.esc(AUI.tr("tab_" + flow, flow === "in" ? "Import" : "Export")) +
+        '<span class="seg-n">' + num(counts[flow]) + "</span></button>";
+    }).join("");
+  }
+
+  function paintFilters() {
+    var el = $("filters");
+    if (st.loading) {
+      el.innerHTML = "";
+      return;
+    }
+    el.innerHTML = FILTERS.map(function (f) {
+      return '<button type="button" data-filter="' + f + '" aria-pressed="' +
+        (st.filter === f) + '">' + AUI.esc(filterLabel(f)) +
+        '<span class="seg-n">' + filterCount(f) + "</span></button>";
+    }).join("");
+  }
+
+  function emptyHtml() {
+    var key, text;
+    if (st.filter !== "all" && tabRows().length > 0) {
+      key = "empty_filter"; text = "empty_filter_text";
+    } else if (st.tab === "out") {
+      key = "empty_out"; text = "empty_out_text";
+    } else {
+      key = "empty_in"; text = "empty_in_text";
+    }
+    return '<div class="empty"><div class="empty-icon">' + AUI.icon("scroll-text", "i--lg") +
+      '</div><p class="empty-title">' + AUI.esc(AUI.tr(key, "No boxes")) +
+      '</p><p class="empty-text">' + AUI.esc(AUI.tr(text, "")) + "</p></div>";
+  }
+
+  function paintRows() {
+    var el = $("rows");
+    var scroll = $("listScroll");
+    var keep = scroll ? scroll.scrollTop : 0;
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 7; i++) {
+        sk += '<div class="row"><div class="row-body"><div class="skel" style="height:.9rem;width:' +
+          (38 + i * 6) + '%"></div><div class="skel" style="height:.7rem;width:28%;margin-top:.4rem"></div></div></div>';
+      }
+      el.innerHTML = sk;
+      return;
+    }
+    var rows = visibleRows();
+    if (!rows.length) {
+      el.innerHTML = emptyHtml();
+      return;
+    }
+    el.innerHTML = rows.map(function (r) {
+      return '<button type="button" class="row hb-row" role="option" data-id="' + AUI.esc(r.id) +
+        '" aria-selected="' + (r.id === st.sel) + '">' +
+        '<span class="row-body"><span class="row-title"><span class="hb-id">' + AUI.esc(r.id) +
+        "</span> " + AUI.esc(str(r.sum)) + '</span><span class="row-meta"><span>' +
+        AUI.esc(str(r.cname)) + "</span></span></span>" + stateChip(r) + "</button>";
+    }).join("");
+    if (scroll) scroll.scrollTop = keep;
+  }
+
+  // ── the dock map (detail card) ─────────────────────────────────────
+  // World window of the Ocean Docks yard + berth, north up: the yard lanes
+  // on the west, the quay and the ship's deck strip on the east, the import
+  // (south) / export (north) halves split at y -2460. Schematic: a box is a
+  // fixed-size mark at its world position, not a to-scale rectangle.
+  var MAP = { x0: 2768, x1: 2862, y0: -2545, y1: -2375, w: 240, h: 160 };
+  var MAP_BOX_W = 20;
+  var MAP_BOX_H = 2.8;
+  var MAP_SPLIT = 75;
+
+  function mapX(x) { return (num(x) - MAP.x0) / (MAP.x1 - MAP.x0) * MAP.w; }
+  function mapY(y) { return (MAP.y1 - num(y)) / (MAP.y1 - MAP.y0) * MAP.h; }
+  function hasPos(r) { return !!r && Array.isArray(r.pos) && r.pos.length >= 2; }
+
+  function boxMark(r, cls) {
+    if (!hasPos(r)) return "";
+    var x = mapX(r.pos[0]), y = mapY(r.pos[1]);
+    if (!isFinite(x) || !isFinite(y)) return "";
+    if (x < -MAP_BOX_W || x > MAP.w + MAP_BOX_W || y < -MAP_BOX_H || y > MAP.h + MAP_BOX_H) return "";
+    var rx = x - MAP_BOX_W / 2, ry = y - MAP_BOX_H / 2;
+    var html = '<rect class="hb-box ' + cls + '" x="' + rx.toFixed(1) + '" y="' + ry.toFixed(1) +
+      '" width="' + MAP_BOX_W + '" height="' + MAP_BOX_H + '" rx="0.8"/>';
+    if (num(r.tier) === 2) {
+      html += '<rect class="hb-box2" x="' + (rx + 0.9).toFixed(1) + '" y="' + (ry + 0.9).toFixed(1) +
+        '" width="' + (MAP_BOX_W - 1.8) + '" height="' + (MAP_BOX_H - 1.8) + '" rx="0.5"/>';
+    }
+    return html;
+  }
+
+  function dockMap(r) {
+    var html = '<svg class="hb-map" viewBox="0 0 ' + MAP.w + " " + MAP.h +
+      '" role="img" aria-label="' + AUI.esc(str(r.short) || r.id) + '">';
+    html += '<defs><pattern id="hbHatch" width="4" height="4" patternUnits="userSpaceOnUse"' +
+      ' patternTransform="rotate(45)"><line class="hb-hatch-line" x1="0" y1="0" x2="0" y2="4"/></pattern></defs>';
+    html += '<rect class="hb-map-bg" x="0.5" y="0.5" width="' + (MAP.w - 1) + '" height="' + (MAP.h - 1) + '" rx="6"/>';
+    html += '<rect class="hb-half hb-half-out" x="0" y="0" width="' + MAP.w + '" height="' + MAP_SPLIT + '"/>';
+    html += '<rect class="hb-half hb-half-in" x="0" y="' + MAP_SPLIT + '" width="' + MAP.w +
+      '" height="' + (MAP.h - MAP_SPLIT) + '"/>';
+    html += '<line class="hb-split" x1="0" y1="' + MAP_SPLIT + '" x2="' + MAP.w + '" y2="' + MAP_SPLIT + '"/>';
+    // Yard lanes: B (west) and A (east).
+    html += '<rect class="hb-lane" x="17.6" y="6" width="21" height="138" rx="2"/>';
+    html += '<rect class="hb-lane" x="56.4" y="6" width="21" height="138" rx="2"/>';
+    html += '<text class="hb-lane-l" x="28" y="13">B</text>';
+    html += '<text class="hb-lane-l" x="67" y="13">A</text>';
+    // Quay apron, quay edge and the ship's deck strip.
+    html += '<rect class="hb-apron" x="77.4" y="6" width="57.9" height="138"/>';
+    html += '<line class="hb-quay" x1="112" y1="4" x2="112" y2="150"/>';
+    html += '<rect class="hb-deck" x="135.3" y="6" width="86.8" height="138" rx="6"/>';
+    // Every box with a position, selected last so it is never under another.
+    var sel = null;
+    st.rows.forEach(function (b) {
+      if (!hasPos(b) || b.id === r.id) return;
+      html += boxMark(b, b.flow === "in" ? "hb-box-in" : "hb-box-out");
+    });
+    if (hasPos(r)) sel = boxMark(r, (r.flow === "in" ? "hb-box-in" : "hb-box-out") + " is-sel");
+    html += sel || "";
+    html += "</svg>";
+    html += '<p class="hb-cap">' + AUI.esc(str(r.short) || str(r.state_text)) + "</p>";
+    return html;
+  }
+
+  function flowChip(r) {
+    var inb = r.flow === "in";
+    return (inb ? "↓ " : "↑ ") +
+      AUI.esc(AUI.tr(inb ? "flow_in" : "flow_out", inb ? "Import" : "Export"));
+  }
+
+  function paintInsp() {
+    var insp = $("insp");
+    var r = curRow();
+    if (!r) {
+      insp.classList.add("is-empty");
+      $("inspTitle").textContent = "";
+      $("inspSub").textContent = "";
+      $("inspFlow").textContent = "";
+      $("inspBody").innerHTML = "";
+      return;
+    }
+    insp.classList.remove("is-empty");
+    $("inspTitle").textContent = r.id;
+    $("inspSub").textContent = str(r.cname);
+    $("inspFlow").innerHTML = flowChip(r);
+    var html = '<div class="hb-cols"><div class="hb-col-map">';
+    if (hasPos(r)) html += dockMap(r);
+    else html += '<p class="hb-where-none">' + AUI.esc(str(r.short) || str(r.state_text)) + "</p>";
+    html += '</div><div class="hb-col-facts">';
+    html += '<div class="hb-fact"><span class="hb-fact-l">' + AUI.esc(AUI.tr("seal", "Seal")) +
+      '</span><span class="hb-fact-v">' + AUI.esc(str(r.seal) || "—") + "</span></div>";
+    html += '<p class="hb-sec">' + AUI.esc(AUI.tr("contents", "Contents")) + "</p>";
+    html += arr(r.contents).map(function (c) {
+      var name = str(c.name) || str(c.g).replace(/_/g, " ");
+      return '<div class="hb-good"><span class="badge hb-n">' + num(c.n) +
+        '</span><span class="hb-good-name">' + AUI.esc(name) + "</span></div>";
+    }).join("");
+    if (!r.gps) {
+      html += '<p class="pf-why" style="margin-top:var(--s-2)">' + AUI.icon("triangle-alert", "i--sm") +
+        AUI.esc(AUI.tr("why_no_pos", "No GPS point: this box has left the dock.")) + "</p>";
+    }
+    html += "</div></div>";
+    $("inspBody").innerHTML = html;
+  }
+
+  function paintFooter() {
+    var r = curRow();
+    var btn = $("btnGps");
+    btn.textContent = AUI.tr("act_gps", "Mark on GPS");
+    btn.disabled = !r || !r.gps;
+    var why;
+    if (st.loading) why = AUI.tr("loading", "Loading…");
+    else if (!r) why = AUI.tr("why_select", "Select a box to see its seal and where it is.");
+    else if (!r.gps) why = AUI.tr("why_no_pos", "No GPS point: this box has left the dock.");
+    else why = AUI.tr("why_gps", "Sets your GPS to this box.");
+    var keys = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) +
+      '</span><span><kbd>↑</kbd><kbd>↓</kbd> ' + AUI.esc(AUI.tr("key_box", "box")) +
+      '</span><span><kbd>Tab</kbd> ' + AUI.esc(AUI.tr("key_tab", "import / export")) +
+      '</span><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_gps", "GPS")) + "</span></span>";
+    var warn = !!r && !r.gps;
+    $("pfInfo").innerHTML = (warn
+      ? '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>"
+      : '<span class="pf-line">' + AUI.esc(why) + "</span>") + keys;
+  }
+
+  function paint() {
+    paintChrome();
+    paintMeters();
+    paintTabs();
+    paintFilters();
+    paintRows();
+    paintInsp();
+    paintFooter();
+  }
+
+  // ── selection ─────────────────────────────────────────────────────
+  function ensureSelection() {
+    if (curRow()) return;
+    var rows = visibleRows();
+    if (!rows.length) { st.sel = ""; return; }
+    st.sel = AUI.compact() ? "" : rows[0].id;
+  }
+
+  function select(id) {
+    st.sel = id;
+    paintRows();
+    paintInsp();
+    paintFooter();
+  }
+
+  function step(d) {
+    var rows = visibleRows();
+    if (!rows.length) return;
+    var i = 0;
+    for (var n = 0; n < rows.length; n++) if (rows[n].id === st.sel) i = n;
+    i = Math.max(0, Math.min(rows.length - 1, i + d));
+    select(rows[i].id);
+  }
+
+  function selectTab(tab) {
+    st.tab = tab;
+    ensureSelection();
+    paintTabs();
+    paintFilters();
+    paintRows();
+    paintInsp();
+    paintFooter();
+  }
+
+  function selectFilter(f) {
+    st.filter = f;
+    ensureSelection();
+    paintFilters();
+    paintRows();
+    paintInsp();
+    paintFooter();
+  }
+
+  function gps() {
+    var r = curRow();
+    if (!r || !r.gps) return;
+    AUI.rpc(RPC + ".gps", { id: r.id });
+  }
+
+  // ── messages ──────────────────────────────────────────────────────
+  function take(d) {
+    var data = obj(d.data) || {};
+    st.call = num(data.call);
+    st.phase = str(data.phase);
+    st.left0 = num(data.left);
+    st.at0 = Date.now() / 1000;
+    var rows = arr(data.rows).filter(function (r) { return obj(r) && str(r.id); });
+    // A big call arrives in batches (op "rows"); show it once the last is in.
+    if (data.more) { st.pend = rows; return; }
+    st.pend = null;
+    commit(rows);
+  }
+
+  function more(d) {
+    if (!st.pend) return;
+    arr(d.rows).forEach(function (r) { if (obj(r) && str(r.id)) st.pend.push(r); });
+    if (!d.last) return;
+    var rows = st.pend;
+    st.pend = null;
+    commit(rows);
+  }
+
+  function commit(rows) {
+    st.loading = false;
+    st.rows = rows;
+    if (st.tab !== "in" && st.tab !== "out") st.tab = "in";
+    ensureSelection();
+    paint();
+  }
+
+  AUI.onMessage(MSG, function (d) {
+    if (d.op === "open" || d.op === "update") { take(d); return; }
+    if (d.op === "rows") { more(d); return; }
+    if (d.op === "toast") {
+      AUI.toast($("toasts"), str(d.msg), d.ok ? "ok" : "danger", 3600);
+      return;
+    }
+    if (d.op === "error" && str(d.msg)) {
+      AUI.toast($("toasts"), d.msg, "danger", 4200);
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button, .row");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "btnGps") { gps(); return; }
+    if (b.id === "inspBack") { st.sel = ""; paintRows(); paintInsp(); paintFooter(); return; }
+    if (b.dataset && b.dataset.tab) { selectTab(b.dataset.tab); return; }
+    if (b.dataset && b.dataset.filter) { selectFilter(b.dataset.filter); return; }
+    if (b.dataset && b.dataset.id) { select(b.dataset.id); }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      step(e.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      selectTab(st.tab === "in" ? "out" : "in");
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      gps();
+    }
+  }, true);
+
+  setInterval(function () {
+    if (!st.loading) paintMeters();
+  }, 1000);
+
+  var wasCompact = AUI.compact();
+  addEventListener("resize", function () {
+    var c = AUI.compact();
+    if (c !== wasCompact) { wasCompact = c; ensureSelection(); paint(); }
+  });
+
+  paintStatic();
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

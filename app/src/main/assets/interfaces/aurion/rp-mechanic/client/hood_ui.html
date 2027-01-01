@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.mechanic.hood.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine Bay</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--hood {
+    --owner: #5a4034;
+    width: min(36rem, 94vw);
+    max-height: min(44rem, 90vh);
+  }
+  .bay-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+  }
+  .bay-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding: var(--s-3);
+    border: 1px solid var(--line);
+    border-radius: var(--r-3);
+    background: var(--ink-2);
+  }
+  .bay-head {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    min-width: 0;
+  }
+  .bay-art {
+    width: 3.75rem;
+    height: 3.75rem;
+    border-radius: var(--r-2);
+    background: var(--ink-3);
+    display: grid;
+    place-items: center;
+    flex: none;
+    overflow: hidden;
+  }
+  .bay-art img { max-width: 84%; max-height: 84%; object-fit: contain; }
+  .bay-art.is-empty { opacity: 0.45; }
+  .bay-info { min-width: 0; flex: 1; }
+  .bay-eyebrow {
+    margin: 0;
+    font-size: var(--fs-micro);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+  .bay-title {
+    margin: 2px 0 0;
+    font-family: var(--font-display);
+    font-size: var(--fs-h2);
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bay-meta {
+    margin: 3px 0 0;
+    font-size: var(--fs-meta);
+    color: var(--text-2);
+  }
+  .bay-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    align-items: center;
+    justify-content: flex-end;
+    padding-top: var(--s-2);
+    border-top: 1px solid var(--line);
+  }
+  .bov-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    padding: var(--s-2) var(--s-3);
+    border-radius: var(--r-2);
+    background: var(--ink-3);
+  }
+  .bov-label {
+    font-size: var(--fs-meta);
+    color: var(--text);
+  }
+  .bov-seg {
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--r-2);
+    background: var(--ink-1);
+    border: 1px solid var(--line);
+  }
+  .bov-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    padding: 0.35rem 0.75rem;
+    border-radius: calc(var(--r-2) - 2px);
+    cursor: pointer;
+  }
+  .bov-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .bov-btn:hover:not([aria-pressed="true"]):not(:disabled) {
+    color: var(--text);
+    background: var(--ink-2);
+  }
+  .bay-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    font-size: var(--fs-micro);
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: var(--ink-3);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .bay-pill.is-on {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .hood-foot {
+    font-size: var(--fs-meta);
+    color: var(--text-2);
+  }
+  html[data-compact] .panel--hood { width: min(32rem, 96vw); }
+  html[data-compact] .bay-card { padding: var(--s-2); gap: var(--s-2); }
+  html[data-compact] .bay-art { width: 3rem; height: 3rem; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--hood" id="panel" role="dialog" aria-modal="true" aria-labelledby="hoodTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">TransFender · Under-Hood Bay</p>
+        <h1 class="ph-title" id="hoodTitle">Engine Bay</h1>
+      </div>
+      <div class="ph-meters" id="meters"></div>
+      <button class="btn-icon ph-close" id="btnClose" type="button" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div class="scroll pad" id="content"></div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info hood-foot" id="pfInfo"></div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var loc = {};
+  var st = {
+    vid: 0,
+    car: { name: "Vehicle", plate: "" },
+    engine: { grade: 1, letter: "C", pct: 65, item: "engine_c" },
+    hands: { item: "", label: "", is_engine: false, grade: 0 },
+    turbo: { fitted: false, bov_style: 0, in_bag: 0 },
+    backfire: false,
+    busy: false
+  };
+
+  function tr(k, fb) {
+    var v = loc && loc[k];
+    return typeof v === "string" && v.length ? v : fb;
+  }
+  function trf(k, fb) {
+    var s = tr(k, fb);
+    var args = Array.prototype.slice.call(arguments, 2);
+    var i = 0;
+    return s.replace(/%[sd]/g, function () {
+      var v = args[i++];
+      return v == null ? "" : String(v);
+    }).replace(/%%/g, "%");
+  }
+  function engineIcon(grade) {
+    if (grade === 3) return "../../rp-items/client/images/veh/engine-a.png";
+    if (grade === 2) return "../../rp-items/client/images/veh/engine-b.png";
+    return "../../rp-items/client/images/veh/engine-c.png";
+  }
+
+  function closePanel() {
+    AUI.rpc("rp.mechanic.hood.close", {});
+    AUI.post({ event: "ui_message", name: "rp.mechanic.hood.close", payload: "{}" });
+  }
+
+  function sendOp(op, extra) {
+    if (st.busy) return;
+    var payload = { op: op };
+    if (extra) {
+      for (var k in extra) payload[k] = extra[k];
+    }
+    AUI.rpc("rp.mechanic.hood", payload);
+  }
+
+  function paint() {
+    $("mark").innerHTML = AUI.icon("wrench");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", tr("aria_close", "Close"));
+    $("eyebrow").textContent = tr("eyebrow", "TransFender · Under-Hood Bay");
+
+    var carTitle = (st.car && st.car.name) ? st.car.name : tr("title", "Engine Bay");
+    if (st.car && st.car.plate) carTitle += " · " + st.car.plate;
+    $("hoodTitle").textContent = carTitle;
+
+    var bfClass = st.backfire ? "bay-pill is-on" : "bay-pill";
+    var bfText = tr("backfire_badge", "Backfire") + ": " +
+      (st.backfire ? tr("backfire_on", "On") : tr("backfire_off", "Off"));
+    $("meters").innerHTML = '<span class="' + bfClass + '">' + AUI.icon("flame", "i--sm") + " " + AUI.esc(bfText) + "</span>";
+
+    var g = Number(st.engine && st.engine.grade) || 0;
+    var hasEng = g >= 1;
+    var engTitle = hasEng
+      ? trf("engine_grade", "Engine Grade %s (%d%% power)", st.engine.letter || "C", st.engine.pct || 65)
+      : tr("engine_none", "No engine installed");
+
+    var hands = st.hands || {};
+    var handsMeta;
+    if (!hands.item) {
+      handsMeta = tr("engine_hands_empty", "Hands: Empty");
+    } else if (hands.is_engine) {
+      handsMeta = trf("engine_hands_eng", "Holding: %s", hands.label || hands.item);
+    } else {
+      handsMeta = trf("engine_hands_other", "Holding: %s (put away to pull engine)", hands.label || hands.item);
+    }
+
+    var canTakeEng = !st.busy && hasEng && !hands.item;
+    var canInstEng = !st.busy && !!hands.is_engine;
+    var instEngLabel = hasEng
+      ? tr("engine_swap", "Swap Engine")
+      : tr("engine_install", "Install Engine");
+
+    var engHtml = '<section class="bay-card">' +
+      '<div class="bay-head">' +
+        '<div class="bay-art' + (hasEng ? "" : " is-empty") + '">' +
+          '<img src="' + engineIcon(hasEng ? g : 1) + '" alt="">' +
+        '</div>' +
+        '<div class="bay-info">' +
+          '<p class="bay-eyebrow">' + AUI.esc(tr("engine_title", "Engine Block")) + '</p>' +
+          '<h2 class="bay-title">' + AUI.esc(engTitle) + '</h2>' +
+          '<p class="bay-meta">' + AUI.esc(handsMeta) + '</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="bay-actions">' +
+        '<button type="button" class="btn btn--ghost" data-act="engine_take"' + (canTakeEng ? "" : " disabled") + '>' +
+          AUI.icon("arrow-up-from-line", "i--sm") + " " + AUI.esc(tr("engine_take", "Take Engine")) +
+        '</button>' +
+        '<button type="button" class="btn btn--primary" data-act="engine_install"' + (canInstEng ? "" : " disabled") + '>' +
+          AUI.icon("arrow-down-to-line", "i--sm") + " " + AUI.esc(instEngLabel) +
+        '</button>' +
+      '</div>' +
+    '</section>';
+
+    var tb = st.turbo || {};
+    var hasTurbo = !!tb.fitted;
+    var inBag = Number(tb.in_bag) || 0;
+    var bov = Number(tb.bov_style) === 1 ? 1 : 0;
+    var turboTitle = hasTurbo
+      ? tr("turbo_fitted", "Turbo Kit fitted (+45% boost)")
+      : tr("turbo_none", "Naturally aspirated (No turbo)");
+    var turboMeta = trf("turbo_bag", "In bag: %d× Turbo Kit", inBag);
+    var canInstTurbo = !st.busy && !hasTurbo && inBag >= 1;
+    var canTakeTurbo = !st.busy && hasTurbo;
+
+    var bovHtml = "";
+    if (hasTurbo) {
+      bovHtml = '<div class="bov-row">' +
+        '<span class="bov-label">' + AUI.esc(tr("bov_label", "Blow-Off Valve Sound (Free)")) + '</span>' +
+        '<div class="bov-seg" role="group">' +
+          '<button type="button" class="bov-btn" data-bov="0" aria-pressed="' + (bov === 0) + '"' + (st.busy ? " disabled" : "") + '>' +
+            AUI.esc(tr("bov_psst", "Psst")) +
+          '</button>' +
+          '<button type="button" class="bov-btn" data-bov="1" aria-pressed="' + (bov === 1) + '"' + (st.busy ? " disabled" : "") + '>' +
+            AUI.esc(tr("bov_stututu", "Stututu")) +
+          '</button>' +
+        '</div>' +
+      '</div>';
+    }
+
+    var turboHtml = '<section class="bay-card">' +
+      '<div class="bay-head">' +
+        '<div class="bay-art' + (hasTurbo ? "" : " is-empty") + '">' +
+          '<img src="../../rp-items/client/images/veh/turbo_kit.png" alt="">' +
+        '</div>' +
+        '<div class="bay-info">' +
+          '<p class="bay-eyebrow">' + AUI.esc(tr("turbo_title", "Turbocharger")) + '</p>' +
+          '<h2 class="bay-title">' + AUI.esc(turboTitle) + '</h2>' +
+          '<p class="bay-meta">' + AUI.esc(turboMeta) + '</p>' +
+        '</div>' +
+      '</div>' +
+      bovHtml +
+      '<div class="bay-actions">' +
+        '<button type="button" class="btn btn--ghost" data-act="turbo_take"' + (canTakeTurbo ? "" : " disabled") + '>' +
+          AUI.icon("arrow-up-from-line", "i--sm") + " " + AUI.esc(tr("turbo_take", "Take Turbo")) +
+        '</button>' +
+        '<button type="button" class="btn btn--primary" data-act="turbo_install"' + (canInstTurbo ? "" : " disabled") + '>' +
+          AUI.icon("arrow-down-to-line", "i--sm") + " " + AUI.esc(tr("turbo_install", "Install Turbo")) +
+        '</button>' +
+      '</div>' +
+    '</section>';
+
+    $("content").innerHTML = '<div class="bay-stack">' + engHtml + turboHtml + '</div>';
+    $("pfInfo").textContent = st.busy
+      ? tr("busy", "Working…")
+      : tr("hint", "Keep the hood open and driver seat empty while working. Esc to close.");
+  }
+
+  $("btnClose").addEventListener("click", closePanel);
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closePanel();
+    }
+  });
+  $("content").addEventListener("click", function (e) {
+    var b = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!b || b.disabled) return;
+    if (b.hasAttribute("data-act")) {
+      sendOp(b.getAttribute("data-act"));
+    } else if (b.hasAttribute("data-bov")) {
+      sendOp("bov_style", { style: Number(b.getAttribute("data-bov")) === 1 ? 1 : 0 });
+    }
+  });
+
+  AUI.onMessage("rp_hood", function (d) {
+    if (!d || d.op === "close") return;
+    if (d.loc && typeof d.loc === "object") loc = d.loc;
+    if (d.vid != null) st.vid = Number(d.vid) || 0;
+    if (d.car) st.car = d.car;
+    if (d.engine) st.engine = d.engine;
+    if (d.hands) st.hands = d.hands;
+    if (d.turbo) st.turbo = d.turbo;
+    if (d.backfire != null) st.backfire = !!d.backfire;
+    st.busy = !!d.busy;
+    paint();
+    if (d.toast && typeof d.toast === "string") {
+      AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+    }
+  });
+
+  paint();
+})();
+</script>
+</body>
+</html>

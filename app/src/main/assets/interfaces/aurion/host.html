@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Xyron Aurion Host</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #aurionFrame {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: transparent;
+  }
+  #hudCloseBtn {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 999999;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(15, 23, 42, 0.86);
+    color: #f8fafc;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #hudCloseBtn.show { display: inline-flex; }
+</style>
+</head>
+<body>
+<iframe id="aurionFrame" src="about:blank" allow="autoplay"></iframe>
+<button id="hudCloseBtn" type="button">✕ Tutup</button>
+<script src="catalogs.js"></script>
+<script>
+(function () {
+  "use strict";
+  var EV_AURION_ACTION = 46;
+  var ASSET_ROOT = "file:///android_asset/interfaces/aurion/";
+
+  var PANEL_ROUTES = {
+    body: { path: "rp-medical/client/body_ui.html", type: "rp_medical", hudCornerClose: false },
+    medical: { path: "rp-medical/client/body_ui.html", type: "rp_medical", hudCornerClose: false },
+    pharmacy: { path: "rp-hospital/client/pharmacy_ui.html", type: "rp_hospital", hudCornerClose: false },
+    mdc: { path: "rp-factions/client/mdc_ui.html", type: "rp_mdc", hudCornerClose: false },
+    alpr: { path: "rp-factions/client/alpr_hud.html", type: "rp_factions_alpr", hudCornerClose: true },
+    forensics: { path: "rp-factions/client/forensics_ui.html", type: "rp_forensics", hudCornerClose: false },
+    evidence: { path: "rp-factions/client/evidence_ui.html", type: "rp_evidence", hudCornerClose: false },
+    armory: { path: "rp-factions/client/armory_ui.html", type: "rp_armory", hudCornerClose: false },
+    locker: { path: "rp-factions/client/locker_ui.html", type: "rp_locker", hudCornerClose: false },
+    faction: { path: "rp-factions/client/faction_ui.html", type: "rp_faction", hudCornerClose: false },
+    fleet: { path: "rp-factions/client/fleet_ui.html", type: "rp_fleet", hudCornerClose: false },
+
+    veh: { path: "rp-cars/client/veh_ui.html", type: "rp_cars_veh", hudCornerClose: false },
+    garage: { path: "rp-cars/client/garage_ui.html", type: "rp_cars", hudCornerClose: false },
+    paint: { path: "rp-cars/client/paint_ui.html", type: "rp_cars_paint", hudCornerClose: false },
+    tune: { path: "rp-mechanic/client/tune_ui.html", type: "rp_tune", hudCornerClose: false },
+    mechanic: { path: "rp-mechanic/client/mechanic_ui.html", type: "rp_mechanic", hudCornerClose: false },
+    hood: { path: "rp-mechanic/client/hood_ui.html", type: "rp_hood", hudCornerClose: false },
+
+    dealer: { path: "rp-biz/client/dealer_ui.html", type: "rp_biz", hudCornerClose: false },
+    clothes: { path: "rp-biz/client/clothes_ui.html", type: "rp_biz", hudCornerClose: false },
+    furniture: { path: "rp-biz/client/furniture_ui.html", type: "rp_biz", hudCornerClose: false },
+
+    home: { path: "rp-properties/client/home_ui.html", type: "rp_home", hudCornerClose: false },
+    furnish: { path: "rp-properties/client/furnish_ui.html", type: "rp_furnish", hudCornerClose: false },
+    furnish_mode: { path: "rp-properties/client/furnish_mode.html", type: "rp_fm", hudCornerClose: true },
+    warehouse: { path: "rp-properties/client/warehouse_ui.html", type: "rp_prop", hudCornerClose: false },
+
+    drone: { path: "rp-drone/client/drone_hud.html", type: "rp_drone", hudCornerClose: true },
+    cinecam: { path: "rp-cinecam/client/cine_panel.html", type: "rp_cinecam_panel", hudCornerClose: true },
+    cine_hud: { path: "rp-cinecam/client/cine_hud.html", type: "rp_cinecam_hud", hudCornerClose: true },
+    graffiti: { path: "rp-graffiti/client/toolbar.html", type: "rp_graffiti", hudCornerClose: true },
+
+    fisherman: { path: "rp-jobs-fisherman/client/fisherman_ui.html", type: "rp_fish", hudCornerClose: false },
+    miner: { path: "rp-jobs-miner/client/miner_ui.html", type: "rp_miner", hudCornerClose: false },
+    lumber: { path: "rp-jobs-lumber/client/lumber_ui.html", type: "rp_lumber", hudCornerClose: false },
+    mill: { path: "rp-jobs-lumber/client/mill_ui.html", type: "rp_mill", hudCornerClose: false },
+    farmer: { path: "rp-jobs-farmer/client/farm_ui.html", type: "rp_farm", hudCornerClose: false },
+    rancher: { path: "rp-jobs-rancher/client/ranch_ui.html", type: "rp_ranch", hudCornerClose: false },
+    courier: { path: "rp-jobs-courier/client/board_ui.html", type: "rp_courier_board", hudCornerClose: false },
+    harbour: { path: "rp-harbour-jobs/client/bay_ui.html", type: "rp_harbour_bay", hudCornerClose: false },
+    bus: { path: "rp-jobs-bus/client/spec_bus_ui.html", type: "rp.bus.spec", hudCornerClose: true },
+    trucker: { path: "rp-jobs-trucker/client/board_ui.html", type: "rp_trucker_board", hudCornerClose: false },
+    sweeper: { path: "rp-jobs-sweeper/client/sweeper_ui.html", type: "rp_sweeper", hudCornerClose: false },
+    shipper: { path: "rp-jobs-shipper/client/board_ui.html", type: "rp_shipper_board", hudCornerClose: false }
+  };
+
+  var frame = document.getElementById("aurionFrame");
+  var hudCloseBtn = document.getElementById("hudCloseBtn");
+  var currentUi = "";
+  var currentRoute = null;
+  var pendingPayload = null;
+  var frameReady = false;
+
+  function bridge() {
+    return window.Android || window.XyronBridge || window.samp || null;
+  }
+
+  function sendServerAction(rpcName, dataObj) {
+    try {
+      var b = bridge();
+      if (b && typeof b.sendCustomPacketJson === "function") {
+        b.sendCustomPacketJson(EV_AURION_ACTION, JSON.stringify({
+          ui: currentUi,
+          rpc: rpcName || "",
+          data: dataObj || {}
+        }));
+      }
+    } catch (_) {}
+  }
+
+  function closeHost(notifyServer) {
+    if (notifyServer && currentUi) {
+      sendServerAction("close", { ui: currentUi });
+    }
+    currentUi = "";
+    currentRoute = null;
+    pendingPayload = null;
+    frameReady = false;
+    hudCloseBtn.classList.remove("show");
+    try { frame.src = "about:blank"; } catch (_) {}
+    try {
+      var b = bridge();
+      if (b && typeof b.closeAurionUi === "function") b.closeAurionUi();
+    } catch (_) {}
+  }
+
+  hudCloseBtn.addEventListener("click", function () {
+    closeHost(true);
+  });
+
+  frame.addEventListener("load", function () {
+    if (!currentUi || !pendingPayload) return;
+    frameReady = true;
+    setTimeout(flushPending, 40);
+  });
+
+  function postToChild(msg) {
+    try {
+      if (frame && frame.contentWindow) {
+        frame.contentWindow.postMessage(msg, "*");
+      }
+    } catch (_) {}
+  }
+
+  function enrichAndDispatch(ui, d, cb) {
+    var cat = window.XyronAurionCatalogs || {};
+    var out = Object.assign({}, d || {});
+    var route = PANEL_ROUTES[ui];
+    if (!route) return;
+    out.type = out.type || route.type;
+    if (!out.op) out.op = (ui === "clothes" ? "clothes_open" : ui === "dealer" ? "dealer_open" : ui === "furniture" ? "furniture_open" : "open");
+    out.loc = Object.assign({}, cat.ID_LOC || {}, out.loc || {});
+
+    if (ui === "paint" && !Array.isArray(out.swatches)) {
+      out.swatches = cat.PAINT_SWATCHES;
+      if (!out.title) out.title = "Bengkel Cat Aurion";
+    } else if (ui === "dealer") {
+      out.kind = "dealer";
+      if (!Array.isArray(out.cars)) out.cars = cat.DEALER_CARS;
+      if (!out.title) out.title = "Showroom Kendaraan Xyron";
+      if (!out.name) out.name = "Dealer Resmi · Pembayaran Tunai/Bank";
+    } else if (ui === "clothes") {
+      out.kind = "clothes";
+      if (!Array.isArray(out.tabs)) out.tabs = [{ id: "skins", label: "Katalog Pakaian" }];
+      if (!out.tab) out.tab = "skins";
+      if (!Array.isArray(out.skins)) out.skins = cat.CLOTHES_SKINS;
+      if (!out.title) out.title = "Butik & Toko Baju";
+    } else if (ui === "furniture") {
+      out.kind = "furniture";
+      if (!Array.isArray(out.rows)) out.rows = cat.FURNITURE_ROWS;
+      if (!out.title) out.title = "Toko Furnitur & Dekorasi";
+    } else if (ui === "armory") {
+      if (!Array.isArray(out.weapons)) out.weapons = cat.ARMORY_WEAPONS;
+      if (!Array.isArray(out.ammos)) out.ammos = cat.ARMORY_AMMOS;
+      if (!out.title) out.title = "Gudang Senjata Kepolisian";
+    } else if (ui === "pharmacy") {
+      if (!Array.isArray(out.goods)) out.goods = cat.PHARMACY_GOODS;
+    } else if (ui === "mechanic") {
+      if (!Array.isArray(out.recipes)) out.recipes = cat.MECHANIC_RECIPES;
+    } else if (ui === "alpr") {
+      out.type = "rp_factions_alpr";
+      if (out.op === "open") out.op = "show";
+    } else if (ui === "graffiti") {
+      out.type = "rp_graffiti";
+      out.open = true;
+    } else if (ui === "bus") {
+      out.type = "rp.bus.spec";
+      var bd = (cat.JOB_DEFAULTS && cat.JOB_DEFAULTS.bus) || {};
+      out = Object.assign({}, bd, out, { type: "rp.bus.spec", op: "tick" });
+    } else if (cat.JOB_DEFAULTS && cat.JOB_DEFAULTS[ui]) {
+      out = Object.assign({}, cat.JOB_DEFAULTS[ui], out);
+    } else if (ui === "tune" && cat.loadTuneSlots) {
+      cat.loadTuneSlots(function (loaded) {
+        if (!Array.isArray(out.slots)) out.slots = loaded.slots;
+        if (!Array.isArray(out.br)) out.br = loaded.brands;
+        if (!out.engs) out.engs = cat.TUNE_ENGINE_DATA;
+        out.fresh = out.fresh !== false;
+        out.self = out.self !== false;
+        out.look = true;
+        out.lw = out.lw || { c1: out.c1 || 0, c2: out.c2 || 0 };
+        out.w = Array.isArray(out.w) ? out.w : [];
+        out.o = Array.isArray(out.o) ? out.o : out.w.slice();
+        cb(out);
+      });
+      return;
+    }
+    cb(out);
+  }
+
+  function flushPending() {
+    if (!frameReady || !currentUi || !pendingPayload) return;
+    postToChild({ type: "ui_env", asset_root: ASSET_ROOT });
+    enrichAndDispatch(currentUi, pendingPayload, function (finalMsg) {
+      postToChild(finalMsg);
+      if (currentUi === "mdc" || currentUi === "alpr" || currentUi === "forensics" || currentUi === "evidence" || currentUi === "armory" || currentUi === "locker") {
+        // Ensure loc + state flushed cleanly
+      }
+    });
+  }
+
+  function isCloseRpc(rpcName, payload) {
+    if (!rpcName) return false;
+    var r = String(rpcName);
+    if (r.endsWith(".close") || r === "rp.cinecam.exit" || r === "rp.biz.close" || r === "rp.hospital.close" || r === "rp.mechanic.close") return true;
+    if ((r === "rp.cars.garage" || r === "rp.cars.paint") && payload && payload.action === "no") return true;
+    if (r === "rp.prop.cmd" && payload && payload.op === "close") return true;
+    if (r === "rp.factions.alpr.act" && payload && payload.op === "close") return true;
+    return false;
+  }
+
+  window.addEventListener("message", function (ev) {
+    var msg = ev && ev.data;
+    if (!msg || typeof msg !== "object") return;
+    if (msg.event === "panel_ready") {
+      frameReady = true;
+      flushPending();
+      return;
+    }
+    if (msg.event === "script_rpc" || msg.event === "ui_message") {
+      var rpcName = String(msg.name || "");
+      var payload = {};
+      if (typeof msg.payload === "string" && msg.payload.trim()) {
+        try { payload = JSON.parse(msg.payload); } catch (_) { payload = { raw: msg.payload }; }
+      } else if (msg.payload && typeof msg.payload === "object") {
+        payload = msg.payload;
+      }
+      if (isCloseRpc(rpcName, payload)) {
+        closeHost(currentUi === "cinecam" || currentUi === "drone" || currentUi === "graffiti" || currentUi === "furnish_mode");
+        return;
+      }
+      // Handle local graffiti / tune rim mapping helpers seamlessly
+      if (rpcName === "rp.mechanic.tune" && payload.op === "pick" && payload.slot === "wheels") {
+        var cat = window.XyronAurionCatalogs;
+        if (cat) {
+          var idx = cat.RIM_IDS.indexOf(Number(payload.id));
+          if (idx >= 0) payload.samp_wheel = cat.SAMP_WHEEL_POOL[idx % cat.SAMP_WHEEL_POOL.length];
+        }
+      }
+      sendServerAction(rpcName, payload);
+    }
+  });
+
+  window.XyronOnServerPacket = function (rawPayload) {
+    var pkt = rawPayload;
+    if (typeof rawPayload === "string") {
+      try { pkt = JSON.parse(rawPayload); } catch (_) { return; }
+    }
+    if (!pkt || typeof pkt !== "object") return;
+    var evId = Number(pkt.eventId);
+    var d = pkt.data || {};
+    var ui = String(d.ui || d._ui || currentUi || "").trim().toLowerCase();
+
+    if (evId === 45) {
+      // EV_AURION_OPEN
+      var route = PANEL_ROUTES[ui];
+      if (!route) return;
+      if (d.op === "close") { closeHost(false); return; }
+      currentUi = ui;
+      currentRoute = route;
+      pendingPayload = d;
+      hudCloseBtn.classList.toggle("show", !!route.hudCornerClose);
+      var targetUrl = ASSET_ROOT + route.path;
+      if (frame.getAttribute("src") !== targetUrl) {
+        frameReady = false;
+        frame.setAttribute("src", targetUrl);
+      } else if (frameReady) {
+        flushPending();
+      }
+    } else if (evId === 46) {
+      // EV_AURION_ACTION update pushed back from server
+      if (d.op === "close") { closeHost(false); return; }
+      if (!currentUi && ui && PANEL_ROUTES[ui]) {
+        currentUi = ui;
+        currentRoute = PANEL_ROUTES[ui];
+      }
+      if (frameReady && currentUi) {
+        enrichAndDispatch(currentUi, d, function (finalMsg) {
+          postToChild(finalMsg);
+        });
+      }
+    }
+  };
+
+  window.XyronCloseAurionHost = function () {
+    closeHost(true);
+  };
+})();
+</script>
+</body>
+</html>

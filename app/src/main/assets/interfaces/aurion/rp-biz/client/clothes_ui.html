@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.biz.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clothes</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css.
+     The desk is a fitting room: the panel is a full-height column on the right,
+     the player's own ped stands in the open stage on the left (rp-characters
+     frames it like the creation showcase) and is turned / zoomed from there. */
+  .panel--side { --owner: #2f6eb5; height: 100%; }
+  .tiles { --cols: 3; }
+  html[data-compact] .tiles { --cols: 3; }
+  html[data-compact] .tile-art { aspect-ratio: 1; }
+  html[data-compact] .tile-art.is-tall { aspect-ratio: 2 / 3; }
+  .clothes-bar { padding-inline: var(--s-3); }
+  .clothes-bar + .clothes-bar { padding-top: 0; }
+  .clothes-bar .seg--fill button { white-space: nowrap; }
+  /* Section tabs: the VIP level a section takes rides on its tab. */
+  .tab-vip { margin-left: 0.375rem; font-size: var(--fs-cap); font-weight: 600; color: var(--accent); }
+  .tab-vip svg.i { width: 0.75rem; height: 0.75rem; vertical-align: -0.1em; margin-right: 0.125rem; }
+  /* Slots / categories: one scrollable row instead of a wall of wraps. */
+  .clothes-bar .seg--fill.is-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .clothes-bar .seg--fill.is-row::-webkit-scrollbar { display: none; }
+  .clothes-bar .seg--fill.is-row button { flex: 1 0 auto; }
+  .clothes-note { flex: none; margin: 0 var(--s-3) var(--s-2); }
+  /* Thumbnails sit on a light grey plate: raw captures of dark clothes vanish on
+     the panel surface. A missing file (img onerror) falls back to the glyph. */
+  .tile-art { border-radius: var(--r-1); overflow: hidden; }
+  .tile-art.is-plate { aspect-ratio: 1; background: radial-gradient(circle at 50% 36%, #a3a9b1, #5d626a 80%); }
+  .tile-art.is-plate img { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+  /* A whole-ped skin: head to toe, on the same plate. */
+  .tile-art.is-tall { aspect-ratio: 2 / 3; }
+  .skin-ph { display: grid; place-items: center; width: 100%; height: 100%; }
+  .skin-ph svg { width: 48%; height: 72%; opacity: 0.32; color: var(--text-2); }
+  .tile.is-off { opacity: 0.55; }
+  .tile.is-locked .tile-art img, .tile.is-locked .skin-ph svg { filter: grayscale(0.7); opacity: 0.6; }
+  .tile-foot { min-height: 1.25rem; }
+  .tile-foot .num s { color: var(--text-3); font-weight: 400; margin-inline-end: var(--s-1); }
+  .tile-foot .badge svg.i { width: 0.75rem; height: 0.75rem; vertical-align: -0.1em; }
+  /* A character in a whole-ped skin: the free switch instead of a rack. */
+  .switch-look { display: grid; gap: var(--s-3); padding: var(--s-5) var(--s-4); justify-items: start; }
+  .switch-look h2 { margin: 0; font-size: var(--fs-row); }
+  .switch-look p { margin: 0; color: var(--text-2); font-size: var(--fs-meta); }
+  .switch-look .btn { min-height: 2.75rem; white-space: normal; text-align: start; gap: var(--s-2); }
+  .switch-look .btn svg.i { flex: none; color: var(--accent); }
+  /* Basket lines above the pay button. */
+  .basket { display: flex; flex-wrap: wrap; gap: 0.125rem var(--s-2); font-size: var(--fs-cap); color: var(--text-3); }
+  .basket span { white-space: nowrap; }
+  /* Stage input: the full-stage surface that turns (drag) and zooms (wheel /
+     pinch) the character. It covers the stage under the panel, which sits on
+     top of it; the stage itself carries data-hit (ui-guide §5.3.2). */
+  .stage-input { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
+  .stage-input.is-dragging { cursor: grabbing; }
+  /* View control: bottom-left of the stage, never under the panel. */
+  .view-ctl {
+    position: absolute;
+    left: var(--s-4);
+    bottom: var(--s-4);
+    max-width: calc(100% - min(26rem, 100%) - 3 * var(--s-4));
+    display: grid;
+    gap: var(--s-2);
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-3);
+    background: var(--panel-bg);
+    box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+  }
+  .view-hint { margin: 0; font-size: var(--fs-meta); color: var(--text-2); }
+  .view-hint.is-used { display: none; }
+  .view-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+  .view-group { display: flex; align-items: center; gap: var(--s-1); }
+  .view-ctl .btn-icon { border-color: var(--line-2); background: var(--ink-2); color: var(--text); }
+  .view-ctl .btn-icon:hover:not(:disabled) { background: var(--ink-3); }
+  .zoom-bar { width: 3.5rem; }
+  html[data-input="touch"] .view-ctl .btn-icon { width: var(--ctl-lg); height: var(--ctl-lg); }
+  html[data-input="touch"] .view-ctl .btn { height: var(--ctl-lg); }
+  html[data-input="touch"] .view-group { gap: var(--s-2); }
+  html[data-compact] .view-ctl { left: var(--s-2); bottom: var(--s-2); max-width: calc(100% - min(26rem, 56%) - 3 * var(--s-2)); }
+</style>
+</head>
+<body>
+<!-- Lucide v0.525.0 (ISC) glyphs the shared sprite lacks. -->
+<svg aria-hidden="true" style="display:none">
+  <symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></symbol>
+  <symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" /><line x1="11" x2="11" y1="8" y2="14" /><line x1="8" x2="14" y1="11" y2="11" /></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" /><line x1="8" x2="14" y1="11" y2="11" /></symbol>
+</svg>
+<!-- data-hit on the always-visible stage, not on #stageInput: once a page marks
+     anything, the Android overlay posts ONLY marked boxes, and a marked box
+     that is hidden (no live fitting view) left the whole panel untappable. -->
+<div class="stage stage--side" id="stage" data-hit>
+  <div class="stage-input" id="stageInput" hidden></div>
+  <div class="view-ctl" id="viewCtl" hidden>
+    <p class="view-hint" id="viewHint"></p>
+    <div class="view-row" id="viewRow"></div>
+  </div>
+  <section class="panel panel--side" role="dialog" aria-modal="true" aria-labelledby="clTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow"></p>
+        <h1 class="ph-title" id="clTitle"></h1>
+      </div>
+      <div class="ph-meters">
+        <div class="meter">
+          <span class="meter-label" id="lblCash">Cash</span>
+          <span class="meter-value num cash" id="mCash"></span>
+        </div>
+      </div>
+      <button class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div class="toolbar clothes-bar" id="tabsBar" hidden>
+          <div class="seg seg--fill" id="tabs" role="group"></div>
+        </div>
+        <div class="toolbar clothes-bar" id="subsBar" hidden>
+          <div class="seg seg--fill is-row" id="subs" role="group"></div>
+        </div>
+        <div class="notice clothes-note" id="note" hidden></div>
+        <div class="scroll" id="content">
+          <div class="tiles" id="grid"></div>
+        </div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo" aria-live="polite"></div>
+      <div class="pf-actions">
+        <button class="btn-icon" id="btnReset" hidden></button>
+        <button class="btn btn--primary btn--lg" id="btnBuy"></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var TAB_KEYS = {
+    clothes: ["clothes_tab_clothes", "Clothes"],
+    skins:   ["clothes_tab_skins", "GTA skins"],
+    packs:   ["clothes_tab_packs", "Skin packs"],
+    toys:    ["clothes_tab_toys", "Accessories"]
+  };
+  // Stock rack filters; the pack rack only has All / Owned.
+  var CATS = [
+    { id: "all",    key: "clothes_all",        fallback: "All" },
+    { id: "owned",  key: "clothes_cat_owned",  fallback: "Owned" },
+    { id: "casual", key: "clothes_cat_casual", fallback: "Casual" },
+    { id: "street", key: "clothes_cat_street", fallback: "Street" },
+    { id: "formal", key: "clothes_cat_formal", fallback: "Formal" },
+    { id: "party",  key: "clothes_cat_party",  fallback: "Party" }
+  ];
+  // Camera shot (rp-characters PREVIEW_SHOTS) per wardrobe slot.
+  var SLOT_SHOT = { hair: "hair", hat: "hair", glasses: "hair", mask: "hair", top: "top", undershirt: "top", legs: "legs", shoes: "shoes" };
+  var VIEW_MS = 80, DRAG_DEG = 0.4, ZOOM_STEP = 0.15, TURN_DEG = 30;
+
+  var st = {
+    opened: false,
+    loading: true,
+    busy: false,
+    cash: 0,
+    vip: 0,
+    title: "",
+    name: "",
+    mode: "stock",       // "outfit" = the character wears a modular look
+    tab: "",
+    tabs: [],
+    // wardrobe
+    slots: [],
+    slot: "",
+    parts: [],
+    basket: { n: 0, cents: 0, items: [] },
+    switchLook: false,
+    // skin racks
+    skins: [],
+    cat: "all",
+    gate: 0,
+    comingSoon: false,
+    // selection of the open rack: a part id (wardrobe) or a skin id
+    wearing: 0,
+    preview: 0
+  };
+  var view = { level: 0, sent: 0, zTimer: 0, zAt: 0, acc: 0, tTimer: 0, tAt: 0 };
+  var lastFocus = "full";
+  var artMiss = {};
+
+  function close() { AUI.rpc("rp.biz.close", {}); }
+  function sendAction(action, extra) {
+    var payload = { action: action };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
+    AUI.rpc("rp.biz.action", payload);
+  }
+  function asRows(v) {
+    if (Array.isArray(v)) return v;
+    if (!v || typeof v !== "object") return [];
+    var keys = Object.keys(v);
+    keys.sort(function (a, b) { return Number(a) - Number(b); });
+    var out = [];
+    for (var i = 0; i < keys.length; i++) {
+      var row = v[keys[i]];
+      if (row && typeof row === "object") out.push(row);
+    }
+    return out;
+  }
+  function isWardrobe() { return st.tab === "clothes"; }
+  function isRack() { return st.tab === "skins" || st.tab === "packs"; }
+  function isOutfit() { return st.mode === "outfit"; }
+  function label(row) {
+    var n = row && (row.label || row.name);
+    var id = row && row.id;
+    if (!n || String(n) === String(id) || String(n) === ("#" + id) || /^(Skin|Look)\s+\d+$/.test(String(n))) {
+      return isRack() ? AUI.tr("clothes_unknown", "Unknown look") : ("#" + String(id));
+    }
+    return String(n);
+  }
+  function priceHtml(row) {
+    var cents = Math.floor(Number(row.cents) || 0);
+    var list = Math.floor(Number(row.list_cents) || 0);
+    if (list > cents) return '<span class="num"><s>' + AUI.money(list) + "</s>" + AUI.money(cents) + "</span>";
+    return '<span class="num">' + AUI.money(cents) + "</span>";
+  }
+
+  /* ---------- rows of the open rack ---------- */
+  function rows() {
+    if (isWardrobe()) return st.parts || [];
+    var list = st.skins || [];
+    if (st.cat === "all") return list;
+    return list.filter(function (s) { return st.cat === "owned" ? !!s.owned : String(s.cat) === st.cat; });
+  }
+  function catCount(id) {
+    var list = st.skins || [];
+    if (id === "all") return list.length;
+    return list.filter(function (s) { return id === "owned" ? !!s.owned : String(s.cat) === id; }).length;
+  }
+  function rowOf(id) {
+    var list = isWardrobe() ? (st.parts || []) : (st.skins || []);
+    for (var i = 0; i < list.length; i++) if (Number(list[i].id) === Number(id)) return list[i];
+    return null;
+  }
+  function trying() {
+    if (isWardrobe()) return st.basket.n > 0;
+    return isRack() && st.preview > 0 && st.preview !== st.wearing;
+  }
+
+  /* ---------- view: focus, turn, zoom (rp-characters camera ops) ---------- */
+  function sendFocus(shot) {
+    if (shot === lastFocus) return;
+    lastFocus = shot;
+    if (view.zTimer) clearTimeout(view.zTimer);
+    view.zTimer = 0;
+    view.level = 0;
+    view.sent = 0;
+    paintZoom();
+    AUI.rpc("rp.chars.cmd", { op: "focus", section: shot });
+  }
+  function focusForState() {
+    if (!st.opened || st.loading) return;
+    sendFocus(isWardrobe() && isOutfit() ? (SLOT_SHOT[st.slot] || "full") : "full");
+  }
+  function flushZoom() {
+    if (view.zTimer) clearTimeout(view.zTimer);
+    view.zTimer = 0;
+    if (view.level === view.sent) return;
+    view.sent = view.level;
+    view.zAt = Date.now();
+    AUI.rpc("rp.chars.cmd", { op: "zoom", level: view.level });
+  }
+  // Absolute level -1..1; one message per VIEW_MS and the last value always
+  // sent (trailing), so the server's rate guard keeps it.
+  function setZoom(level) {
+    var l = Math.round(Math.max(-1, Math.min(1, Number(level) || 0)) * 100) / 100;
+    view.level = l;
+    paintZoom();
+    viewUsed();
+    var wait = VIEW_MS - (Date.now() - view.zAt);
+    if (wait <= 0) flushZoom();
+    else if (!view.zTimer) view.zTimer = setTimeout(flushZoom, wait);
+  }
+  function flushTurn() {
+    if (view.tTimer) clearTimeout(view.tTimer);
+    view.tTimer = 0;
+    var d = Math.round(view.acc * 10) / 10;
+    if (!d) return;
+    d = Math.max(-45, Math.min(45, d));
+    view.acc -= d;
+    view.tAt = Date.now();
+    AUI.rpc("rp.chars.cmd", { op: "turn", deg: d });
+    if (Math.abs(view.acc) >= 0.1) view.tTimer = setTimeout(flushTurn, VIEW_MS);
+  }
+  function addTurn(deg) {
+    view.acc += deg;
+    viewUsed();
+    var wait = VIEW_MS - (Date.now() - view.tAt);
+    if (wait <= 0) flushTurn();
+    else if (!view.tTimer) view.tTimer = setTimeout(flushTurn, wait);
+  }
+  function sendTurnReset() {
+    view.acc = 0;
+    AUI.rpc("rp.chars.cmd", { op: "turn", reset: true });
+  }
+  function hintSeen() {
+    try { return window.localStorage.getItem("rp_char_view_hint") === "1"; } catch (e) { return false; }
+  }
+  function viewUsed() {
+    var hint = $("viewHint");
+    if (hint.classList.contains("is-used")) return;
+    hint.classList.add("is-used");
+    try { window.localStorage.setItem("rp_char_view_hint", "1"); } catch (e) {}
+  }
+  function paintZoom() {
+    var fill = $("zoomFill");
+    if (fill) fill.style.setProperty("--v", ((view.level + 1) / 2 * 100) + "%");
+    if ($("btnZoomIn")) $("btnZoomIn").disabled = view.level >= 1;
+    if ($("btnZoomOut")) $("btnZoomOut").disabled = view.level <= -1;
+  }
+  function viewLive() { return st.opened && !st.loading && st.tabs.length > 0; }
+  function paintViewCtl() {
+    var live = viewLive();
+    $("stageInput").hidden = !live;
+    $("viewCtl").hidden = !live;
+    if (!live) return;
+    var hint = $("viewHint");
+    hint.textContent = AUI.touch
+      ? AUI.tr("view_hint_touch", "Drag to turn · Pinch to zoom")
+      : AUI.tr("view_hint_mouse", "Drag to turn · Scroll to zoom");
+    if (hintSeen()) hint.classList.add("is-used");
+    var tl = AUI.esc(AUI.tr("turn_left", "Turn left")), tr = AUI.esc(AUI.tr("turn_right", "Turn right"));
+    var zo = AUI.esc(AUI.tr("zoom_out", "Zoom out")), zi = AUI.esc(AUI.tr("zoom_in", "Zoom in"));
+    $("viewRow").innerHTML =
+      '<div class="view-group">' +
+        '<button type="button" class="btn-icon" data-turn="-1" aria-label="' + tl + '" title="' + tl + '">' + AUI.icon("rotate-ccw") + "</button>" +
+        '<button type="button" class="btn btn--sm" data-turn-reset="1">' + AUI.esc(AUI.tr("turn_front", "Front")) + "</button>" +
+        '<button type="button" class="btn-icon" data-turn="1" aria-label="' + tr + '" title="' + tr + '">' + AUI.icon("rotate-cw") + "</button>" +
+      "</div>" +
+      '<div class="view-group">' +
+        '<button type="button" class="btn-icon" data-zoom="-1" id="btnZoomOut" aria-label="' + zo + '" title="' + zo + '">' + AUI.icon("zoom-out") + "</button>" +
+        '<div class="bar zoom-bar" role="presentation"><i id="zoomFill"></i></div>' +
+        '<button type="button" class="btn-icon" data-zoom="1" id="btnZoomIn" aria-label="' + zi + '" title="' + zi + '">' + AUI.icon("zoom-in") + "</button>" +
+      "</div>";
+    paintZoom();
+  }
+
+  /* ---------- paint ---------- */
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("shirt");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("lblCash").textContent = AUI.tr("meter_cash", "Cash");
+    $("tabs").setAttribute("aria-label", AUI.tr("clothes_tabs_aria", "Shop section"));
+    $("btnReset").innerHTML = AUI.icon("undo-2");
+    $("btnReset").setAttribute("aria-label", AUI.tr("clothes_reset", "Undo"));
+    $("btnReset").title = AUI.tr("clothes_reset", "Undo");
+    document.title = AUI.tr("clothes_title", "Clothes");
+  }
+  function paintHead() {
+    $("eyebrow").textContent = st.name || AUI.tr("clothes_eyebrow", "Clothing store");
+    $("clTitle").textContent = st.title || AUI.tr("clothes_title", "Clothes");
+    $("mCash").textContent = (!st.opened || st.loading) ? "—" : AUI.money(st.cash);
+  }
+  function paintTabs() {
+    var on = st.tabs.length > 0 && !st.loading;
+    $("tabsBar").hidden = !on;
+    if (!on) return;
+    $("tabs").innerHTML = st.tabs.map(function (t) {
+      var k = TAB_KEYS[t.id] || [t.id, t.id];
+      var need = Math.floor(Number(t.vip) || 0);
+      var vip = need > 0
+        ? '<span class="tab-vip">' + (!t.coming_soon && st.vip < need ? AUI.icon("lock") : "") +
+          AUI.esc(AUI.trf("clothes_vip_badge", "VIP %s", need)) + "</span>"
+        : "";
+      return '<button type="button" aria-pressed="' + (st.tab === t.id) + '" data-tab="' + AUI.esc(t.id) + '">' +
+        AUI.esc(AUI.tr(k[0], k[1])) + vip + "</button>";
+    }).join("");
+  }
+  function paintSubs() {
+    var bar = $("subs"), html = "";
+    if (st.loading || st.comingSoon) { $("subsBar").hidden = true; return; }
+    if (isWardrobe() && isOutfit()) {
+      bar.setAttribute("aria-label", AUI.tr("clothes_slots_aria", "Slot"));
+      html = (st.slots || []).map(function (s) {
+        return '<button type="button" aria-pressed="' + (st.slot === String(s.id)) + '" data-slot="' +
+          AUI.esc(String(s.id)) + '">' + AUI.esc(s.label || s.id) + "</button>";
+      }).join("");
+    } else if (isRack()) {
+      bar.setAttribute("aria-label", AUI.tr("clothes_cats_aria", "Category"));
+      html = CATS.filter(function (c) {
+        return c.id === "all" || c.id === st.cat || catCount(c.id) > 0;
+      }).map(function (c) {
+        return '<button type="button" aria-pressed="' + (st.cat === c.id) + '" data-cat="' + c.id + '">' +
+          AUI.esc(AUI.tr(c.key, c.fallback)) + '<span class="seg-n">' + catCount(c.id) + "</span></button>";
+      }).join("");
+    }
+    $("subsBar").hidden = !html;
+    bar.innerHTML = html;
+  }
+  function paintNote() {
+    var el = $("note"), text = "", tone = "info", icon = "sparkles";
+    if (!st.loading && !st.comingSoon && isRack()) {
+      if (st.gate > 0) {
+        text = AUI.trf("clothes_vip_gate", "Buying here needs VIP level %s. Trying on is free.", st.gate);
+        tone = "warn"; icon = "lock";
+      } else if (isOutfit()) {
+        text = AUI.tr("clothes_skin_note", "A skin replaces your whole look. The clothes you own stay yours.");
+      }
+    } else if (!st.loading && isWardrobe() && isOutfit()) {
+      var list = st.parts || [], off = 0;
+      for (var i = 0; i < list.length; i++) if (list[i].off) off++;
+      if (list.length && off === list.length) {
+        text = AUI.tr("clothes_shirt_off", "A shirt shows under an open jacket. Try one on in Tops first.");
+      }
+    }
+    el.hidden = !text;
+    el.className = "notice notice--" + tone + " clothes-note";
+    el.innerHTML = text ? AUI.icon(icon, "i--sm") + "<span>" + AUI.esc(text) + "</span>" : "";
+  }
+  function artHtml(row) {
+    var id = Number(row.id);
+    var ph = '<span class="skin-ph"><svg class="i" viewBox="0 0 24 24"><use href="#i-skin-sil"/></svg></span>';
+    if (artMiss[st.tab + ":" + id]) return '<span class="tile-art">' + ph + "</span>";
+    var src = isWardrobe()
+      ? AUI.asset("rp-characters", "client/images/parts/" + id + ".png")
+      : AUI.asset("rp-biz", "client/images/skins/" + id + ".png");
+    return '<span class="tile-art is-plate' + (isWardrobe() ? "" : " is-tall") + '">' +
+      '<img src="' + AUI.esc(src) + '" alt="" loading="lazy" decoding="async" draggable="false" data-art="' +
+      AUI.esc(st.tab + ":" + id) + '"></span>';
+  }
+  function footHtml(row) {
+    var id = Number(row.id);
+    if (id === Number(st.wearing)) {
+      return '<span class="badge badge--ok">' + AUI.esc(AUI.tr("clothes_wearing_badge", "Wearing")) + "</span>";
+    }
+    if (row.locked) {
+      return '<span class="badge badge--accent">' + AUI.icon("lock") +
+        AUI.esc(AUI.trf("clothes_vip_badge", "VIP %s", Math.floor(Number(row.vip) || 0))) + "</span>";
+    }
+    if (row.owned) {
+      return '<span class="badge badge--info">' + AUI.esc(AUI.tr("clothes_owned_badge", "Owned")) + "</span>";
+    }
+    return priceHtml(row);
+  }
+  function tileHtml(row) {
+    var id = Number(row.id);
+    var on = id === Number(st.preview);
+    var cls = "tile" + (row.off ? " is-off" : "") + (row.locked ? " is-locked" : "");
+    return '<button type="button" class="' + cls + '" data-id="' + id + '" aria-pressed="' + on + '"' +
+      (row.off ? " disabled" : "") + ">" +
+      '<span class="tile-check">' + AUI.icon("check") + "</span>" + artHtml(row) +
+      '<span class="tile-name">' + AUI.esc(label(row)) + "</span>" +
+      '<span class="tile-foot">' + footHtml(row) + "</span></button>";
+  }
+  function paintGrid() {
+    var el = $("grid");
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 6; i++) {
+        sk += '<div class="tile"><span class="tile-art skel"></span>' +
+          '<span class="tile-name"><span class="skel" style="height:.75rem;width:70%;display:block"></span></span>' +
+          '<span class="tile-foot"><span class="skel" style="height:.7rem;width:40%"></span></span></div>';
+      }
+      el.className = "tiles";
+      el.innerHTML = sk;
+      return;
+    }
+    if (isWardrobe() && !isOutfit() && st.switchLook) {
+      el.className = "switch-look";
+      el.innerHTML = "<h2>" + AUI.esc(AUI.tr("clothes_modular_title", "You are wearing a full skin")) + "</h2>" +
+        "<p>" + AUI.esc(AUI.tr("clothes_modular_text", "Clothes are bought piece by piece on a modular look. Switching is free.")) + "</p>" +
+        '<button type="button" class="btn" id="btnSwitchLook"' + (st.busy ? " disabled" : "") + ">" + AUI.icon("sparkles") +
+        "<span>" + AUI.esc(AUI.tr("clothes_switch_look", "Switch to modular look — free")) + "</span></button>";
+      return;
+    }
+    el.className = "tiles";
+    if (st.comingSoon) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("sparkles") + '</div>' +
+        '<span class="badge badge--warn">' + AUI.esc(AUI.tr("clothes_coming_soon", "Coming soon")) + '</span>' +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("clothes_packs_soon_title", "VIP 2 Skin Packs — Coming soon")) + '</p>' +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("clothes_packs_soon_text", "Custom skin packs for VIP 2 are being reworked and will return soon.")) + '</p></div>';
+      return;
+    }
+    var list = rows();
+    if (!list.length) {
+      var wardrobe = isWardrobe();
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("shirt") + '</div><p class="empty-title">' +
+        AUI.esc(wardrobe ? AUI.tr("clothes_parts_empty_title", "Nothing in this slot") : AUI.tr("clothes_empty_title", "Nothing in this aisle")) +
+        '</p><p class="empty-text">' +
+        AUI.esc(wardrobe ? AUI.tr("clothes_parts_empty_text", "Try another slot.") : AUI.tr("clothes_empty_text", "Try All, or another category.")) +
+        "</p></div>";
+      return;
+    }
+    el.innerHTML = list.map(tileHtml).join("");
+  }
+  function keysHtml(holdKey, holdText) {
+    return '<span class="keys"><span><kbd>←</kbd><kbd>→</kbd> ' + AUI.esc(AUI.tr("clothes_key_browse", "browse")) +
+      "</span><span><kbd>Enter</kbd> " + AUI.esc(AUI.tr(holdKey, holdText)) + "</span></span>";
+  }
+  function why(text) {
+    return '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(text) + "</span>";
+  }
+  function line(text) { return '<span class="pf-line">' + AUI.esc(text) + "</span>"; }
+  function setBuy(text, enabled) {
+    var buy = $("btnBuy");
+    buy.textContent = text;
+    buy.disabled = !enabled || st.busy;
+    buy.classList.toggle("is-busy", !!enabled && st.busy);
+  }
+  function paintFooter() {
+    var info = $("pfInfo");
+    AUI.hold($("btnBuy"), "quick", doBuy);
+    $("btnReset").hidden = st.loading || !trying();
+    $("btnReset").disabled = st.busy;
+    // A character in a whole-ped skin has nothing to pay for on the Clothes tab;
+    // a Coming soon section has nothing to pay for either.
+    $("btnBuy").hidden = !st.loading && (st.comingSoon || (isWardrobe() && !isOutfit()));
+    if (st.loading) {
+      info.innerHTML = line(AUI.tr("clothes_loading", "Loading rack…"));
+      setBuy(AUI.trf("clothes_pay", "Pay %s", AUI.money(0)), false);
+      return;
+    }
+    if (st.comingSoon) {
+      info.innerHTML = line(AUI.tr("clothes_coming_soon", "Coming soon"));
+      setBuy(AUI.tr("clothes_coming_soon", "Coming soon"), false);
+      return;
+    }
+    if (isWardrobe()) {
+      var b = st.basket, cents = Math.floor(Number(b.cents) || 0);
+      if (!isOutfit() || b.n < 1) {
+        info.innerHTML = line(isOutfit() ? AUI.tr("clothes_pick_part", "Try something on. You see it on you.") : "");
+        setBuy(AUI.trf("clothes_pay", "Pay %s", AUI.money(0)), false);
+        return;
+      }
+      var items = '<span class="basket">' + (b.items || []).map(function (it) {
+        return "<span>" + AUI.esc(String(it.label || it.id)) + (it.cents > 0 ? " " + AUI.money(it.cents) : "") + "</span>";
+      }).join("") + "</span>";
+      if (cents < 1) {
+        info.innerHTML = line(AUI.tr("clothes_basket_owned", "Already yours. Wearing it is free.")) + items;
+        setBuy(AUI.tr("clothes_wear", "Wear"), true);
+        return;
+      }
+      var head = b.n === 1
+        ? AUI.trf("clothes_basket_one", "1 item · %s", AUI.money(cents))
+        : AUI.trf("clothes_basket", "%s items · %s", b.n, AUI.money(cents));
+      if (st.cash < cents) {
+        info.innerHTML = why(AUI.trf("clothes_need_more", "You need %s more.", AUI.money(cents - st.cash))) + items;
+        setBuy(AUI.trf("clothes_pay", "Pay %s", AUI.money(cents)), false);
+        return;
+      }
+      info.innerHTML = line(head) + items;
+      setBuy(AUI.trf("clothes_pay", "Pay %s", AUI.money(cents)), true);
+      return;
+    }
+    var cur = rowOf(st.preview);
+    if (!cur || Number(cur.id) === Number(st.wearing)) {
+      info.innerHTML = line(AUI.tr("clothes_pick", "Pick a look. You see it on you."));
+      setBuy(AUI.trf("clothes_pay", "Pay %s", AUI.money(0)), false);
+      return;
+    }
+    var name = label(cur), price = Math.floor(Number(cur.cents) || 0);
+    if (cur.locked) {
+      info.innerHTML = why(AUI.trf("clothes_vip_gate", "Buying here needs VIP level %s. Trying on is free.", Math.floor(Number(cur.vip) || 0)));
+      setBuy(AUI.trf("clothes_vip_locked", "VIP %s only", Math.floor(Number(cur.vip) || 0)), false);
+      return;
+    }
+    if (cur.owned) {
+      info.innerHTML = line(AUI.tr("clothes_basket_owned", "Already yours. Wearing it is free.")) +
+        keysHtml("clothes_key_wear", "hold to wear");
+      setBuy(AUI.trf("clothes_wear_name", "Wear %s", name), true);
+      return;
+    }
+    if (st.cash < price) {
+      info.innerHTML = why(AUI.trf("clothes_need_more", "You need %s more.", AUI.money(price - st.cash)));
+      setBuy(AUI.trf("clothes_buy_name", "Buy %s · %s", name, AUI.money(price)), false);
+      return;
+    }
+    info.innerHTML = line(name) + keysHtml("clothes_key_buy", "hold to pay");
+    setBuy(AUI.trf("clothes_buy_name", "Buy %s · %s", name, AUI.money(price)), true);
+  }
+  function paint() {
+    paintHead();
+    paintTabs();
+    paintSubs();
+    paintNote();
+    paintGrid();
+    paintFooter();
+    paintViewCtl();
+  }
+
+  /* ---------- actions ---------- */
+  function select(id) {
+    var row = rowOf(id);
+    if (!row || row.off || st.busy) return;
+    st.preview = Number(row.id);
+    if (isWardrobe()) sendAction("clothes_preview", { part_id: st.preview });
+    else sendAction("clothes_preview", { skin_id: st.preview });
+    paintGrid();
+    paintFooter();
+  }
+  function step(dir) {
+    var list = rows().filter(function (r) { return !r.off; });
+    if (!list.length) return;
+    var i = 0;
+    for (var k = 0; k < list.length; k++) if (Number(list[k].id) === Number(st.preview)) i = k;
+    var next = list[(i + dir + list.length) % list.length];
+    select(next.id);
+    var el = $("grid").querySelector('[data-id="' + Number(next.id) + '"]');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+  }
+  // Take the try-on off. The wardrobe answers with the whole desk; a rack only
+  // needs the worn look back on the ped.
+  function resetTry() {
+    if (st.busy || !trying()) return;
+    if (isWardrobe()) {
+      sendAction("clothes_reset");
+      return;
+    }
+    st.preview = st.wearing;
+    sendAction("clothes_preview", { skin_id: 0 });
+    paintGrid();
+    paintFooter();
+  }
+  function doBuy() {
+    if (st.busy || st.loading || !trying()) return;
+    if (isWardrobe()) {
+      if (st.basket.cents > st.cash) return;
+      st.busy = true;
+      paintFooter();
+      sendAction("clothes_buy");
+      return;
+    }
+    var cur = rowOf(st.preview);
+    if (!cur || cur.locked) return;
+    if (!cur.owned && st.cash < Math.floor(Number(cur.cents) || 0)) return;
+    st.busy = true;
+    paintFooter();
+    sendAction("clothes_buy", { skin_id: Number(cur.id) });
+  }
+
+  function takeBasket(b) {
+    var items = asRows(b && b.items);
+    st.basket = {
+      n: Math.floor(Number(b && b.n) || items.length || 0),
+      cents: Math.floor(Number(b && b.cents) || 0),
+      items: items
+    };
+  }
+  function openDesk(data) {
+    data = data || {};
+    st.busy = !!data.busy;
+    st.loading = !!data.loading;
+    st.opened = true;
+    if (data.mode) st.mode = String(data.mode);
+    if (data.cash != null) st.cash = Math.floor(Number(data.cash) || 0);
+    if (data.vip != null) st.vip = Math.floor(Number(data.vip) || 0);
+    if (data.title) st.title = String(data.title);
+    if (data.name) st.name = String(data.name);
+    st.tabs = asRows(data.tabs);
+    var tab = String(data.tab || "");
+    if (tab !== st.tab) st.cat = "all";
+    st.tab = tab;
+    st.slots = asRows(data.slots);
+    st.slot = String(data.slot || "");
+    st.parts = asRows(data.parts);
+    st.skins = asRows(data.skins);
+    st.switchLook = !!data.switch_look;
+    st.gate = Math.floor(Number(data.gate) || 0);
+    st.comingSoon = !!data.coming_soon;
+    st.wearing = Math.floor(Number(data.wearing) || 0);
+    st.preview = Math.floor(Number(data.preview) || 0) || st.wearing;
+    takeBasket(data.basket);
+    if (isRack() && st.cat !== "all" && !catCount(st.cat)) st.cat = "all";
+    paintStatic();
+    paint();
+    focusForState();
+    if (data.body) AUI.toast($("toasts"), String(data.body), data.ok ? "ok" : "danger");
+  }
+
+  AUI.onMessage("rp_biz", function (data) {
+    if (data.op === "close") {
+      st.loading = false;
+      st.opened = false;
+      st.busy = false;
+      return;
+    }
+    if (data.op === "clothes_basket") {
+      if (!isWardrobe()) return;
+      if (data.slot && String(data.slot) === st.slot) st.preview = Math.floor(Number(data.preview) || 0) || st.wearing;
+      if (data.cash != null) st.cash = Math.floor(Number(data.cash) || 0);
+      takeBasket(data.basket);
+      paintHead();
+      paintGrid();
+      paintFooter();
+      return;
+    }
+    if (data.kind === "clothes" || data.op === "clothes_open") openDesk(data);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "btnReset") { resetTry(); return; }
+    if (b.id === "btnSwitchLook") { if (!st.busy) sendAction("clothes_switch_look"); return; }
+    if (b.dataset.turn) { addTurn(Number(b.dataset.turn) * TURN_DEG); return; }
+    if (b.dataset.turnReset) { sendTurnReset(); return; }
+    if (b.dataset.zoom) { setZoom(view.level + Number(b.dataset.zoom) * ZOOM_STEP); return; }
+    if (b.dataset.tab) {
+      if (!st.busy && b.dataset.tab !== st.tab) sendAction("clothes_tab", { tab: b.dataset.tab });
+      return;
+    }
+    if (b.dataset.slot) {
+      // The server answers with that slot's parts and its own worn / tried id.
+      if (b.dataset.slot !== st.slot) sendAction("clothes_slot", { slot: b.dataset.slot });
+      $("content").scrollTop = 0;
+      return;
+    }
+    if (b.dataset.cat) {
+      st.cat = b.dataset.cat;
+      paintSubs();
+      paintGrid();
+      $("content").scrollTop = 0;
+      return;
+    }
+    if (b.dataset.id) select(b.dataset.id);
+  });
+
+  // A thumbnail that is not shipped: remember it and show the glyph instead.
+  $("grid").addEventListener("error", function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== "IMG" || !img.dataset.art) return;
+    artMiss[img.dataset.art] = true;
+    var art = img.parentNode;
+    art.className = "tile-art";
+    art.innerHTML = '<span class="skin-ph"><svg class="i" viewBox="0 0 24 24"><use href="#i-skin-sil"/></svg></span>';
+  }, true);
+  document.addEventListener("aurion-asset-root", function () { artMiss = {}; if (st.opened) paintGrid(); });
+
+  /* ---------- stage input: drag turns, wheel / pinch zooms ---------- */
+  var ptrs = {}, drag = null, pinch = null;
+  function ptrCount() { return Object.keys(ptrs).length; }
+  function pinchDist() {
+    var k = Object.keys(ptrs);
+    if (k.length < 2) return 0;
+    var a = ptrs[k[0]], b = ptrs[k[1]];
+    return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+  }
+  var stageInput = $("stageInput");
+  stageInput.addEventListener("pointerdown", function (e) {
+    if (!viewLive()) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    try { stageInput.setPointerCapture(e.pointerId); } catch (err) {}
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (ptrCount() === 1) {
+      drag = { x: e.clientX };
+      stageInput.classList.add("is-dragging");
+    } else if (ptrCount() === 2) {
+      drag = null;
+      addTurn(0);
+      pinch = { d: pinchDist() || 1, level: view.level };
+    }
+    e.preventDefault();
+  });
+  stageInput.addEventListener("pointermove", function (e) {
+    var p = ptrs[e.pointerId];
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (pinch && ptrCount() >= 2) {
+      setZoom(pinch.level + (pinchDist() / pinch.d - 1));
+    } else if (drag) {
+      var dx = e.clientX - drag.x;
+      drag.x = e.clientX;
+      if (dx) addTurn(dx * DRAG_DEG);
+    }
+  });
+  function pointerEnd(e) {
+    if (!ptrs[e.pointerId]) return;
+    delete ptrs[e.pointerId];
+    if (pinch) {
+      if (ptrCount() < 2) {
+        pinch = null;
+        // A finger still down starts a fresh drag, so the ped does not jump.
+        var k = Object.keys(ptrs);
+        drag = k.length ? { x: ptrs[k[0]].x } : null;
+      }
+      return;
+    }
+    if (!ptrCount()) {
+      drag = null;
+      stageInput.classList.remove("is-dragging");
+      addTurn(0);
+    }
+  }
+  stageInput.addEventListener("pointerup", pointerEnd);
+  stageInput.addEventListener("pointercancel", pointerEnd);
+  function onWheel(e) {
+    if (!viewLive()) return;
+    e.preventDefault();
+    var dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+    if (!dy) return;
+    setZoom(view.level - Math.max(-1, Math.min(1, dy / 100)) * ZOOM_STEP);
+  }
+  stageInput.addEventListener("wheel", onWheel, { passive: false });
+  $("viewCtl").addEventListener("wheel", onWheel, { passive: false });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      // First Esc takes the try-on off, the next one leaves the desk.
+      if (!st.busy && trying()) { resetTry(); return; }
+      close();
+      return;
+    }
+    if (AUI.typing() || !viewLive()) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); return; }
+    if (e.key === "ArrowRight") { e.preventDefault(); step(1); return; }
+    if (e.key === "a" || e.key === "A") { addTurn(-TURN_DEG); return; }
+    if (e.key === "d" || e.key === "D") { addTurn(TURN_DEG); return; }
+    if (e.key === "+" || e.key === "=") { setZoom(view.level + ZOOM_STEP); return; }
+    if (e.key === "-" || e.key === "_") { setZoom(view.level - ZOOM_STEP); return; }
+  }, true);
+
+  paintStatic();
+  paint();
+  AUI.holdKey("Enter", function () { return $("btnBuy"); });
+  AUI.post({ event: "ui_message", name: "rp.biz.ready", payload: "" });
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

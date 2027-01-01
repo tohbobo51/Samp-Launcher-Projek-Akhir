@@ -1,0 +1,1448 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.factions.mdc.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile Data Computer</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #2864AA; }
+  .mdc-bar { gap: var(--s-2); min-width: 0; flex-wrap: nowrap; }
+  .mdc-bar .field { flex: 1 1 10rem; min-width: 0; max-width: 24rem; }
+  .mdc-bar .toolbar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .mdc-bar .toolbar-count { flex: none; }
+  .mdc-body .picks .row { cursor: pointer; }
+  .pf-line { min-width: 0; }
+
+  /* Person profile: identity head, the four actions, then the picked view. */
+  .prof { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
+  .prof-head { display: flex; align-items: center; gap: var(--s-3); }
+  .prof-id { flex: 1; min-width: 0; }
+  .prof-name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: var(--fs-h2);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .prof-head .row-meta { margin-top: var(--s-1); }
+  .prof-back { flex: none; }
+  .prof-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
+  .prof-act { justify-content: flex-start; gap: var(--s-2); min-width: 0; padding: 0 var(--s-3); }
+  .prof-act span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .charge-form { display: flex; align-items: center; gap: var(--s-2); }
+  .charge-form .field { flex: 1 1 12rem; min-width: 0; max-width: none; }
+  /* ALPR tab: the add-BOLO form sits above the scrolling read log so typing
+     survives a server push (the body repaints, the form does not). */
+  .bolo-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-4) 0; }
+  .bolo-form[hidden] { display: none; }
+  .bolo-form .field { flex: 1 1 9rem; min-width: 0; max-width: 18rem; }
+  .bolo-form .btn { flex: none; }
+  .prof-empty { margin: 0; padding: var(--s-3) 0; font-size: var(--fs-meta); color: var(--text-2); }
+  .sec-title { margin: var(--s-2) 0 0; font-size: var(--fs-cap); color: var(--text-3); letter-spacing: 0.02em; }
+  .kv--tight > dt, .kv--tight > dd { padding: var(--s-1) 0; }
+  .card-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+  .row.is-wanted .row-media { color: var(--danger); }
+  .charge-del { display: flex; justify-content: flex-end; padding: var(--s-2) var(--s-3); }
+
+  html[data-input="touch"] .mdc-bar .field .btn-icon { min-width: var(--ctl); }
+  html[data-compact] .mdc-bar { min-height: var(--ctl); padding: 0 var(--s-2); }
+  html[data-compact] .ph { padding: var(--s-1) var(--s-2); }
+  html[data-compact] .row { min-height: var(--ctl); padding: 0 var(--s-2); }
+  html[data-compact] .pf { padding: var(--s-1) var(--s-2); }
+  html[data-compact] .btn--lg { height: var(--ctl); }
+  html[data-compact] .pf-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .pf-line--2 { display: none; }
+  html[data-compact] .prof { gap: var(--s-2); padding: var(--s-2); }
+  html[data-compact] .prof-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-compact] .prof-act { padding: 0 var(--s-2); }
+  html[data-compact] .charge-form .btn { padding: 0 var(--s-2); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" role="dialog" aria-modal="true" aria-labelledby="mdcTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Dispatch</p>
+        <h1 class="ph-title" id="mdcTitle">Mobile Data Computer</h1>
+      </div>
+      <div class="ph-meters" id="accessWrap" hidden>
+        <div class="meter">
+          <span class="meter-label" id="accessLabel">Terminal</span>
+          <span class="meter-value" id="accessValue"></span>
+        </div>
+      </div>
+      <button type="button" class="btn btn--sm" id="btnAlpr" hidden></button>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <nav class="rail" id="railNav" aria-label="Sections">
+        <div class="rail-list" id="rail"></div>
+      </nav>
+
+      <main class="pmain">
+        <div class="toolbar mdc-bar">
+          <h2 class="toolbar-title" id="secTitle">Calls</h2>
+          <span class="toolbar-count num" id="secCount"></span>
+          <span class="toolbar-spacer"></span>
+          <label class="field" id="findWrap" hidden>
+            <span id="icoSearch"></span>
+            <input id="find" type="search" placeholder="Search" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn-icon" id="findClear" aria-label="Clear search" hidden></button>
+          </label>
+          <button type="button" class="btn-icon" id="btnNear" hidden aria-label="Nearest car"></button>
+        </div>
+        <div class="bolo-form" id="boloForm" hidden>
+          <label class="field">
+            <span id="icoPlate"></span>
+            <input id="boloPlate" type="text" maxlength="9" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field">
+            <span id="icoReason"></span>
+            <input id="boloReason" type="text" maxlength="60" autocomplete="off" spellcheck="false">
+          </label>
+          <button type="button" class="btn btn--primary" id="btnBolo"></button>
+        </div>
+        <div class="scroll mdc-body" id="body" aria-live="polite"></div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--danger btn--lg" id="btnCloseCall" hidden>Close</button>
+        <button type="button" class="btn btn--primary btn--lg" id="btnAccept" hidden>Accept</button>
+        <button type="button" class="btn btn--primary btn--lg" id="btnSearch" hidden>Search</button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var TABS = {
+    calls: { icon: "siren", key: "tab_calls", fb: "Calls" },
+    calls666: { icon: "bell", key: "tab_calls666", fb: "Non-Emergency" },
+    person: { icon: "circle-user", key: "tab_person", fb: "Search Name" },
+    plate: { icon: "car-front", key: "tab_plate", fb: "Plate" },
+    alpr: { icon: "gauge", key: "tab_alpr", fb: "ALPR" },
+    phone: { icon: "smartphone", key: "tab_phone", fb: "Search Phone" },
+    serial: { icon: "swords", key: "tab_serial", fb: "Search Serial" },
+    property: { icon: "map-pin", key: "tab_property", fb: "Search Property" }
+  };
+
+  var SEARCH = {
+    plate: {
+      ph: ["search_ph", "Plate"], max: 8,
+      aria: ["search_aria", "Search a registration plate"],
+      hint: ["hint_plate", "Type a plate or read the nearest car."]
+    },
+    alpr: {
+      ph: ["alpr_ph", "Plate"], max: 8,
+      aria: ["alpr_aria", "Search the ALPR read log by plate"],
+      hint: ["hint_alpr", "Reads from the cruiser and the fixed cameras, newest first."]
+    },
+    person: {
+      ph: ["person_ph", "Name"], max: 32,
+      aria: ["person_aria", "Search a character by name"],
+      hint: ["hint_person", "Type a name and press Search."]
+    },
+    phone: {
+      ph: ["phone_ph", "Phone number"], max: 16,
+      aria: ["phone_aria", "Search by phone number"],
+      hint: ["hint_phone", "Type a phone number and press Search."]
+    },
+    serial: {
+      ph: ["serial_ph", "Weapon serial"], max: 24,
+      aria: ["serial_aria", "Search by weapon serial"],
+      hint: ["hint_serial", "Type a weapon serial and press Search."]
+    },
+    property: {
+      ph: ["property_ph", "Property, owner or #id"], max: 40,
+      aria: ["property_aria", "Search houses and businesses by name, owner or id"],
+      hint: ["hint_property", "Type a property name, owner or #id and press Search."]
+    }
+  };
+
+  var P_ICON = { house: "door-open", flat: "door-open", warehouse: "package", building: "store", business: "store" };
+
+  var ACCESS = {
+    computer: ["access_computer", "HQ terminal"],
+    vehicle: ["access_vehicle", "Cruiser terminal"],
+    any: ["access_any", "Any terminal"]
+  };
+
+  var st = {
+    slug: "",
+    dept: "",
+    color_hex: "#2864AA",
+    access: "",
+    view: "calls",
+    tabs: ["calls"],
+    canPlate: false,
+    readOnly: false,
+    calls: [],
+    calls666: [],
+    selected: 0,
+    plate: null,
+    alpr: null,
+    bolos: [],
+    person: null,
+    phone: null,
+    serial: null,
+    property: null,
+    inputs: { plate: "", alpr: "", person: "", phone: "", serial: "", property: "" },
+    chargeOpen: false,
+    chargeSel: 0,
+    profileId: 0,
+    loading: true,
+    lastToast: "",
+    lastToastAt: 0
+  };
+
+  function arr(v) { return Array.isArray(v) ? v : []; }
+
+  function tabDef(id) { return TABS[id] || { icon: "search", key: "tab_" + id, fb: String(id) }; }
+  function tabLabel(id) { var d = tabDef(id); return AUI.tr(d.key, d.fb); }
+
+  function normPerson(p) {
+    p = p && typeof p === "object" ? p : {};
+    p.q = typeof p.q === "string" ? p.q : "";
+    p.results = arr(p.results);
+    p.charges = arr(p.charges);
+    p.tickets = arr(p.tickets);
+    if (p.view !== "charges" && p.view !== "tickets" && p.view !== "info") p.view = "menu";
+    return p;
+  }
+
+  function callById(id) {
+    var i, n = Number(id);
+    for (i = 0; i < st.calls.length; i++) if (Number(st.calls[i].id) === n) return st.calls[i];
+    for (i = 0; i < st.calls666.length; i++) if (Number(st.calls666[i].id) === n) return st.calls666[i];
+    return null;
+  }
+
+  function when(at) {
+    var n = Number(at) || 0;
+    if (!n) return "";
+    var d = new Date(n * 1000);
+    var lang = document.documentElement.lang || "en";
+    try {
+      return d.toLocaleString(lang === "id" ? "id-ID" : "en-GB",
+        { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return d.toISOString().slice(0, 16).replace("T", " ");
+    }
+  }
+
+  function act(op, body) {
+    var payload = { op: op };
+    if (body) {
+      for (var k in body) {
+        if (Object.prototype.hasOwnProperty.call(body, k)) payload[k] = body[k];
+      }
+    }
+    AUI.rpc("rp.factions.mdc.act", payload);
+  }
+
+  /* ---------- static chrome ---------- */
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("siren");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("icoSearch").innerHTML = AUI.icon("search");
+    $("findClear").innerHTML = AUI.icon("x");
+    $("findClear").setAttribute("aria-label", AUI.tr("search_clear", "Clear search"));
+    $("btnNear").innerHTML = AUI.icon("car-front");
+    $("btnNear").setAttribute("aria-label", AUI.tr("nearest", "Nearest car"));
+    $("icoPlate").innerHTML = AUI.icon("car-front");
+    $("icoReason").innerHTML = AUI.icon("pencil");
+    $("icoReason").setAttribute("aria-hidden", "true");
+    $("boloPlate").placeholder = AUI.tr("bolo_plate_ph", "Plate");
+    $("boloPlate").setAttribute("aria-label", AUI.tr("bolo_plate_aria", "Plate to put on the BOLO list"));
+    $("boloReason").placeholder = AUI.tr("bolo_reason_ph", "Why it is hot");
+    $("boloReason").setAttribute("aria-label", AUI.tr("bolo_reason_aria", "Reason for the BOLO"));
+    $("btnBolo").innerHTML = AUI.icon("plus") + AUI.esc(AUI.tr("bolo_add", "Add BOLO"));
+    $("railNav").setAttribute("aria-label", AUI.tr("rail_aria", "Sections"));
+    $("eyebrow").textContent = (st.slug ? st.slug.toUpperCase() + " · " : "") + AUI.tr("eyebrow", "Dispatch");
+    $("mdcTitle").textContent = AUI.tr("title", "Mobile Data Computer");
+    document.title = AUI.tr("title", "Mobile Data Computer");
+    $("btnAccept").textContent = AUI.tr("accept", "Accept");
+    $("btnCloseCall").textContent = AUI.tr("close_call", "Close");
+    $("btnSearch").textContent = AUI.tr("search", "Search");
+
+    var acc = ACCESS[st.access];
+    $("accessWrap").hidden = !acc;
+    if (acc) {
+      $("accessLabel").textContent = AUI.tr("access_label", "Terminal");
+      $("accessValue").textContent = AUI.tr(acc[0], acc[1]);
+    }
+    /* Cruiser terminal gets the console switch; HQ/any do not drive, so no ALPR. */
+    var alprBtn = $("btnAlpr");
+    alprBtn.hidden = st.access !== "vehicle";
+    alprBtn.innerHTML = AUI.icon("gauge") + AUI.esc(AUI.tr("alpr_toggle", "ALPR"));
+    alprBtn.setAttribute("aria-label", AUI.tr("alpr_toggle_aria", "Turn the ALPR console on or off"));
+    alprBtn.title = AUI.tr("alpr_toggle_aria", "Turn the ALPR console on or off");
+
+    var panel = document.querySelector(".panel--board");
+    if (panel && st.color_hex) panel.style.setProperty("--owner", st.color_hex);
+  }
+
+  /* ---------- rail + toolbar ---------- */
+
+  function tabCount(id) {
+    if (id === "calls") return st.calls.length;
+    if (id === "calls666") return st.calls666.length;
+    if (id === "alpr") return st.bolos.length;
+    if (id === "person") return st.person && !st.person.profile ? st.person.results.length : 0;
+    if (id === "property") return st.property ? arr(st.property.results).length : 0;
+    return 0;
+  }
+
+  function paintTabs() {
+    var h = "", i;
+    for (i = 0; i < st.tabs.length; i++) {
+      var id = st.tabs[i], d = tabDef(id), n = tabCount(id);
+      h += '<button type="button" class="rail-item" data-view="' + AUI.esc(id) + '"' +
+        (st.view === id ? ' aria-current="true"' : "") + ">" +
+        AUI.icon(d.icon) +
+        '<span class="rail-label">' + AUI.esc(tabLabel(id)) + "</span>" +
+        (n ? '<span class="rail-count num">' + n + "</span>" : "") + "</button>";
+    }
+    $("rail").innerHTML = h;
+
+    var v = st.view;
+    $("secTitle").textContent = tabLabel(v);
+    var count = "";
+    if (v === "calls") count = st.calls.length ? String(st.calls.length) : "";
+    else if (v === "calls666") count = st.calls666.length ? String(st.calls666.length) : "";
+    else if (v === "alpr") count = st.bolos.length ? String(st.bolos.length) : "";
+    else if (v === "person") count = st.person && !st.person.profile && st.person.results.length ? String(st.person.results.length) : "";
+    else if (v === "property") count = st.property && arr(st.property.results).length ? String(arr(st.property.results).length) : "";
+    $("secCount").textContent = count;
+
+    var s = SEARCH[v], find = $("find");
+    $("findWrap").hidden = !s;
+    if (s) {
+      find.placeholder = AUI.tr(s.ph[0], s.ph[1]);
+      find.setAttribute("aria-label", AUI.tr(s.aria[0], s.aria[1]));
+      find.setAttribute("maxlength", String(s.max));
+      if (find.getAttribute("data-view") !== v) {
+        find.setAttribute("data-view", v);
+        find.value = st.inputs[v] || "";
+      }
+    } else {
+      find.removeAttribute("data-view");
+    }
+    $("findClear").hidden = !s || !(st.inputs[v] || "");
+    $("btnNear").hidden = v !== "plate";
+    $("boloForm").hidden = v !== "alpr";
+  }
+
+  /* ---------- shared pieces ---------- */
+
+  function empty(icon, title, text) {
+    return '<div class="empty"><div class="empty-icon">' + AUI.icon(icon) + "</div>" +
+      '<p class="empty-title">' + AUI.esc(title) + "</p>" +
+      (text ? '<p class="empty-text">' + AUI.esc(text) + "</p>" : "") + "</div>";
+  }
+
+  function skeleton(n) {
+    var sk = "";
+    for (var i = 0; i < n; i++) {
+      sk += '<div class="row"><div class="row-media skel"></div><div class="row-body">' +
+        '<div class="skel" style="height:.9rem;width:' + (40 + i * 7) + '%"></div>' +
+        '<div class="skel" style="height:.7rem;margin-top:.35rem;width:' + (60 - i * 4) + '%"></div></div></div>';
+    }
+    return '<div class="list">' + sk + "</div>";
+  }
+
+  function keys(parts) {
+    var s = '<span class="keys">';
+    parts.forEach(function (p) { s += "<span><kbd>" + AUI.esc(p[0]) + "</kbd> " + AUI.esc(p[1]) + "</span>"; });
+    return s + "</span>";
+  }
+
+  function kvRow(label, value) {
+    if (value == null || String(value) === "") return "";
+    return "<dt>" + AUI.esc(label) + "</dt><dd>" + AUI.esc(value) + "</dd>";
+  }
+
+  function secTitle(text) {
+    return '<p class="sec-title">' + AUI.esc(text) + "</p>";
+  }
+
+  function onlineBadge(on) {
+    return '<span class="badge' + (on ? " badge--ok" : "") + '">' +
+      AUI.esc(on ? AUI.tr("online", "Online") : AUI.tr("offline", "Offline")) + "</span>";
+  }
+
+  function openProfileBtn(charId) {
+    var id = Number(charId) || 0;
+    if (id < 1) return "";
+    return '<button type="button" class="btn btn--sm" data-char="' + id + '">' +
+      AUI.icon("circle-user") + AUI.esc(AUI.tr("open_profile", "Open profile")) + "</button>";
+  }
+
+  /* ---------- calls ---------- */
+
+  function callRow(c, icon) {
+    var on = st.selected === Number(c.id);
+    return '<button type="button" class="row" role="option" aria-selected="' + on +
+      '" data-call="' + Number(c.id) + '">' +
+      '<div class="row-media">' + AUI.icon(icon) + "</div>" +
+      '<div class="row-body"><span class="row-title">#' + Number(c.id) + " · " + AUI.esc(c.service || "") +
+      '</span><div class="row-meta row-meta--wrap"><span>' + AUI.esc(c.place || "") +
+      '</span><span class="num">' + AUI.esc(AUI.trf("age", "%s min ago", c.age_min)) + "</span></div>" +
+      '<div class="row-meta row-meta--wrap"><span>' + AUI.esc(c.text || "") + "</span></div></div></button>";
+  }
+
+  function paintCalls(el, view) {
+    var list = view === "calls" ? st.calls : st.calls666;
+    var icon = view === "calls" ? "siren" : "bell";
+    if (st.loading && view === "calls" && !list.length) {
+      el.innerHTML = skeleton(4);
+      return;
+    }
+    if (!list.length) {
+      el.innerHTML = view === "calls"
+        ? empty("siren", AUI.tr("empty_calls_title", "No 911 calls"),
+          AUI.tr("empty_calls_text", "Open and taken calls for your department show up here."))
+        : empty("bell", AUI.tr("empty_666_title", "No non-emergency calls"),
+          AUI.tr("empty_666_text", "Calls dialled to 666 for your department show up here."));
+      return;
+    }
+    el.innerHTML = '<div class="list picks" role="listbox">' + list.map(function (c) {
+      return callRow(c, icon);
+    }).join("") + "</div>";
+  }
+
+  /* ---------- plate ---------- */
+
+  function plateExtras(p) {
+    var h = "";
+    if (p.bolo) {
+      h += '<div class="row-meta row-meta--wrap"><span class="badge badge--danger">' +
+        AUI.icon("triangle-alert") + AUI.esc(AUI.tr("flag_bolo", "BOLO")) + "</span>" +
+        '<span class="row-title">' + AUI.esc(p.bolo) + "</span></div>";
+    }
+    if (p.sight && typeof p.sight === "object") {
+      var bits = [];
+      if (p.sight.place) bits.push("<span>" + AUI.esc(p.sight.place) + "</span>");
+      if (p.sight.source) bits.push("<span>" + AUI.esc(p.sight.source) + "</span>");
+      if (p.sight.at) bits.push('<span class="num">' + AUI.esc(when(p.sight.at)) + "</span>");
+      if (bits.length) {
+        h += '<div class="row-meta row-meta--wrap"><span>' +
+          AUI.esc(AUI.tr("alpr_last_seen", "Last ALPR sighting")) + "</span>" + bits.join("") + "</div>";
+      }
+    }
+    return h;
+  }
+
+  function plateKindCopy(p) {
+    if (!p) return "";
+    if (p.kind === "fleet") return AUI.tr("plate_fleet", "Fleet vehicle.");
+    if (p.kind === "rent") return AUI.tr("plate_rent", "Rental. Not a registered personal car.");
+    if (p.kind === "none") return AUI.tr("plate_none", "No vehicle on file for that plate.");
+    if (p.kind === "unreg") return AUI.tr("plate_unreg", "Not a registered personal car.");
+    if (p.kind === "bad") return AUI.tr("plate_bad", "That is not a real plate.");
+    if (p.kind === "none_near") return AUI.tr("plate_none_near", "No vehicle close enough to read a plate.");
+    if (p.kind === "svc") return AUI.tr("plate_svc", "Plate search is not available.");
+    return "";
+  }
+
+  /* Engine number on the registration; the number in the car when it differs. */
+  function plateEngine(p) {
+    var h = '<div class="row-meta row-meta--wrap"><span class="num">' +
+      AUI.esc(p.engine ? AUI.trf("plate_engine", "Engine number on file: %s", p.engine)
+        : AUI.tr("plate_no_reg", "No registration document on file")) + "</span></div>";
+    if (p.engine_found) {
+      h += '<div class="row-meta row-meta--wrap">' + AUI.icon("triangle-alert") + '<span class="num">' +
+        AUI.esc(AUI.trf("plate_engine_bad", "Engine in the car: %s", p.engine_found)) + "</span></div>";
+    }
+    return h;
+  }
+
+  function plateCard(p) {
+    if (p.kind === "owned" && p.ok) {
+      var bits = [];
+      if (p.plate) bits.push('<span class="row-title num">' + AUI.esc(p.plate) + "</span>");
+      var meta = [];
+      if (p.model) meta.push(AUI.esc(AUI.trf("plate_model", "%s", p.model)));
+      if (p.owner) meta.push(AUI.esc(AUI.trf("plate_owner", "Owner: %s", p.owner)));
+      if (p.where) meta.push(AUI.esc(AUI.trf("plate_where", "%s", p.where)));
+      return '<div class="list"><div class="row">' +
+        '<div class="row-media">' + AUI.icon("car-front") + "</div>" +
+        '<div class="row-body">' + bits.join("") +
+        '<div class="row-meta row-meta--wrap"><span>' + meta.join(" · ") +
+        "</span></div>" + plateEngine(p) + plateExtras(p) + "</div></div></div>";
+    }
+    var copy = plateKindCopy(p);
+    return empty(p.ok ? "car-front" : "search", copy || AUI.tr("empty_plate_title", "Look up a plate"),
+      p.ok ? "" : AUI.tr("empty_plate_text", "Type a registration or read the nearest car.")) +
+      (p.bolo || p.sight ? '<div class="list"><div class="row"><div class="row-body">' +
+        plateExtras(p) + "</div></div></div>" : "");
+  }
+
+  function paintPlate(el) {
+    var p = st.plate;
+    if (p && p.loading) {
+      el.innerHTML = empty("search", AUI.tr("searching", "Searching..."), "");
+      return;
+    }
+    if (!p) {
+      el.innerHTML = empty("search", AUI.tr("empty_plate_title", "Look up a plate"),
+        AUI.tr("empty_plate_text", "Type a registration or read the nearest car."));
+      return;
+    }
+    el.innerHTML = plateCard(p);
+  }
+
+  /* ---------- ALPR ---------- */
+
+  function normAlpr(a) {
+    a = a && typeof a === "object" ? a : {};
+    a.q = typeof a.q === "string" ? a.q : "";
+    a.reads = arr(a.reads);
+    return a;
+  }
+
+  function readRow(r) {
+    var meta = [];
+    if (r.name) meta.push("<span>" + AUI.esc(r.name) + "</span>");
+    if (r.place) meta.push("<span>" + AUI.esc(r.place) + "</span>");
+    /* "mobile" is the cruiser camera; "fixed:<name>" already names the camera. */
+    if (r.source) meta.push("<span>" + AUI.esc(r.source === "mobile"
+      ? AUI.tr("alpr_mobile", "Cruiser") : r.source) + "</span>");
+    if (r.at) meta.push('<span class="num">' + AUI.esc(when(r.at)) + "</span>");
+    if (r.officer) meta.push("<span>" + AUI.esc(AUI.trf("by_officer", "By %s", r.officer)) + "</span>");
+    return '<div class="row"><div class="row-media">' + AUI.icon("car-front") + "</div>" +
+      '<div class="row-body"><span class="row-title num">' + AUI.esc(r.plate || "") + "</span>" +
+      (r.model ? '<div class="row-meta"><span>' + AUI.esc(r.model) + "</span></div>" : "") +
+      '<div class="row-meta row-meta--wrap">' + meta.join("") + "</div></div></div>";
+  }
+
+  function boloRow(b) {
+    var meta = [];
+    if (b.by) meta.push("<span>" + AUI.esc(AUI.trf("by_officer", "By %s", b.by)) + "</span>");
+    if (b.at) meta.push('<span class="num">' + AUI.esc(when(b.at)) + "</span>");
+    return '<div class="row is-wanted"><div class="row-media">' + AUI.icon("triangle-alert") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(b.reason || "") + "</span>" +
+      '<div class="row-meta row-meta--wrap"><span class="num">' +
+      AUI.esc((b.model ? b.model + " - " : "") + (b.plate || "")) + "</span>" +
+      meta.join("") + "</div></div>" +
+      '<div class="row-action"><button type="button" class="btn btn--sm" data-bolo="' +
+      Number(b.id) + '">' + AUI.icon("x") + AUI.esc(AUI.tr("bolo_clear", "Clear")) + "</button></div></div>";
+  }
+
+  function paintAlpr(el) {
+    var a = st.alpr;
+    var h = secTitle(AUI.tr("alpr_bolos", "Active BOLOs"));
+    h += st.bolos.length
+      ? '<div class="list">' + st.bolos.map(boloRow).join("") + "</div>"
+      : '<p class="prof-empty">' + AUI.esc(AUI.tr("alpr_bolos_none", "No plate is on the BOLO list.")) + "</p>";
+
+    h += secTitle(AUI.tr("alpr_reads", "Plate reads"));
+    if (!a) {
+      h += empty("gauge", AUI.tr("alpr_empty_title", "Search a plate"),
+        AUI.tr("alpr_empty_text", "Reads from your cruiser and the fixed cameras land here."));
+    } else if (a.loading) {
+      h += skeleton(4);
+    } else if (a.kind === "short") {
+      h += empty("search", AUI.tr("search_short_title", "Keep typing"),
+        AUI.tr("search_short_text", "Type at least 2 characters."));
+    } else if (a.kind === "svc") {
+      h += empty("triangle-alert", AUI.tr("search_svc_title", "Search is unavailable"),
+        AUI.tr("search_svc_text", "Try again in a moment."));
+    } else if (!a.reads.length) {
+      h += a.q
+        ? empty("search", AUI.tr("alpr_none_title", "No reads for that plate"),
+          AUI.tr("alpr_none_text", "Check the plate, or clear the search for the newest reads."))
+        : empty("gauge", AUI.tr("alpr_noreads_title", "Nothing read yet"),
+          AUI.tr("alpr_noreads_text", "Drive past traffic with the console on to fill the log."));
+    } else {
+      h += '<div class="list">' + a.reads.map(readRow).join("") + "</div>";
+    }
+    el.innerHTML = h;
+  }
+
+  function doBoloAdd() {
+    var plateEl = $("boloPlate"), reasonEl = $("boloReason");
+    var plate = plateEl ? String(plateEl.value || "").trim().toUpperCase() : "";
+    var reason = reasonEl ? String(reasonEl.value || "").trim() : "";
+    if (!plate) { if (plateEl) plateEl.focus(); return; }
+    if (!reason) { if (reasonEl) reasonEl.focus(); return; }
+    if (plateEl) plateEl.value = "";
+    if (reasonEl) reasonEl.value = "";
+    act("bolo_add", { plate: plate, reason: reason });
+  }
+
+  /* ---------- person ---------- */
+
+  function personRow(r) {
+    return '<button type="button" class="row" role="option" aria-selected="false" data-person="' +
+      Number(r.char_id) + '">' +
+      '<div class="row-media">' + AUI.icon("circle-user") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(r.name || "") + "</span>" +
+      '<div class="row-meta">' + onlineBadge(!!r.online) + "</div></div>" +
+      '<span class="row-chev">' + AUI.icon("chevron-right") + "</span></button>";
+  }
+
+  function licenseRow(l) {
+    var badge = {
+      valid: ["badge--ok", AUI.tr("info_valid", "Valid")],
+      expired: ["badge--danger", AUI.tr("info_expired", "Expired")],
+      suspended: ["badge--danger", AUI.tr("info_suspended", "Suspended")]
+    }[l.state] || ["", AUI.tr("info_not_held", "Not held")];
+    return '<div class="row"><div class="row-media">' + AUI.icon("award") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(l.label || l.id || "") + "</span>" +
+      '<div class="row-meta">' +
+      (l.day ? "<span>" + AUI.esc(AUI.trf("info_expires", "until %s", l.day)) + "</span>" : "") +
+      "</div></div>" +
+      '<span class="badge ' + badge[0] + '">' + AUI.esc(badge[1]) + "</span></div>";
+  }
+
+  function whereLabel(w) {
+    var s = String(w == null ? "" : w);
+    if (s === "street") return AUI.tr("info_where_street", "On the street");
+    if (s === "garage") return AUI.tr("info_where_garage", "In a garage");
+    if (s === "impound") return AUI.tr("info_where_impound", "Impound lot");
+    return s;
+  }
+
+  function vehicleRow(v) {
+    var meta = [];
+    if (v.plate) meta.push('<span class="num">' + AUI.esc(v.plate) + "</span>");
+    var w = whereLabel(v.where);
+    if (w) meta.push("<span>" + AUI.esc(w) + "</span>");
+    return '<div class="row"><div class="row-media">' + AUI.icon("car") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(v.name || v.model || "") + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + meta.join("") + "</div></div></div>";
+  }
+
+  function houseRow(h) {
+    var meta = [];
+    if (h.type) meta.push("<span>" + AUI.esc(h.type) + "</span>");
+    if (h.tenure) meta.push("<span>" + AUI.esc(h.tenure) + "</span>");
+    return '<div class="row"><div class="row-media">' + AUI.icon("door-open") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(h.label || h.name || "") + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + meta.join("") + "</div></div></div>";
+  }
+
+  function bizRow(b) {
+    var meta = [];
+    if (b.type) meta.push("<span>" + AUI.esc(b.type) + "</span>");
+    if (b.tenure) meta.push("<span>" + AUI.esc(b.tenure) + "</span>");
+    return '<div class="row"><div class="row-media">' + AUI.icon("store") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(b.name || "") + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + meta.join("") + "</div></div></div>";
+  }
+
+  /* The charge whose Delete button is open, if it is still on the list. */
+  function selCharge() {
+    var p = st.person;
+    if (!st.chargeSel || !p || !p.profile || p.view !== "charges" || p.view_loading) return null;
+    for (var i = 0; i < p.charges.length; i++) {
+      if (Number(p.charges[i].id) === st.chargeSel && p.charges[i].can_delete) return p.charges[i];
+    }
+    return null;
+  }
+
+  function chargeRow(c) {
+    var meta = [], sel = selCharge(), open = !!sel && sel.id === c.id;
+    if (c.at) meta.push('<span class="num">' + AUI.esc(when(c.at)) + "</span>");
+    if (c.officer) meta.push("<span>" + AUI.esc(AUI.trf("by_officer", "By %s", c.officer)) + "</span>");
+    var h = '<div class="row-media">' + AUI.icon("scroll-text") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(c.text || "") + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + meta.join("") + "</div></div>" +
+      (c.status === "active" ? "" : '<span class="badge badge--quiet">' +
+        AUI.esc(AUI.tr("charge_logged", "Logged")) + "</span>");
+    if (!c.can_delete) return '<div class="row">' + h + "</div>";
+    return '<button type="button" class="row" aria-expanded="' + open + '" aria-selected="' + open +
+      '" data-charge="' + Number(c.id) + '">' + h + "</button>" +
+      (open ? '<div class="charge-del"><button type="button" class="btn btn--sm btn--danger" id="btnChargeDel">' +
+        AUI.icon("x") + AUI.esc(AUI.tr("charge_delete", "Delete charge")) + "</button></div>" : "");
+  }
+
+  function ticketRow(t) {
+    var meta = [], rem = Number(t.remainder_cents) || 0, amt = Number(t.amount_cents) || 0;
+    if (t.at) meta.push('<span class="num">' + AUI.esc(when(t.at)) + "</span>");
+    if (t.officer) meta.push("<span>" + AUI.esc(AUI.trf("by_officer", "By %s", t.officer)) + "</span>");
+    if (rem > 0 && rem < amt) {
+      meta.push("<span>" + AUI.esc(AUI.trf("ticket_remaining", "Remaining %s", AUI.money(rem))) + "</span>");
+    }
+    return '<div class="row"><div class="row-media">' + AUI.icon("banknote") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(t.reason || "") + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + meta.join("") + "</div></div>" +
+      '<div class="row-value num">' + AUI.esc(AUI.money(amt)) + "</div></div>";
+  }
+
+  function menuView(p) {
+    var acts = [];
+    if (!st.readOnly) acts.push(["charge", "plus", AUI.tr("act_add_charge", "Add charge")]);
+    acts.push(["charges", "scroll-text", AUI.tr("act_view_charge", "View charges")]);
+    acts.push(["tickets", "banknote", AUI.tr("act_view_ticket", "View tickets")]);
+    acts.push(["info", "info", AUI.tr("act_info", "Information")]);
+    var h = '<div class="prof-actions">';
+    acts.forEach(function (a) {
+      h += '<button type="button" class="btn prof-act" data-prof="' + a[0] + '">' +
+        AUI.icon(a[1]) + "<span>" + AUI.esc(a[2]) + "</span></button>";
+    });
+    h += "</div>";
+    h += '<p class="pf-line">' + AUI.esc(AUI.tr("prof_hint", "Everything here is logged.")) + "</p>";
+    if (st.chargeOpen) {
+      var max = Number(p.charge_max) > 0 ? Number(p.charge_max) : 120;
+      h += '<div class="charge-form">' +
+        '<label class="field"><span>' + AUI.icon("pencil") + "</span>" +
+        '<input id="chargeInput" type="text" maxlength="' + max + '" autocomplete="off" spellcheck="false" ' +
+        'placeholder="' + AUI.esc(AUI.tr("charge_ph", "Describe the charge")) + '" ' +
+        'aria-label="' + AUI.esc(AUI.tr("charge_aria", "What the character is charged with")) + '"></label>' +
+        '<button type="button" class="btn btn--primary" id="btnCharge">' +
+        AUI.icon("plus") + AUI.esc(AUI.tr("charge_submit", "Add charge")) + "</button></div>";
+    }
+    return h;
+  }
+
+  function chargesView(p) {
+    if (!p.charges.length) {
+      return '<p class="prof-empty">' + AUI.esc(AUI.tr("charges_none", "No charges on file.")) + "</p>";
+    }
+    return '<div class="list">' + p.charges.map(chargeRow).join("") + "</div>";
+  }
+
+  function ticketsView(p) {
+    if (!p.tickets.length) {
+      return '<p class="prof-empty">' + AUI.esc(AUI.tr("tickets_none", "No unpaid tickets.")) + "</p>";
+    }
+    var total = Number(p.tickets_total_cents);
+    if (!isFinite(total)) {
+      total = 0;
+      for (var i = 0; i < p.tickets.length; i++) total += Number(p.tickets[i].amount_cents) || 0;
+    }
+    return '<div class="card"><p class="card-label">' + AUI.icon("banknote") +
+      AUI.esc(AUI.tr("tickets_total", "Total due")) + "</p>" +
+      '<p class="card-figure num">' + AUI.esc(AUI.money(total)) + "</p></div>" +
+      '<div class="list">' + p.tickets.map(ticketRow).join("") + "</div>";
+  }
+
+  function infoView(p) {
+    var info = p.info;
+    if (!info || typeof info !== "object") {
+      return '<p class="prof-empty">' + AUI.esc(AUI.tr("info_none", "None on file.")) + "</p>";
+    }
+    var h = '<dl class="kv kv--tight">';
+    h += kvRow(AUI.tr("info_name", "Name"), info.name);
+    var gender = info.gender === "male" ? AUI.tr("info_male", "Male")
+      : info.gender === "female" ? AUI.tr("info_female", "Female") : "";
+    h += kvRow(AUI.tr("info_gender", "Gender"), gender);
+    var born = info.dob ? String(info.dob) : "";
+    if (info.age != null && info.age !== "") {
+      var age = AUI.trf("age_y", "%s y", info.age);
+      born = born ? born + " (" + age + ")" : age;
+    }
+    h += kvRow(AUI.tr("info_dob", "Born"), born);
+    h += kvRow(AUI.tr("info_phone", "Phone"), info.phone);
+    h += kvRow(AUI.tr("info_job", "Job"), info.job);
+    h += "</dl>";
+
+    var lic = arr(info.licenses);
+    h += secTitle(AUI.tr("info_licenses", "Licences"));
+    h += lic.length
+      ? '<div class="list">' + lic.map(licenseRow).join("") + "</div>"
+      : '<p class="prof-empty">' + AUI.esc(AUI.tr("info_none", "None on file.")) + "</p>";
+
+    var veh = arr(info.vehicles);
+    h += secTitle(AUI.tr("info_vehicles", "Vehicles"));
+    h += veh.length
+      ? '<div class="list">' + veh.map(vehicleRow).join("") + "</div>"
+      : '<p class="prof-empty">' + AUI.esc(AUI.tr("info_none", "None on file.")) + "</p>";
+
+    var houses = arr(info.houses);
+    h += secTitle(AUI.tr("info_houses", "Houses"));
+    h += houses.length
+      ? '<div class="list">' + houses.map(houseRow).join("") + "</div>"
+      : '<p class="prof-empty">' + AUI.esc(AUI.tr("info_none", "None on file.")) + "</p>";
+
+    var biz = arr(info.businesses);
+    h += secTitle(AUI.tr("info_businesses", "Businesses"));
+    h += biz.length
+      ? '<div class="list">' + biz.map(bizRow).join("") + "</div>"
+      : '<p class="prof-empty">' + AUI.esc(AUI.tr("info_none", "None on file.")) + "</p>";
+
+    return h;
+  }
+
+  function profileView(p) {
+    var pr = p.profile;
+    var h = '<div class="prof"><div class="prof-head">' +
+      '<div class="avatar avatar--lg">' + AUI.icon("circle-user") +
+      '<span class="dot' + (pr.online ? " dot--ok" : "") + '"></span></div>' +
+      '<div class="prof-id"><h2 class="prof-name">' + AUI.esc(pr.name || "") + "</h2>" +
+      '<div class="row-meta">' + onlineBadge(!!pr.online) +
+      "</div></div>" +
+      '<button type="button" class="btn btn--sm prof-back" data-act="back">' +
+      AUI.icon("chevron-left") + AUI.esc(AUI.tr("back", "Back")) + "</button></div>";
+    if (p.view_loading) h += skeleton(3);
+    else if (p.view === "charges") h += chargesView(p);
+    else if (p.view === "tickets") h += ticketsView(p);
+    else if (p.view === "info") h += infoView(p);
+    else h += menuView(p);
+    return h + "</div>";
+  }
+
+  function paintPerson(el) {
+    var p = st.person;
+    if (!p) {
+      el.innerHTML = empty("circle-user", AUI.tr("person_hint_title", "Search a name"),
+        AUI.tr("person_hint_text", "Type a first or last name and press Search."));
+      return;
+    }
+    if (p.profile) {
+      el.innerHTML = profileView(p);
+      return;
+    }
+    if (p.kind === "short") {
+      el.innerHTML = empty("search", AUI.tr("search_short_title", "Keep typing"),
+        AUI.tr("search_short_text", "Type at least 2 characters."));
+      return;
+    }
+    if (p.kind === "svc") {
+      el.innerHTML = empty("triangle-alert", AUI.tr("search_svc_title", "Search is unavailable"),
+        AUI.tr("search_svc_text", "Try again in a moment."));
+      return;
+    }
+    if (p.kind === "none" || (p.q && !p.results.length)) {
+      el.innerHTML = empty("search", AUI.tr("person_none_title", "No one matches"),
+        AUI.tr("person_none_text", "Check the spelling or try a last name."));
+      return;
+    }
+    if (p.loading) {
+      el.innerHTML = skeleton(4);
+      return;
+    }
+    if (!p.results.length) {
+      el.innerHTML = empty("circle-user", AUI.tr("person_hint_title", "Search a name"),
+        AUI.tr("person_hint_text", "Type a first or last name and press Search."));
+      return;
+    }
+    el.innerHTML = '<div class="list picks" role="listbox">' + p.results.map(personRow).join("") + "</div>";
+  }
+
+  /* ---------- phone ---------- */
+
+  function phoneCard(r) {
+    var h = '<div class="pad"><div class="card">' +
+      '<p class="card-label">' + AUI.icon("smartphone") + AUI.esc(AUI.tr("phone_number", "Phone number")) + "</p>" +
+      '<p class="card-figure num">' + AUI.esc(r.number || "") + "</p>";
+    var meta = [];
+    if (r.name) meta.push("<span>" + AUI.esc(r.name) + "</span>");
+    meta.push(onlineBadge(!!r.online));
+    h += '<p class="card-sub">' + meta.join(" ") + "</p>";
+    var btn = openProfileBtn(r.char_id);
+    if (btn) h += '<div class="card-actions">' + btn + "</div>";
+    return h + "</div></div>";
+  }
+
+  function paintPhone(el) {
+    var s = st.phone;
+    if (!s) {
+      el.innerHTML = empty("smartphone", AUI.tr("phone_hint_title", "Look up a number"),
+        AUI.tr("phone_hint_text", "Type a phone number and press Search."));
+      return;
+    }
+    if (s.loading) {
+      el.innerHTML = empty("search", AUI.tr("searching", "Searching..."), "");
+      return;
+    }
+    if (s.result) { el.innerHTML = phoneCard(s.result); return; }
+    if (s.kind === "bad") {
+      el.innerHTML = empty("search", AUI.tr("phone_bad_title", "Not a phone number"),
+        AUI.tr("phone_bad_text", "Type digits only, like 555-0199."));
+      return;
+    }
+    if (s.kind === "svc") {
+      el.innerHTML = empty("triangle-alert", AUI.tr("search_svc_title", "Search is unavailable"),
+        AUI.tr("search_svc_text", "Try again in a moment."));
+      return;
+    }
+    if (s.kind === "none" || s.q) {
+      el.innerHTML = empty("smartphone", AUI.tr("phone_none_title", "No number on file"),
+        AUI.tr("phone_none_text", "Check the digits and try again."));
+      return;
+    }
+    el.innerHTML = empty("smartphone", AUI.tr("phone_hint_title", "Look up a number"),
+      AUI.tr("phone_hint_text", "Type a phone number and press Search."));
+  }
+
+  /* ---------- weapon serial ---------- */
+
+  function serialCard(r) {
+    var status = r.status === "held" || r.status === "evidence" ? r.status : "stored";
+    var tone = status === "evidence" ? "badge--info" : status === "stored" ? "badge--quiet" : "";
+    var label = status === "held" ? AUI.tr("serial_held", "Held")
+      : status === "evidence" ? AUI.tr("serial_evidence_status", "Evidence") : AUI.tr("serial_stored", "Stored");
+    var h = '<div class="pad"><div class="card">' +
+      '<p class="card-label">' + AUI.icon("swords") + AUI.esc(AUI.tr("serial_number", "Weapon serial")) + "</p>" +
+      '<p class="card-figure num">' + AUI.esc(r.serial || "") + "</p>";
+    var sub = [];
+    if (r.item) sub.push("<span>" + AUI.esc(r.item) + "</span>");
+    sub.push('<span class="badge ' + tone + '">' + AUI.esc(label) + "</span>");
+    h += '<p class="card-sub">' + sub.join(" ") + "</p>";
+    h += '<dl class="kv kv--tight">';
+    h += kvRow(AUI.tr("serial_owner", "Registered owner"),
+      r.owner || AUI.tr("serial_unregistered", "Unregistered"));
+    if (r.registered_at) h += kvRow(AUI.tr("serial_registered", "Registered"), r.registered_at);
+    if (r.evidence_id) h += kvRow(AUI.tr("serial_evidence", "Evidence bag"), "#" + Number(r.evidence_id));
+    h += "</dl>";
+    var btn = openProfileBtn(r.owner_char_id);
+    if (btn) h += '<div class="card-actions">' + btn + "</div>";
+    return h + "</div></div>";
+  }
+
+  function paintSerial(el) {
+    var s = st.serial;
+    if (!s) {
+      el.innerHTML = empty("swords", AUI.tr("serial_hint_title", "Look up a serial"),
+        AUI.tr("serial_hint_text", "Type a weapon serial and press Search."));
+      return;
+    }
+    if (s.loading) {
+      el.innerHTML = empty("search", AUI.tr("searching", "Searching..."), "");
+      return;
+    }
+    if (s.result) { el.innerHTML = serialCard(s.result); return; }
+    if (s.kind === "bad") {
+      el.innerHTML = empty("search", AUI.tr("serial_bad_title", "Not a serial"),
+        AUI.tr("serial_bad_text", "Check the characters and try again."));
+      return;
+    }
+    if (s.kind === "svc") {
+      el.innerHTML = empty("triangle-alert", AUI.tr("search_svc_title", "Search is unavailable"),
+        AUI.tr("search_svc_text", "Try again in a moment."));
+      return;
+    }
+    if (s.kind === "none" || s.q) {
+      el.innerHTML = empty("swords", AUI.tr("serial_none_title", "No weapon with that serial"),
+        AUI.tr("serial_none_text", "Check the serial and try again."));
+      return;
+    }
+    el.innerHTML = empty("swords", AUI.tr("serial_hint_title", "Look up a serial"),
+      AUI.tr("serial_hint_text", "Type a weapon serial and press Search."));
+  }
+
+  /* ---------- property ---------- */
+
+  function propKind(kind) {
+    var fb = { house: "House", flat: "Flat", warehouse: "Warehouse", building: "Building", business: "Business" };
+    return AUI.tr("prop_kind_" + kind, fb[kind] || String(kind || ""));
+  }
+
+  function propertyRow(r) {
+    var meta = [];
+    meta.push("<span>" + AUI.esc(propKind(r.kind)) + "</span>");
+    if (r.owner) meta.push("<span>" + AUI.esc(AUI.trf("prop_owner", "Owner: %s", r.owner)) + "</span>");
+    if (r.tenure) meta.push("<span>" + AUI.esc(r.tenure) + "</span>");
+    if (r.place) meta.push("<span>" + AUI.esc(r.place) + "</span>");
+    var btn = openProfileBtn(r.owner_char_id);
+    return '<div class="row"><div class="row-media">' + AUI.icon(P_ICON[r.kind] || "store") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(r.name || "") + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + meta.join("") + "</div></div>" +
+      (btn ? '<div class="row-action">' + btn + "</div>" : "") + "</div>";
+  }
+
+  function paintProperty(el) {
+    var s = st.property;
+    if (!s) {
+      el.innerHTML = empty("map-pin", AUI.tr("property_hint_title", "Look up a property"),
+        AUI.tr("property_hint_text", "Type a property name, an owner or #id and press Search."));
+      return;
+    }
+    if (s.loading) {
+      el.innerHTML = skeleton(4);
+      return;
+    }
+    if (s.kind === "short") {
+      el.innerHTML = empty("search", AUI.tr("search_short_title", "Keep typing"),
+        AUI.tr("search_short_text", "Type at least 2 characters."));
+      return;
+    }
+    if (s.kind === "svc") {
+      el.innerHTML = empty("triangle-alert", AUI.tr("search_svc_title", "Search is unavailable"),
+        AUI.tr("search_svc_text", "Try again in a moment."));
+      return;
+    }
+    var list = arr(s.results);
+    if (list.length) {
+      el.innerHTML = '<div class="list">' + list.map(propertyRow).join("") + "</div>";
+      return;
+    }
+    if (s.kind === "none" || s.q) {
+      el.innerHTML = empty("map-pin", AUI.tr("property_none_title", "Nothing matches"),
+        AUI.tr("property_none_text", "Try another name, owner or #id."));
+      return;
+    }
+    el.innerHTML = empty("map-pin", AUI.tr("property_hint_title", "Look up a property"),
+      AUI.tr("property_hint_text", "Type a property name, an owner or #id and press Search."));
+  }
+
+  /* ---------- body + footer ---------- */
+
+  function paintBody() {
+    var el = $("body"), v = st.view;
+    if (v === "calls" || v === "calls666") { paintCalls(el, v); return; }
+    if (v === "plate") { paintPlate(el); return; }
+    if (v === "alpr") { paintAlpr(el); return; }
+    if (v === "person") { paintPerson(el); return; }
+    if (v === "phone") { paintPhone(el); return; }
+    if (v === "serial") { paintSerial(el); return; }
+    if (v === "property") { paintProperty(el); return; }
+    el.innerHTML = "";
+  }
+
+  function paintFooter() {
+    var acc = $("btnAccept"), clo = $("btnCloseCall"), sea = $("btnSearch");
+    acc.hidden = clo.hidden = sea.hidden = true;
+    var v = st.view;
+    var close = ["Esc", AUI.tr("key_close", "close")];
+    var back = ["Esc", AUI.tr("key_back", "back")];
+
+    var s = SEARCH[v];
+    var profile = v === "person" && st.person && st.person.profile ? st.person.profile : null;
+    if (s && !profile) {
+      sea.hidden = false;
+      var busy = !!(st[v] && st[v].loading);
+      sea.disabled = busy;
+      sea.classList.toggle("is-busy", busy);
+      $("pfInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr(s.hint[0], s.hint[1])) + "</span>" +
+        (AUI.compact() ? "" : keys([["Enter", AUI.tr("key_search", "search")], close]));
+      return;
+    }
+    if (profile) {
+      $("pfInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("hint_profile", "Charges, tickets and records for this character.")) + "</span>" +
+        (AUI.compact() ? "" : keys([back, close]));
+      return;
+    }
+    var c = st.selected ? callById(st.selected) : null;
+    if (c) {
+      acc.hidden = !c.can_accept;
+      clo.hidden = !c.can_close;
+      var lines = [c.sides || ""];
+      if (c.number) lines.push(AUI.trf("number", "Caller: %s", c.number));
+      $("pfInfo").innerHTML = lines.filter(Boolean).map(function (l, i) {
+        return '<span class="pf-line' + (i ? " pf-line--2" : "") + '">' + AUI.esc(l) + "</span>";
+      }).join("") + (AUI.compact() ? "" : keys(c.can_accept
+        ? [["Enter", AUI.tr("key_accept", "accept")], close]
+        : [close]));
+      return;
+    }
+    var emptyLine = v === "calls666"
+      ? AUI.tr("hint_calls666", "Calls dialled to 666 for your department.")
+      : AUI.tr("hint_calls", "911 calls for your department.");
+    var n = v === "calls" ? st.calls.length : st.calls666.length;
+    $("pfInfo").innerHTML = '<span class="pf-line">' +
+      AUI.esc(n ? AUI.tr("pick_call", "Pick a call.") : emptyLine) + "</span>" +
+      (AUI.compact() ? "" : keys([close]));
+  }
+
+  function paint() {
+    paintStatic();
+    paintTabs();
+    paintBody();
+    paintFooter();
+    var btn = $("btnCharge");
+    if (btn) AUI.hold(btn, "quick", doCharge);
+    var del = $("btnChargeDel");
+    if (del) AUI.hold(del, "quick", doChargeDelete);
+  }
+
+  AUI.holdKey("Enter", function () {
+    return (st.view === "person" && st.person && st.person.profile &&
+      st.person.view === "menu" && st.chargeOpen) ? $("btnCharge")
+      : document.activeElement && document.activeElement.id === "btnChargeDel" ? $("btnChargeDel") : null;
+  });
+
+  /* ---------- navigation + ops ---------- */
+
+  function setView(v) {
+    if (st.tabs.indexOf(v) < 0 || st.view === v) return;
+    st.view = v;
+    st.selected = 0;
+    st.chargeOpen = false;
+    if (v === "alpr" && !st.alpr) {
+      st.alpr = { q: "", loading: true, kind: null, reads: [] };
+      act("alpr_search", { q: "" });
+    }
+    paint();
+  }
+
+  function currentInput() { return st.inputs[st.view] || ""; }
+
+  function doSearch() {
+    var v = st.view, s = SEARCH[v];
+    if (!s) return;
+    var sec = st[v];
+    if (sec && sec.loading) return;
+    var q = String(currentInput()).trim();
+
+    if (v === "plate") {
+      st.plate = { loading: true, q: q };
+      paint();
+      if (q) act("plate", { q: q });
+      else act("plate");
+      return;
+    }
+    if (v === "alpr") {
+      var a0 = st.alpr || normAlpr({});
+      a0.loading = true; a0.q = q; a0.kind = null; a0.reads = [];
+      st.alpr = a0;
+      paint();
+      act("alpr_search", { q: q });
+      return;
+    }
+    if (!q) {
+      if (v === "person") {
+        var p0 = st.person || normPerson({});
+        p0.q = ""; p0.kind = null; p0.loading = false; p0.profile = null; p0.view = "menu";
+        p0.results = []; p0.charges = []; p0.tickets = []; p0.info = null;
+        st.person = p0;
+        st.chargeOpen = false;
+        st.profileId = 0;
+      } else if (st[v]) {
+        st[v].q = ""; st[v].kind = null; st[v].loading = false;
+        if (v === "property") st[v].results = [];
+        else if (v === "alpr") st[v].reads = [];
+        else st[v].result = null;
+      }
+      paint();
+      return;
+    }
+    if (v === "person") {
+      var p = st.person || normPerson({});
+      p.loading = true; p.q = q; p.kind = null; p.profile = null; p.view = "menu"; p.view_loading = false;
+      p.results = []; p.charges = []; p.tickets = []; p.info = null; p.tickets_total_cents = 0;
+      st.person = p;
+      st.chargeOpen = false;
+      st.profileId = 0;
+      paint();
+      act("person_search", { q: q });
+      return;
+    }
+    var op = v === "phone" ? "phone_search" : v === "serial" ? "serial_search" : "property_search";
+    var o = st[v] || {};
+    o.loading = true; o.q = q; o.kind = null;
+    if (v === "property") o.results = [];
+    else o.result = null;
+    st[v] = o;
+    paint();
+    act(op, { q: q });
+  }
+
+  function doNearest() {
+    if (st.view !== "plate" || (st.plate && st.plate.loading)) return;
+    st.plate = { loading: true, q: "" };
+    st.inputs.plate = "";
+    $("find").value = "";
+    paint();
+    act("plate");
+  }
+
+  function doAccept() {
+    var c = st.selected ? callById(st.selected) : null;
+    if (!c || !c.can_accept) return;
+    act("accept", { id: Number(c.id) });
+  }
+
+  function doCloseCall() {
+    var c = st.selected ? callById(st.selected) : null;
+    if (!c || !c.can_close) return;
+    act("close_call", { id: Number(c.id) });
+  }
+
+  function doCharge() {
+    var p = st.person;
+    if (!p || !p.profile || !st.chargeOpen) return;
+    var input = $("chargeInput");
+    var text = input ? String(input.value || "").trim() : "";
+    if (!text) { if (input) input.focus(); return; }
+    if (input) input.value = "";
+    st.chargeOpen = false;
+    paint();
+    act("charge_add", { char_id: Number(p.profile.char_id), crime: text });
+  }
+
+  function doChargeDelete() {
+    var c = selCharge();
+    if (!c) return;
+    st.chargeSel = 0;
+    paint();
+    act("charge_delete", { char_id: Number(st.person.profile.char_id), id: Number(c.id) });
+  }
+
+  function openProfile(charId) {
+    var id = Number(charId) || 0;
+    if (id < 1 || st.tabs.indexOf("person") < 0) return;
+    st.view = "person";
+    st.selected = 0;
+    var p = st.person || normPerson({});
+    p.profile = null;
+    p.view = "menu";
+    p.view_loading = false;
+    p.kind = null;
+    p.loading = true;
+    p.q = "";
+    p.results = [];
+    p.charges = [];
+    p.tickets = [];
+    p.info = null;
+    st.person = p;
+    st.inputs.person = "";
+    st.chargeOpen = false;
+    st.profileId = 0;
+    paint();
+    act("person_open", { char_id: id });
+  }
+
+  function doProfAction(kind) {
+    var p = st.person, pr = p && p.profile;
+    if (!pr) return;
+    if (kind === "charge") {
+      st.chargeOpen = true;
+      paint();
+      var input = $("chargeInput");
+      if (input) input.focus();
+      return;
+    }
+    if (kind !== "charges" && kind !== "tickets" && kind !== "info") return;
+    st.chargeOpen = false;
+    st.chargeSel = 0;
+    p.view = kind;
+    p.view_loading = true;
+    paint();
+    act("person_view", { char_id: Number(pr.char_id), view: kind });
+  }
+
+  function doBack() {
+    var p = st.person;
+    if (!p || !p.profile) return;
+    st.chargeOpen = false;
+    if (p.view !== "menu") {
+      p.view = "menu";
+      p.view_loading = false;
+      paint();
+      act("person_view", { char_id: Number(p.profile.char_id), view: "menu" });
+      return;
+    }
+    p.profile = null;
+    p.view = "menu";
+    p.view_loading = false;
+    p.charges = [];
+    p.tickets = [];
+    p.info = null;
+    p.tickets_total_cents = 0;
+    st.profileId = 0;
+    paint();
+    act("person_back");
+  }
+
+  function clearInput() {
+    var v = st.view;
+    st.inputs[v] = "";
+    $("find").value = "";
+    $("find").blur();
+    paint();
+  }
+
+  /* ---------- payload ---------- */
+
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  function syncInput(view, d) {
+    if (!d || typeof d !== "object" || typeof d.q !== "string") return;
+    if (st.view === view && document.activeElement === $("find")) return;
+    st.inputs[view] = d.q;
+    if (st.view === view) $("find").value = d.q;
+  }
+
+  function applyOpen(d) {
+    if (d.slug) st.slug = d.slug;
+    if (d.dept) st.dept = d.dept;
+    if (d.color_hex) st.color_hex = d.color_hex;
+    st.canPlate = !!d.can_plate;
+    st.readOnly = !!d.read_only;
+    st.access = ACCESS[d.access] ? d.access : "";
+    st.calls = arr(d.calls);
+    st.calls666 = arr(d.calls666);
+
+    if (Array.isArray(d.tabs) && d.tabs.length) {
+      var tabs = [];
+      for (var i = 0; i < d.tabs.length; i++) {
+        if (TABS[d.tabs[i]]) tabs.push(d.tabs[i]);
+      }
+      if (tabs.length) st.tabs = tabs;
+    } else if (!st.tabs.length) {
+      st.tabs = st.canPlate ? ["calls", "plate"] : ["calls"];
+    }
+    if (st.tabs.indexOf(st.view) < 0) st.view = st.tabs[0];
+
+    if ("plate" in d) {
+      st.plate = d.plate && typeof d.plate === "object" ? d.plate : null;
+      syncInput("plate", st.plate);
+    }
+    if ("alpr" in d) {
+      st.alpr = d.alpr && typeof d.alpr === "object" ? normAlpr(d.alpr) : null;
+      if (st.alpr) syncInput("alpr", st.alpr);
+    }
+    /* Every push is a full state: an absent list means no active BOLO. */
+    st.bolos = arr(d.bolos);
+    if ("person" in d) {
+      st.person = d.person && typeof d.person === "object" ? normPerson(d.person) : null;
+      if (st.person) syncInput("person", st.person);
+      var pid = st.person && st.person.profile ? Number(st.person.profile.char_id) || 0 : 0;
+      if (pid !== st.profileId) {
+        st.profileId = pid;
+        st.chargeOpen = false;
+      }
+    }
+    if ("phone" in d) {
+      st.phone = d.phone && typeof d.phone === "object" ? d.phone : null;
+      syncInput("phone", st.phone);
+    }
+    if ("serial" in d) {
+      st.serial = d.serial && typeof d.serial === "object" ? d.serial : null;
+      syncInput("serial", st.serial);
+    }
+    if ("property" in d) {
+      st.property = d.property && typeof d.property === "object" ? d.property : null;
+      if (st.property) st.property.results = arr(st.property.results);
+      syncInput("property", st.property);
+    }
+
+    st.loading = false;
+    if (st.selected && !callById(st.selected)) st.selected = 0;
+    if (st.view === "plate" && !st.canPlate) {
+      st.view = st.tabs[0];
+    }
+    paint();
+    if (d.toast && !recentToast(d.toast)) AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+  }
+
+  AUI.onMessage("rp_mdc", function (d) {
+    if (d.op === "close") return;
+    applyOpen(d);
+  });
+
+  /* ---------- input ---------- */
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { AUI.rpc("rp.factions.mdc.close", {}); return; }
+    if (b.id === "findClear") { clearInput(); return; }
+    if (b.id === "btnNear") { doNearest(); return; }
+    if (b.id === "btnSearch") { doSearch(); return; }
+    if (b.id === "btnAccept") { doAccept(); return; }
+    if (b.id === "btnCloseCall") { doCloseCall(); return; }
+    if (b.id === "btnBolo") { doBoloAdd(); return; }
+    if (b.id === "btnAlpr") {
+      AUI.rpc("rp.factions.alpr.act", { op: "toggle" });
+      return;
+    }
+    if (b.id === "btnCharge" || b.id === "btnChargeDel") return;
+    if (b.dataset.charge) {
+      var key = Number(b.dataset.charge);
+      st.chargeSel = st.chargeSel === key ? 0 : key;
+      paint();
+      var again = document.querySelector('[data-charge="' + key + '"]');
+      if (again) again.focus();
+      return;
+    }
+    if (b.dataset.view) { setView(b.dataset.view); return; }
+    if (b.dataset.bolo) { act("bolo_clear", { id: Number(b.dataset.bolo) }); return; }
+    if (b.dataset.call) { st.selected = Number(b.dataset.call); paint(); return; }
+    if (b.dataset.person) { openProfile(b.dataset.person); return; }
+    if (b.dataset.char) { openProfile(b.dataset.char); return; }
+    if (b.dataset.prof) { doProfAction(b.dataset.prof); return; }
+    if (b.dataset.act === "back") { doBack(); return; }
+  });
+
+  $("find").addEventListener("input", function () {
+    st.inputs[st.view] = $("find").value;
+    paintTabs();
+  });
+  $("find").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); doSearch(); }
+  });
+  $("boloPlate").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); $("boloReason").focus(); }
+  });
+  $("boloReason").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); doBoloAdd(); }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (st.view === "person" && st.person && st.person.profile) {
+        if (st.chargeOpen) { st.chargeOpen = false; paint(); return; }
+        if (selCharge()) { st.chargeSel = 0; paint(); return; }
+        doBack();
+        return;
+      }
+      if (SEARCH[st.view] && currentInput()) { clearInput(); return; }
+      if (st.selected) { st.selected = 0; paint(); return; }
+      AUI.rpc("rp.factions.mdc.close", {});
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "/" && SEARCH[st.view]) { e.preventDefault(); $("find").focus(); return; }
+    if (e.key === "Enter") {
+      var on = document.activeElement;
+      if (on && (on.id === "btnChargeDel" || (on.dataset && on.dataset.charge))) return;
+      if (st.view === "person" && st.chargeOpen && st.person && st.person.profile) return;
+      if (st.view === "calls" || st.view === "calls666") { e.preventDefault(); doAccept(); return; }
+      if (SEARCH[st.view]) { e.preventDefault(); doSearch(); }
+      return;
+    }
+    if (/^[1-9]$/.test(e.key)) {
+      var n = Number(e.key) - 1;
+      if (st.view === "calls" || st.view === "calls666") {
+        var list = st.view === "calls" ? st.calls : st.calls666;
+        if (list[n]) { st.selected = Number(list[n].id); paint(); }
+        return;
+      }
+      if (st.view === "person" && st.person && !st.person.profile && st.person.results[n]) {
+        openProfile(st.person.results[n].char_id);
+      }
+    }
+  }, true);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

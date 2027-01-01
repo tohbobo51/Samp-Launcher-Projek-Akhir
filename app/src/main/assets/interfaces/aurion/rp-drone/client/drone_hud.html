@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPV</title>
+<style>
+  :root {
+    --fg: #f4ecdd; --dim: #a99d88; --faint: #6f6656;
+    --accent: #ff9b21; --ok: #86c46a; --danger: #e5533d; --warn: #e0a84a;
+    --osd: rgba(134,196,106,.88);
+    --display: "Bahnschrift","Bahnschrift SemiCondensed","Oswald",
+               "Roboto Condensed","Arial Narrow","Segoe UI Semibold","Segoe UI",sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%; margin: 0; padding: 0;
+    background: transparent; color: var(--fg);
+    font: 400 12px/1.25 "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  #osd { display: none; }
+  #osd.on { display: block; }
+  .cross {
+    position: fixed; left: 50%; top: 50%;
+    width: 18px; height: 18px;
+    transform: translate(-50%, -50%);
+    border: 1px solid rgba(134,196,106,.55);
+    border-radius: 50%;
+  }
+  .cross::before, .cross::after {
+    content: ""; position: absolute; background: rgba(134,196,106,.7);
+  }
+  .cross::before { left: 50%; top: -6px; width: 1px; height: 30px; transform: translateX(-50%); }
+  .cross::after { top: 50%; left: -6px; height: 1px; width: 30px; transform: translateY(-50%); }
+  .rail {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 18px; align-items: flex-end;
+    font-family: var(--display);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--osd);
+    text-shadow: 0 1px 6px rgba(0,0,0,.7);
+  }
+  #top {
+    top: max(10px, 1.4vmin);
+    font-size: 11px;
+  }
+  #top .title { color: var(--accent); letter-spacing: .18em; font-size: 12px; }
+  #top .cam { color: var(--dim); }
+  #bottom {
+    bottom: max(14px, 2vmin);
+    font-size: 12px;
+    min-width: 22em;
+    justify-content: space-between;
+    padding: 6px 12px 8px;
+    background: linear-gradient(180deg, rgba(12,10,8,.28), rgba(12,10,8,.55));
+    border: 1px solid rgba(255,225,180,.12);
+    border-radius: 8px;
+  }
+  .stat .k { display: block; font-size: 9px; color: var(--faint); letter-spacing: .14em; }
+  .stat .v { font-variant-numeric: tabular-nums; font-size: 15px; color: var(--fg); }
+  #bat.low .v, #rng.low .v { color: var(--danger); }
+  #bar {
+    position: fixed; left: 50%; bottom: max(52px, 7vmin);
+    transform: translateX(-50%);
+    width: min(280px, 46vw); height: 4px;
+    background: rgba(255,225,180,.12); border-radius: 2px; overflow: hidden;
+  }
+  #bar > i {
+    display: block; height: 100%; width: 100%;
+    background: var(--ok); transform-origin: left center;
+  }
+  #bar.warn > i { background: var(--danger); }
+  #hint {
+    position: fixed; left: 50%; bottom: max(4px, .6vmin);
+    transform: translateX(-50%);
+    font-size: 10px; letter-spacing: .08em;
+    color: var(--faint); text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+<div id="osd">
+  <div class="cross"></div>
+  <div class="rail" id="top">
+    <span class="title" id="title">FPV</span>
+    <span class="cam" id="cam">CHASE</span>
+  </div>
+  <div id="bar"><i id="barfill"></i></div>
+  <div class="rail" id="bottom">
+    <div class="stat" id="bat"><span class="k">BAT</span><span class="v" id="batv">100%</span></div>
+    <div class="stat"><span class="k" id="altk">ALT</span><span class="v" id="altv">0.0</span></div>
+    <div class="stat"><span class="k" id="spdk">SPD</span><span class="v" id="spdv">0.0</span></div>
+    <div class="stat" id="rng"><span class="k" id="rngk">RNG</span><span class="v" id="rngv">0</span></div>
+  </div>
+  <div id="hint"></div>
+</div>
+<script>
+(function () {
+  var osd = document.getElementById("osd");
+  function n(v, d) { v = Number(v); return isFinite(v) ? v : d; }
+  function apply(msg) {
+    if (!msg || msg.type !== "rp_drone") return;
+    if (msg.op === "hide" || msg.op === "stop") {
+      osd.classList.remove("on");
+      return;
+    }
+    if (msg.op !== "osd") return;
+    osd.classList.add("on");
+    document.getElementById("title").textContent = msg.title || "Drone";
+    document.getElementById("cam").textContent = msg.nose
+      ? (msg.cam_nose || "Nose") : (msg.cam_chase || "Chase");
+    document.getElementById("altk").textContent = msg.alt_l || "ALT";
+    document.getElementById("spdk").textContent = msg.spd_l || "SPD";
+    document.getElementById("rngk").textContent = msg.rng_l || "RNG";
+    document.querySelector("#bat .k").textContent = msg.bat_l || "BAT";
+    var bat = Math.max(0, Math.min(1, n(msg.bat, 1)));
+    document.getElementById("batv").textContent = Math.round(bat * 100) + "%";
+    document.getElementById("altv").textContent = n(msg.alt, 0).toFixed(1) + " " + (msg.unit_alt || "m");
+    document.getElementById("spdv").textContent = n(msg.spd, 0).toFixed(1) + " " + (msg.unit_spd || "m/s");
+    document.getElementById("rngv").textContent = Math.round(n(msg.rng, 0)) + "/" + Math.round(n(msg.range_max, 250)) + " " + (msg.unit_rng || "m");
+    document.getElementById("hint").textContent = msg.hint || "";
+    document.getElementById("barfill").style.transform = "scaleX(" + bat + ")";
+    document.getElementById("bar").classList.toggle("warn", !!msg.warn || bat < 0.18);
+    document.getElementById("bat").classList.toggle("low", bat < 0.18);
+    var r = n(msg.rng, 0), rm = n(msg.range_max, 250);
+    document.getElementById("rng").classList.toggle("low", r > rm * 0.88);
+  }
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (typeof d === "string") {
+      try { d = JSON.parse(d); } catch (e) { return; }
+    }
+    apply(d);
+  });
+})();
+</script>
+</body>
+</html>

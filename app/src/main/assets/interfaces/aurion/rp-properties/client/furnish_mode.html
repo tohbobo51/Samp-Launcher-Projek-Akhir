@@ -1,0 +1,1038 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.prop.cmd","payload":{"op":"fm_close"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Furnish</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* The page is a transparent sheet over the live room: #world takes the mouse and
+     hands it to client/furnish_mode.lua; only the chrome below is painted. */
+  #world { position: fixed; inset: 0; outline: none; touch-action: none; }
+  #world.is-hold { cursor: none; }
+  #world.is-look { cursor: grabbing; }
+  #world.is-hover { cursor: pointer; }
+  .plate {
+    position: fixed; background: var(--panel-bg); border: 1px solid var(--line-2);
+    border-radius: var(--r-3); box-shadow: 0 .75rem 2rem rgba(0,0,0,.45);
+  }
+  #head { top: var(--s-4); left: var(--s-4); padding: var(--s-2) var(--s-4); display: flex; align-items: baseline; gap: var(--s-3); }
+  #head h1 { margin: 0; font: 600 var(--fs-h3) var(--font-display); }
+  #tools { top: var(--s-4); right: var(--s-4); padding: var(--s-2); display: flex; gap: var(--s-2); }
+  #tray { left: var(--s-4); right: var(--s-4); bottom: var(--s-4); padding: var(--s-3); }
+  .tray-bar { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-2); }
+  .tray-bar .seg { overflow-x: auto; flex: 0 1 auto; min-width: 0; }
+  .tray-bar .seg--mode { flex: 0 0 auto; overflow: visible; }
+  .tray-bar .field { flex: 0 0 13rem; margin-left: auto; }
+  .rooms {
+    display: flex; align-items: center; flex: 1 1 auto; min-width: 0; overflow-x: auto;
+    height: var(--ctl); padding: 0.1875rem; gap: 0.1875rem; border-radius: var(--r-2);
+    background: var(--ink-0); border: 1px solid var(--line); scrollbar-width: none;
+  }
+  .rooms::-webkit-scrollbar { display: none; }
+  .room-grp {
+    flex: 0 0 auto; padding: 0 var(--s-2); font-size: var(--fs-cap); font-weight: 600;
+    color: var(--text-3); white-space: nowrap;
+  }
+  .room-sep { flex: 0 0 1px; align-self: stretch; margin: 0.25rem var(--s-1); background: var(--line-2); }
+  .room-chip {
+    flex: 0 0 auto; height: calc(var(--ctl) - 0.5rem); padding: 0 var(--s-3);
+    border: 0; border-radius: calc(var(--r-2) - 0.1875rem); background: transparent;
+    color: var(--text-2); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap;
+  }
+  .room-chip:hover { color: var(--text); }
+  .room-chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
+  .room-chip.is-hover { outline: 1px solid rgba(255, 240, 220, 0.55); outline-offset: -1px; color: var(--text); }
+  #strip { display: flex; gap: var(--s-2); overflow-x: auto; min-height: 7.75rem; padding-bottom: var(--s-1); }
+  .piece {
+    position: relative; flex: 0 0 6.5rem; min-width: 0; height: 7.5rem; padding: var(--s-1); text-align: center;
+    border: 1px solid var(--line); border-radius: var(--r-2); background: var(--ink-2);
+  }
+  .piece:hover { border-color: var(--line-3); background: var(--ink-3); }
+  .piece.is-now { border-color: rgba(109, 200, 134, 0.55); }
+  .piece.is-on { border-color: var(--accent); background: var(--accent-soft); }
+  .piece:disabled { opacity: 0.45; cursor: not-allowed; }
+  /* light plate: many pieces are dark wood or black leather */
+  .pic { display: block; height: 5rem; border-radius: var(--r-1); background-color: #8f949a; background-repeat: no-repeat; margin-bottom: var(--s-1); }
+  .pic i { display: block; width: 5rem; height: 5rem; margin: 0 auto; background-repeat: no-repeat; }
+  .pic--fin { height: 4.375rem; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .pic--fin i { width: 5.875rem; height: 5.875rem; flex: none; margin: 0; }
+  .pic--orig { background: repeating-linear-gradient(-45deg, #6e7278 0, #6e7278 6px, #7b8086 6px, #7b8086 12px); }
+  .piece b { display: block; font-size: var(--fs-cap); font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .piece .price { display: block; font-size: var(--fs-cap); color: var(--text-2); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .piece .n {
+    position: absolute; top: var(--s-2); right: var(--s-2); min-width: 1.375rem; padding: 0 .3125rem; border-radius: var(--r-pill);
+    background: var(--ink-0); color: var(--text); font-size: var(--fs-cap); font-weight: 600; line-height: 1.375rem;
+  }
+  .piece .now-mark {
+    position: absolute; top: var(--s-2); right: var(--s-2); width: 1.25rem; height: 1.25rem; border-radius: 50%;
+    display: grid; place-items: center; background: var(--ink-0); color: var(--ok); border: 1px solid var(--ok);
+  }
+  .piece .now-mark svg.i { width: 0.75rem; height: 0.75rem; stroke-width: 3; }
+  .empty { align-self: center; margin: 0 auto; color: var(--text-2); }
+  #strip .empty { min-height: 0; padding: var(--s-2) var(--s-4); }
+  #finBar {
+    left: 50%; transform: translateX(-50%); max-width: calc(100% - 2 * var(--s-4));
+    padding: var(--s-2) var(--s-3); display: flex; align-items: center; gap: var(--s-4);
+  }
+  .fin-info { min-width: 0; }
+  .fin-title { font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 28rem; }
+  .fin-note { font-size: var(--fs-cap); color: var(--text-2); line-height: 1.25; margin-top: .125rem; white-space: nowrap; }
+  .fin-acts { display: flex; align-items: center; gap: var(--s-2); flex: none; }
+  #bar { padding: var(--s-2); transform: translate(-50%, -100%); max-width: 30rem; }
+  #bar .bar-name { display: flex; gap: var(--s-2); align-items: baseline; padding: 0 var(--s-1) var(--s-2); font-weight: 600; }
+  #bar .bar-row { display: flex; gap: var(--s-1); }
+  #bar .btn { height: var(--ctl-sm); padding: 0 var(--s-3); }
+  #swatches { display: flex; gap: var(--s-1); padding: var(--s-2) var(--s-1) 0; align-items: center; }
+  .sw { width: 1.625rem; height: 1.625rem; padding: 0; border-radius: 50%; border: 2px solid var(--line-3); }
+  .sw.is-on { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .sw--orig { width: auto; border-radius: var(--r-pill); padding: 0 var(--s-2); background: none; font-size: var(--fs-cap); }
+  #why {
+    position: fixed; transform: translate(1.25rem, .5rem); padding: var(--s-1) var(--s-3); border-radius: var(--r-2);
+    background: var(--danger); color: #fff; font-weight: 600; pointer-events: none; white-space: nowrap;
+  }
+  #why.is-shake { animation: shake .25s; }
+  @keyframes shake { 25% { margin-left: -.375rem; } 75% { margin-left: .375rem; } }
+  #hints { position: fixed; left: 50%; transform: translateX(-50%); display: flex; gap: var(--s-4); padding: var(--s-1) var(--s-4);
+    border-radius: var(--r-pill); background: rgba(12,11,10,.82); color: var(--text-2); font-size: var(--fs-meta); white-space: nowrap; pointer-events: none; }
+  #hints kbd { font: 600 var(--fs-cap) var(--font-body); color: var(--text); background: var(--ink-4); border-radius: var(--r-1); padding: .0625rem .375rem; margin-right: .3125rem; }
+  .toasts { position: fixed; top: 4.75rem; right: var(--s-4); }
+  /* Touch-only elements stay hidden on desktop */
+  #trayFold, #tCtrl, #holdDock { display: none; }
+  /* Touch layout: landscape phone held with two thumbs */
+  html[data-input="touch"] { --touch-scale: .7; }
+  html[data-input="touch"], html[data-input="touch"] * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  html[data-input="touch"] #head { top: var(--s-2); left: var(--s-2); padding: var(--s-1) var(--s-3); gap: var(--s-2); align-items: center; min-height: var(--ctl); }
+  html[data-input="touch"] #head h1 { font-size: var(--fs-row); }
+  html[data-input="touch"] #head #count { font-size: var(--fs-cap); }
+  html[data-input="touch"] #tools { top: var(--s-2); right: var(--s-2); padding: var(--s-1); gap: var(--s-2); }
+  html[data-input="touch"] #tools .btn { min-width: var(--ctl); min-height: var(--ctl); height: var(--ctl); padding: 0 var(--s-3); touch-action: manipulation; }
+  html[data-input="touch"] #tray { left: var(--s-2); right: var(--s-2); bottom: var(--s-2); padding: var(--s-2); }
+  html[data-input="touch"] #tray.is-folded .tray-bar { margin-bottom: 0; }
+  html[data-input="touch"] #tray.is-folded #strip { display: none; }
+  html[data-input="touch"] .tray-bar { gap: var(--s-2); margin-bottom: var(--s-2); }
+  html[data-input="touch"] .tray-bar .seg { gap: var(--s-2); padding: 0.125rem; touch-action: pan-x; scrollbar-width: none; }
+  html[data-input="touch"] .tray-bar .seg::-webkit-scrollbar { display: none; }
+  html[data-input="touch"] .tray-bar .seg button { height: var(--ctl); min-width: var(--ctl); padding: 0 var(--s-3); touch-action: pan-x; }
+  html[data-input="touch"] .tray-bar .seg--mode { flex: 0 0 auto; overflow: visible; touch-action: manipulation; }
+  html[data-input="touch"] .tray-bar .seg--mode button { touch-action: manipulation; }
+  html[data-input="touch"] .tray-bar .field { display: none !important; }
+  html[data-input="touch"] .rooms { height: auto; min-height: calc(var(--ctl) + 0.25rem); padding: 0.125rem; gap: var(--s-2); touch-action: pan-x; }
+  html[data-input="touch"] .room-chip { height: var(--ctl); min-width: var(--ctl); padding: 0 var(--s-3); touch-action: pan-x; }
+  html[data-input="touch"] #trayFold {
+    display: inline-grid; place-items: center; flex: none; margin-left: auto;
+    width: var(--ctl); height: var(--ctl); min-width: var(--ctl); min-height: var(--ctl); padding: 0;
+    border: 0.0625rem solid var(--line-2); border-radius: var(--r-2); background: var(--ink-3); color: var(--text);
+    touch-action: manipulation;
+  }
+  html[data-input="touch"] #trayFold svg.i { transition: transform .15s var(--ease); }
+  html[data-input="touch"] #tray.is-folded #trayFold svg.i { transform: rotate(180deg); }
+  html[data-input="touch"] #strip { min-height: 0; gap: var(--s-2); padding-bottom: var(--s-1); touch-action: pan-x; scrollbar-width: none; }
+  html[data-input="touch"] #strip::-webkit-scrollbar { display: none; }
+  html[data-input="touch"] #strip .empty { min-height: 3.5rem; padding: var(--s-2) var(--s-3); font-size: var(--fs-meta); }
+  html[data-input="touch"] .piece { flex: 0 0 5.5rem; height: 6.25rem; padding: var(--s-1); touch-action: pan-x; }
+  html[data-input="touch"] .pic { height: 3.75rem; margin-bottom: var(--s-1); }
+  html[data-input="touch"] .pic i { width: 3.75rem; height: 3.75rem; }
+  html[data-input="touch"] .pic--fin { height: 3rem; }
+  html[data-input="touch"] .pic--fin i { width: 4.5rem; height: 4.5rem; }
+  html[data-input="touch"] .piece .n { top: var(--s-1); right: var(--s-1); }
+  html[data-input="touch"] .piece .now-mark { top: var(--s-1); right: var(--s-1); }
+  html[data-input="touch"] #tCtrl {
+    display: flex; align-items: center; gap: var(--s-2);
+    position: fixed; left: var(--s-3); bottom: var(--s-2); z-index: 3; pointer-events: none;
+  }
+  html[data-input="touch"] #stick {
+    position: relative; width: 7rem; height: 7rem; border-radius: 50%; flex: none;
+    background: rgba(21,19,17,.38); border: 0.125rem solid var(--line-3);
+    pointer-events: auto; touch-action: none; display: grid; place-items: center;
+  }
+  html[data-input="touch"] #stickKnob {
+    width: 2.75rem; height: 2.75rem; border-radius: 50%; pointer-events: none;
+    background: rgba(244,239,232,.28); border: 0.125rem solid rgba(244,239,232,.55);
+    box-shadow: 0 0.25rem 0.75rem rgba(0,0,0,.35);
+    will-change: transform;
+  }
+  html[data-input="touch"] #stick.is-on #stickKnob { background: rgba(255,155,33,.45); border-color: var(--accent); }
+  html[data-input="touch"] .lift-col { display: flex; flex-direction: column; gap: var(--s-2); pointer-events: auto; }
+  html[data-input="touch"] .lift-btn {
+    display: grid; place-items: center; width: var(--ctl); height: var(--ctl); min-width: var(--ctl); min-height: var(--ctl);
+    padding: 0; border-radius: 50%; border: 0.0625rem solid var(--line-2);
+    background: rgba(21,19,17,.65); color: var(--text); touch-action: none;
+  }
+  html[data-input="touch"] .lift-btn.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  html[data-input="touch"] #bUp svg.i { transform: rotate(180deg); }
+  html[data-input="touch"] #holdDock {
+    display: flex; align-items: flex-end; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2);
+    position: fixed; right: var(--s-2); bottom: var(--s-2); padding: var(--s-2);
+    max-width: calc(100vw - 12.5rem); z-index: 4;
+  }
+  html[data-input="touch"] #holdDock .btn { min-width: var(--ctl); min-height: var(--ctl); height: var(--ctl); padding: 0 var(--s-3); touch-action: manipulation; }
+  html[data-input="touch"] #holdDock #hPlace { min-height: 3.5rem; height: 3.5rem; min-width: 6rem; padding: 0 var(--s-5); font-size: var(--fs-row); }
+  html[data-input="touch"] #bar {
+    left: auto; top: auto; right: var(--s-2); bottom: var(--s-2); transform: none;
+    max-width: calc(100vw - 12.5rem); padding: var(--s-2); z-index: 4;
+  }
+  html[data-input="touch"] #bar .bar-name { padding: 0 var(--s-1) var(--s-1); justify-content: flex-end; }
+  html[data-input="touch"] #bar .bar-row { flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; gap: var(--s-2); }
+  html[data-input="touch"] #bar .btn { min-width: var(--ctl); min-height: var(--ctl); height: var(--ctl); padding: 0 var(--s-3); touch-action: manipulation; }
+  html[data-input="touch"] #bSell { order: 1; margin-right: var(--s-2); }
+  html[data-input="touch"] #bStore { order: 2; }
+  html[data-input="touch"] #bTurn { order: 3; }
+  html[data-input="touch"] #bar .bar-row #bMove { order: 4; min-height: 3.5rem; height: 3.5rem; min-width: 5.5rem; padding: 0 var(--s-5); font-size: var(--fs-row); }
+  html[data-input="touch"] #swatches { flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); padding: var(--s-2) 0 0; }
+  html[data-input="touch"] .sw {
+    position: relative; width: var(--ctl); height: var(--ctl); min-width: var(--ctl); min-height: var(--ctl);
+    padding: 0.4375rem; border: 0; border-radius: 50%; background-clip: content-box; touch-action: manipulation;
+  }
+  html[data-input="touch"] .sw::before {
+    content: ""; position: absolute; inset: 0.375rem; border-radius: 50%;
+    border: 0.125rem solid var(--line-3); pointer-events: none;
+  }
+  html[data-input="touch"] .sw.is-on { outline: none; }
+  html[data-input="touch"] .sw.is-on::before { border-color: var(--accent); box-shadow: 0 0 0 0.125rem var(--accent); }
+  html[data-input="touch"] .sw--orig {
+    width: auto; min-width: var(--ctl); height: var(--ctl); padding: 0 var(--s-3);
+    border: 0.125rem solid var(--line-3); border-radius: var(--r-pill); background: none; background-clip: border-box;
+  }
+  html[data-input="touch"] .sw--orig::before { content: none; }
+  html[data-input="touch"] .sw--orig.is-on { border-color: var(--accent); box-shadow: 0 0 0 0.125rem var(--accent-soft); }
+  html[data-input="touch"] #finBar {
+    left: auto; right: var(--s-2); transform: none; max-width: calc(100vw - 12.5rem);
+    padding: var(--s-2); gap: var(--s-3); z-index: 4;
+  }
+  html[data-input="touch"] .fin-title { max-width: 24rem; }
+  html[data-input="touch"] .fin-note { white-space: normal; }
+  html[data-input="touch"] .fin-acts { gap: var(--s-2); }
+  html[data-input="touch"] #finBar #finCancel { min-width: var(--ctl); min-height: var(--ctl); height: var(--ctl); touch-action: manipulation; }
+  html[data-input="touch"] #finBar #finBuy { min-width: var(--ctl); min-height: 3.25rem; height: 3.25rem; touch-action: manipulation; }
+  html[data-input="touch"] #why {
+    left: auto; top: auto; right: var(--s-2); transform: none;
+    max-width: calc(100vw - 12.5rem); white-space: normal; z-index: 5;
+    padding: var(--s-1) var(--s-3); font-size: var(--fs-meta);
+  }
+  html[data-input="touch"] #why.is-shake { animation: shake-touch .25s; }
+  @keyframes shake-touch { 25% { transform: translateX(-.375rem); } 75% { transform: translateX(.375rem); } }
+  html[data-input="touch"] #hints {
+    bottom: auto; gap: 0; padding: var(--s-1) var(--s-3);
+    font-size: var(--fs-cap); max-width: calc(100vw - 2rem); overflow: hidden; text-overflow: ellipsis;
+  }
+  html[data-input="touch"] .hint-sep { color: var(--text-3); padding: 0 var(--s-1); }
+  html[data-input="touch"] .toasts { left: auto; bottom: auto; transform: none; top: 6.5rem; right: var(--s-2); max-width: calc(100vw - 1rem); align-items: flex-end; }
+</style>
+</head>
+<body>
+<div id="world" tabindex="0"></div>
+<header id="head" class="plate"><h1 id="title"></h1><span class="muted num" id="count"></span></header>
+<div id="tools" class="plate">
+  <button type="button" class="btn" id="undo"></button>
+  <button type="button" class="btn" id="redo"></button>
+  <button type="button" class="btn" id="build" hidden></button>
+  <button type="button" class="btn btn--primary" id="done"></button>
+</div>
+<div id="hints"></div>
+<div id="finBar" class="plate" hidden>
+  <div class="fin-info">
+    <div class="fin-title" id="finTitle"><span id="finRoom"></span><span class="faint"> · </span><span id="finName"></span></div>
+    <div class="fin-note" id="finNote"></div>
+  </div>
+  <div class="fin-acts">
+    <button type="button" class="btn" id="finCancel"></button>
+    <button type="button" class="btn btn--primary" id="finBuy"></button>
+  </div>
+</div>
+<section id="tray" class="plate">
+  <div class="tray-bar">
+    <div class="seg seg--mode" id="mode" role="group">
+      <button type="button" id="mFurn" data-mode="furn" aria-pressed="true"></button>
+      <button type="button" id="mFin" data-mode="fin" aria-pressed="false"></button>
+    </div>
+    <div class="seg" id="cats"></div>
+    <div class="rooms" id="rooms" hidden></div>
+    <label class="field" id="qField"><input type="search" id="q" autocomplete="off" spellcheck="false"></label>
+    <button type="button" id="trayFold" aria-expanded="true"></button>
+  </div>
+  <div id="strip"></div>
+</section>
+<div id="tCtrl">
+  <div id="stick" aria-hidden="true"><div id="stickKnob"></div></div>
+  <div class="lift-col">
+    <button type="button" class="lift-btn" id="bUp"></button>
+    <button type="button" class="lift-btn" id="bDown"></button>
+  </div>
+</div>
+<div id="holdDock" class="plate" hidden>
+  <button type="button" class="btn" id="hCancel"></button>
+  <button type="button" class="btn" id="hTurn"></button>
+  <button type="button" class="btn" id="hNext" hidden></button>
+  <button type="button" class="btn btn--primary" id="hPlace"></button>
+</div>
+<div id="bar" class="plate" hidden>
+  <div class="bar-name"><span id="barName"></span></div>
+  <div class="bar-row">
+    <button type="button" class="btn btn--primary" id="bMove"></button>
+    <button type="button" class="btn" id="bTurn"></button>
+    <button type="button" class="btn" id="bStore"></button>
+    <button type="button" class="btn btn--danger" id="bSell"></button>
+  </div>
+  <div id="swatches" hidden></div>
+</div>
+<div id="why" hidden></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="furn_atlas.js"></script>
+<script src="finish_atlas.js"></script>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ID = 0, SKU = 1, VAR = 2, PLACED = 3, PAID = 8, TINT = 10;
+  var ORDER = ["seating", "table", "bed", "storage", "kitchen", "bath", "light", "decor", "electronics"];
+  var home = null, rows = {}, cat = "all", q = "";
+  var st = { hold: 0, sel: 0, undo: 0, redo: 0, busy: false };
+  var fin = { slots: [], pal: { wall: [], floor: [] } };
+  var fs = { on: false, slot: "", try: null, busy: false };
+  var furnHover = 0, finHover = "", lastScrollSlot = "";
+  var folded = false, hintUses = 0;
+  var world = $("world"), mouse = { x: 0, y: 0, dirty: false }, press = null, whyKey = "";
+
+  function remPx() { return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; }
+  function toRem(px) { return (px / remPx()).toFixed(4) + "rem"; }
+  function trayTopPx() {
+    var tray = $("tray");
+    if (tray.hidden) return 0;
+    return Math.max(0, window.innerHeight - tray.getBoundingClientRect().top);
+  }
+  function countHintUse() {
+    if (hintUses >= 3) return;
+    hintUses += 1;
+    if (hintUses >= 3) paintHints();
+  }
+  function hasNextSame() {
+    var r = rows[st.hold];
+    if (!r || st.from !== "place") return false;
+    var ids = Object.keys(rows);
+    for (var i = 0; i < ids.length; i++) {
+      var o = rows[ids[i]];
+      if (o[ID] !== st.hold && !o[PLACED] && o[SKU] === r[SKU] && o[VAR] === r[VAR]) return true;
+    }
+    return false;
+  }
+
+  function send(t, o) {
+    o = o || {};
+    o.t = t;
+    parent.postMessage({ event: "ui_message", name: "rp.fm.in", payload: JSON.stringify(o) }, "*");
+  }
+  function T(k, f) { return AUI.tr(k, f); }
+  function nameOf(sku) { return (home && home.names && home.names[sku]) || [sku, "decor", 0]; }
+  function pic(sku, v) {
+    var A = window.FURN_ATLAS, n = A && A.idx[sku + ":" + v];
+    if (n == null) return '<span class="pic"></span>';
+    var rows_n = Math.ceil(A.n / A.cols);
+    return '<span class="pic"><i style="background-image:url(furn_atlas.webp);background-size:' + A.cols * 100 + "% " + rows_n * 100 + "%;" +
+      "background-position:" + (n % A.cols) / (A.cols - 1) * 100 + "% " + (rows_n > 1 ? Math.floor(n / A.cols) / (rows_n - 1) * 100 : 0) + '%"></i></span>';
+  }
+  function finPic(kind, key) {
+    if (!key) return '<span class="pic pic--fin pic--orig"></span>';
+    var A = window.FINISH_ATLAS, n = A && A.idx && A.idx[kind + ":" + key];
+    if (n == null) return '<span class="pic pic--fin"></span>';
+    var rows_n = Math.ceil(A.n / A.cols);
+    var px = A.cols > 1 ? (n % A.cols) / (A.cols - 1) * 100 : 0;
+    var py = rows_n > 1 ? Math.floor(n / A.cols) / (rows_n - 1) * 100 : 0;
+    return '<span class="pic pic--fin"><i style="background-image:url(finish_atlas.webp);background-size:' + A.cols * 100 + "% " + rows_n * 100 + "%;" +
+      "background-position:" + px + "% " + py + '%"></i></span>';
+  }
+  function slotOf(key) {
+    for (var i = 0; i < fin.slots.length; i++) if (fin.slots[i].key === key) return fin.slots[i];
+    return null;
+  }
+  function finItem(kind, key) {
+    var list = (fin.pal && fin.pal[kind]) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+  function hasTry() { return fs.try !== undefined && fs.try !== null; }
+  function syncCursor() { world.classList.toggle("is-hover", fs.on ? !!finHover : !!furnHover); }
+  function paintRoomHover() {
+    var chips = $("rooms").querySelectorAll(".room-chip");
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].classList.toggle("is-hover", !!finHover && chips[i].dataset.slot === finHover);
+    }
+  }
+
+  /* ---------- tray: everything in storage, equal pieces stacked ---------- */
+  function stacks() {
+    var by = {}, out = [];
+    Object.keys(rows).forEach(function (id) {
+      var r = rows[id];
+      if (r[PLACED]) return;
+      var k = r[SKU] + ":" + r[VAR];
+      if (!by[k]) { by[k] = { sku: r[SKU], v: r[VAR], ids: [], name: nameOf(r[SKU])[0], cat: nameOf(r[SKU])[1] }; out.push(by[k]); }
+      by[k].ids.push(r[ID]);
+    });
+    out.sort(function (a, b) { return ORDER.indexOf(a.cat) - ORDER.indexOf(b.cat) || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.v - b.v); });
+    return out;
+  }
+  function paintMode() {
+    $("mFurn").textContent = T("fm_furniture", "Furniture");
+    $("mFin").textContent = T("fm_walls", "Walls & floors");
+    $("mFurn").setAttribute("aria-pressed", String(!fs.on));
+    $("mFin").setAttribute("aria-pressed", String(!!fs.on));
+    $("cats").hidden = fs.on;
+    $("qField").hidden = fs.on;
+    $("rooms").hidden = !fs.on;
+  }
+  function paintRooms() {
+    var el = $("rooms");
+    var keep = el.scrollLeft;
+    var walls = [], floors = [];
+    fin.slots.forEach(function (s) { if (s.kind === "floor") floors.push(s); else walls.push(s); });
+    function chips(list) {
+      return list.map(function (s) {
+        var cls = "room-chip" + (finHover && s.key === finHover ? " is-hover" : "");
+        return '<button type="button" class="' + cls + '" data-slot="' + AUI.esc(s.key) + '" aria-pressed="' + (s.key === fs.slot) + '">' +
+          AUI.esc(s.name) + "</button>";
+      }).join("");
+    }
+    var html = "";
+    if (walls.length) html += '<span class="room-grp">' + AUI.esc(T("fm_fin_walls", "Walls")) + "</span>" + chips(walls);
+    if (walls.length && floors.length) html += '<span class="room-sep" aria-hidden="true"></span>';
+    if (floors.length) html += '<span class="room-grp">' + AUI.esc(T("fm_fin_floors", "Floors")) + "</span>" + chips(floors);
+    el.innerHTML = html;
+    el.scrollLeft = keep;
+    if (fs.on && fs.slot && fs.slot !== lastScrollSlot) {
+      var btns = el.querySelectorAll(".room-chip");
+      for (var i = 0; i < btns.length; i++) {
+        if (btns[i].dataset.slot === fs.slot) {
+          lastScrollSlot = fs.slot;
+          if (btns[i].scrollIntoView) btns[i].scrollIntoView({ behavior: "auto", inline: "nearest", block: "nearest" });
+          break;
+        }
+      }
+    } else if (!fs.on || !fs.slot) {
+      lastScrollSlot = "";
+    }
+  }
+  function paintFinStrip() {
+    var slot = slotOf(fs.slot);
+    if (!slot) {
+      $("strip").innerHTML = '<p class="empty">' + AUI.esc(T("fm_fin_pick", "Click a wall or floor, or pick a room.")) + "</p>";
+      return;
+    }
+    var curKey = slot.cur || "";
+    var curItem = curKey ? finItem(slot.kind, curKey) : null;
+    var curName = curKey ? (curItem ? curItem.name : curKey) : T("fm_fin_orig", "Original");
+    var origLabel = T("fm_fin_orig", "Original");
+    var freeLabel = T("fm_free", "Free");
+    var nowTitle = AUI.trf("fm_fin_now", "Now: %s", curName);
+    var items = [{ key: "", name: origLabel, priceText: freeLabel }].concat(
+      ((fin.pal && fin.pal[slot.kind]) || []).map(function (f) {
+        return { key: f.key, name: f.name, priceText: AUI.money(f.price, { short: true }) };
+      })
+    );
+    var keep = $("strip").scrollLeft;
+    $("strip").innerHTML = items.map(function (it) {
+      var isNow = it.key === curKey;
+      var isOn = hasTry() && fs.try === it.key;
+      var cls = "piece piece--fin" + (isNow ? " is-now" : "") + (isOn ? " is-on" : "");
+      return '<button type="button" class="' + cls + '" data-fin="' + AUI.esc(it.key) + '"' +
+        ' aria-pressed="' + isOn + '"' +
+        ' title="' + AUI.esc(isNow ? it.name + " (" + nowTitle + ")" : it.name) + '"' +
+        (fs.busy ? " disabled" : "") + ">" +
+        finPic(slot.kind, it.key) +
+        "<b>" + AUI.esc(it.name) + "</b>" +
+        '<span class="price num">' + AUI.esc(it.priceText) + "</span>" +
+        (isNow ? '<span class="now-mark" aria-hidden="true">' + AUI.icon("check", "i--sm") + "</span>" : "") +
+        "</button>";
+    }).join("");
+    $("strip").scrollLeft = keep;
+  }
+  function paintFinBar() {
+    var el = $("finBar");
+    var slot = fs.on ? slotOf(fs.slot) : null;
+    var show = !!(slot && hasTry());
+    el.hidden = !show;
+    if (!show) return;
+    var isOrig = fs.try === "";
+    var item = isOrig ? null : finItem(slot.kind, fs.try);
+    var finName = isOrig ? T("fm_fin_orig", "Original") : (item ? item.name : fs.try);
+    $("finRoom").textContent = slot.name;
+    $("finName").textContent = finName;
+    $("finTitle").title = slot.name + " · " + finName;
+    $("finNote").textContent = T("fm_fin_try", "Trying it out. Nothing is paid yet.");
+    $("finCancel").textContent = T("fm_fin_cancel", "Cancel");
+    $("finBuy").textContent = isOrig
+      ? T("fm_fin_remove", "Remove finish")
+      : AUI.trf("fm_fin_buy", "Buy for %s", AUI.money(item ? item.price : 0, { short: true }));
+    $("finCancel").disabled = !!fs.busy;
+    $("finBuy").disabled = !!fs.busy;
+    $("finBuy").classList.toggle("is-busy", !!fs.busy);
+    if (AUI.touch) {
+      var tp = trayTopPx();
+      el.style.bottom = tp > 0 ? "calc(" + toRem(tp) + " + var(--s-2))" : "var(--s-2)";
+    } else {
+      var hintsTop = $("hints").getBoundingClientRect().top;
+      el.style.bottom = (window.innerHeight - hintsTop + 10) + "px";
+    }
+  }
+  function paintTray() {
+    var tray = $("tray");
+    tray.hidden = AUI.touch && !fs.on && (!!st.hold || !!rows[st.sel]);
+    tray.classList.toggle("is-folded", AUI.touch && folded);
+    var fold = $("trayFold");
+    fold.setAttribute("aria-expanded", String(!folded));
+    fold.setAttribute("aria-label", folded ? T("fm_unfold", "Show catalog") : T("fm_fold", "Hide catalog"));
+    fold.innerHTML = AUI.icon("chevron-down");
+    paintMode();
+    var placed = Object.keys(rows).filter(function (id) { return rows[id][PLACED]; }).length;
+    $("count").textContent = home ? AUI.trf("fm_count", "%d of %d placed", placed, home.cap) : "";
+    if (fs.on) {
+      paintRooms();
+      paintFinStrip();
+      return;
+    }
+    var all = stacks(), n = {}, total = 0;
+    all.forEach(function (s) { n[s.cat] = (n[s.cat] || 0) + s.ids.length; total += s.ids.length; });
+    if (cat !== "all" && !n[cat]) cat = "all";
+    $("cats").innerHTML = ["all"].concat(ORDER.filter(function (c) { return n[c]; })).map(function (c) {
+      return '<button type="button" data-cat="' + c + '" aria-pressed="' + (c === cat) + '">' +
+        AUI.esc(c === "all" ? T("fm_all", "All") : T("cat_" + c, c)) + '<span class="seg-n">' + (c === "all" ? total : n[c]) + "</span></button>";
+    }).join("");
+    var f = q.trim().toLowerCase();
+    var show = all.filter(function (s) { return (cat === "all" || s.cat === cat) && (!f || s.name.toLowerCase().indexOf(f) >= 0); });
+    var keep = $("strip").scrollLeft;
+    $("strip").innerHTML = show.map(function (s) {
+      return '<button type="button" class="piece' + (s.ids.indexOf(st.hold) >= 0 ? " is-on" : "") + '" data-take="' + s.ids[0] + '" title="' + AUI.esc(s.name) + '">' +
+        pic(s.sku, s.v) + "<b>" + AUI.esc(s.name) + "</b>" + (s.ids.length > 1 ? '<span class="n">' + s.ids.length + "</span>" : "") + "</button>";
+    }).join("") || '<p class="empty">' + AUI.esc(total ? T("fm_none", "Nothing matches your search.")
+      : T("fm_empty", "Storage is empty. Buy furniture at a furniture store and it lands here.")) + "</p>";
+    $("strip").scrollLeft = keep;
+  }
+
+  /* ---------- selected piece ---------- */
+  function paintBar() {
+    var r = rows[st.sel];
+    var b = $("bar");
+    b.hidden = fs.on || !r || !!st.hold;
+    if (AUI.touch) { b.style.left = ""; b.style.top = ""; b.style.visibility = ""; }
+    if (!r) return;
+    var info = nameOf(r[SKU]);
+    $("barName").textContent = info[0];
+    $("bMove").textContent = T("btn_move", "Move");
+    $("bTurn").textContent = T("fm_turn", "Rotate");
+    $("bStore").textContent = T("btn_store", "Store");
+    var get = Math.floor(r[PAID] * home.sell_bps / 10000);
+    $("bSell").hidden = !home.owner || get <= 0;
+    $("bSell").textContent = T("btn_sell", "Sell back") + " · " + AUI.money(get, { short: true });
+    ["bMove", "bTurn", "bStore", "bSell"].forEach(function (b) { $(b).disabled = st.busy; });
+    var pal = info[2] ? home.tint || [] : [];
+    $("swatches").hidden = !pal.length;
+    $("swatches").innerHTML = pal.length ? '<button type="button" class="sw sw--orig' + (r[TINT] ? "" : " is-on") + '" data-tint="0">' + AUI.esc(T("tint_original", "Original")) + "</button>" +
+      pal.map(function (c, i) {
+        return '<button type="button" class="sw' + (r[TINT] === c ? " is-on" : "") + '" data-tint="' + (i + 1) + '" style="background:' + AUI.esc(c) + '" aria-label="' +
+          AUI.esc(AUI.trf("tint_colour", "Colour %d", i + 1)) + '"></button>';
+      }).join("") + '<span class="faint">' + AUI.esc(AUI.money(home.tint_fee, { short: true })) + "</span>" : "";
+  }
+  function paintHoldDock() {
+    var el = $("holdDock");
+    var show = AUI.touch && !fs.on && !!st.hold;
+    el.hidden = !show;
+    if (!show) return;
+    $("hCancel").textContent = T("fm_cancel", "Cancel");
+    $("hTurn").textContent = T("fm_turn", "Rotate");
+    $("hNext").textContent = T("fm_place_next", "Place & next");
+    $("hPlace").textContent = T("fm_place", "Place");
+    $("hNext").hidden = !hasNextSame();
+    var blocked = !!whyKey || !!st.busy;
+    $("hCancel").disabled = !!st.busy;
+    $("hTurn").disabled = !!st.busy;
+    $("hNext").disabled = blocked;
+    $("hPlace").disabled = blocked;
+  }
+  function paintTouchCtrl() {
+    $("bUp").setAttribute("aria-label", T("fm_up", "Up"));
+    $("bDown").setAttribute("aria-label", T("fm_down", "Down"));
+    $("bUp").innerHTML = AUI.icon("chevron-down");
+    $("bDown").innerHTML = AUI.icon("chevron-down");
+    if (!AUI.touch) { $("tCtrl").style.bottom = ""; return; }
+    var tp = trayTopPx();
+    $("tCtrl").style.bottom = tp > 0 ? "calc(" + toRem(tp) + " + var(--s-2))" : "var(--s-2)";
+  }
+  function paintTools() {
+    $("title").textContent = home ? home.title : "";
+    $("undo").textContent = T("fm_undo", "Undo");
+    $("redo").textContent = T("fm_redo", "Redo");
+    $("undo").disabled = fs.on || !st.undo || st.busy;
+    $("redo").disabled = fs.on || !st.redo || st.busy;
+    $("build").hidden = !(home && home.build);
+    $("build").textContent = T("fm_build", "Build");
+    $("done").textContent = T("fm_done", "Done");
+    $("q").placeholder = T("fm_search", "Search storage");
+  }
+  function key(k, text) { return "<span><kbd>" + AUI.esc(k) + "</kbd>" + AUI.esc(text) + "</span>"; }
+  function paintHints() {
+    var el = $("hints");
+    if (AUI.touch) {
+      var hide = hintUses >= 3 || (!fs.on && !st.hold && !!rows[st.sel]);
+      el.hidden = hide;
+      el.style.bottom = "";
+      if (hide) return;
+      var sep = '<span class="hint-sep" aria-hidden="true"> · </span>';
+      if (fs.on) {
+        el.innerHTML =
+          "<span>" + AUI.esc(T("fm_t_surface", "Tap a wall or floor")) + "</span>" + sep +
+          "<span>" + AUI.esc(T("fm_t_look", "Drag to look around")) + "</span>" + sep +
+          "<span>" + AUI.esc(T("fm_t_two", "Two fingers to move")) + "</span>";
+      } else if (st.hold) {
+        el.innerHTML = "<span>" + AUI.esc(T("fm_t_drag", "Drag the piece, or tap where it should go")) + "</span>";
+      } else {
+        el.innerHTML =
+          "<span>" + AUI.esc(T("fm_t_tap", "Tap a piece")) + "</span>" + sep +
+          "<span>" + AUI.esc(T("fm_t_look", "Drag to look around")) + "</span>" + sep +
+          "<span>" + AUI.esc(T("fm_t_two", "Two fingers to move")) + "</span>";
+      }
+      var topPx = Math.max($("head").getBoundingClientRect().bottom, $("tools").getBoundingClientRect().bottom);
+      el.style.top = "calc(" + toRem(topPx) + " + var(--s-2))";
+      return;
+    }
+    el.hidden = false;
+    el.style.top = "";
+    var lmb = T("fm_k_click", "Click"), rmb = T("fm_k_rdrag", "Right-drag");
+    el.innerHTML = fs.on
+      ? key("WASD", T("fm_h_fly", "fly")) + key(rmb, T("fm_h_look", "look around")) + key("Q E", T("fm_h_updown", "down / up")) +
+        key(lmb, T("fm_h_surface", "choose a wall or floor")) + key("Esc", T("fm_h_cancel", "cancel"))
+      : st.hold
+        ? key(lmb, T("fm_h_place", "place")) + key("R", T("fm_h_turn", "rotate")) + (st.from === "place" ? key("Shift+" + lmb, T("fm_h_again", "place another")) : "") +
+          key("Alt", T("fm_h_free", "no snapping")) + key("Esc", T("fm_h_cancel", "cancel"))
+        : key("WASD", T("fm_h_fly", "fly")) + key(rmb, T("fm_h_look", "look around")) + key("Q E", T("fm_h_updown", "down / up")) +
+          key(lmb, T("fm_h_select", "select a piece")) + key("Ctrl+Z", T("fm_h_undo", "undo"));
+    el.style.bottom = (window.innerHeight - $("tray").getBoundingClientRect().top + 10) + "px";
+  }
+  function paintWhy() {
+    var el = $("why");
+    el.hidden = fs.on || !(whyKey && st.hold);
+    if (AUI.touch) {
+      el.style.left = "";
+      el.style.top = "";
+      $("hPlace").disabled = !!whyKey || !!st.busy;
+      $("hNext").disabled = !!whyKey || !!st.busy;
+      if (el.hidden) { el.style.bottom = ""; return; }
+      el.textContent = T("fm_why_" + whyKey, whyKey);
+      var dockTop = $("holdDock").hidden ? 0 : (window.innerHeight - $("holdDock").getBoundingClientRect().top);
+      el.style.bottom = dockTop > 0 ? "calc(" + toRem(dockTop) + " + var(--s-2))" : "var(--s-2)";
+      return;
+    }
+    el.style.bottom = "";
+    if (el.hidden) return;
+    el.textContent = T("fm_why_" + whyKey, whyKey);
+    el.style.left = mouse.x + "px";
+    el.style.top = mouse.y + "px";
+  }
+  function paint() {
+    paintTools(); paintTray(); paintBar(); paintHoldDock(); paintTouchCtrl(); paintHints(); paintFinBar(); paintWhy();
+    world.classList.toggle("is-hold", !fs.on && !!st.hold);
+    syncCursor();
+  }
+
+  /* ---------- from the game ---------- */
+  AUI.onMessage("rp_fm", function (d) {
+    if (d.op === "open") {
+      home = d; rows = {}; cat = "all"; q = ""; $("q").value = "";
+      st = { hold: 0, sel: 0, undo: 0, redo: 0, busy: false };
+      fin = { slots: [], pal: { wall: [], floor: [] } };
+      fs = { on: false, slot: "", try: null, busy: false };
+      furnHover = 0; finHover = ""; lastScrollSlot = "";
+      folded = false; hintUses = 0;
+      paint(); if (!AUI.touch) world.focus(); return;
+    }
+    if (d.op === "fin") {
+      fin = { slots: Array.isArray(d.slots) ? d.slots : [], pal: d.pal || { wall: [], floor: [] } };
+      paint(); return;
+    }
+    if (d.op === "fin_cur") {
+      for (var i = 0; i < fin.slots.length; i++) {
+        if (fin.slots[i].key === d.slot) { fin.slots[i].cur = d.key || ""; break; }
+      }
+      paint(); return;
+    }
+    if (d.op === "fin_res") {
+      if (d.text) AUI.toast($("toasts"), String(d.text), d.ok ? "ok" : "warn");
+      return;
+    }
+    if (d.op === "fin_state") {
+      fs = {
+        on: !!d.on,
+        slot: d.slot || "",
+        try: (d.try === undefined || d.try === null) ? null : String(d.try),
+        busy: !!d.busy
+      };
+      paint(); return;
+    }
+    if (d.op === "fin_hover") {
+      finHover = d.slot || "";
+      syncCursor();
+      paintRoomHover();
+      return;
+    }
+    if (d.op === "rows") {
+      if (d.first) rows = {};
+      (d.list || []).forEach(function (r) { rows[r[ID]] = r; });
+      if (d.done) paint();
+      if (d.err) AUI.toast($("toasts"), T("fm_load", "Couldn't load your furniture. Close and try again."), "warn");
+      return;
+    }
+    if (d.op === "row") { rows[d.row[ID]] = d.row; paintTray(); paintBar(); paintHoldDock(); paintTouchCtrl(); paintHints(); return; }
+    if (d.op === "gone") { delete rows[d.id]; paintTray(); paintBar(); paintHoldDock(); paintTouchCtrl(); paintHints(); return; }
+    if (d.op === "state") { st = d; if (!st.hold) whyKey = ""; paint(); return; }
+    if (d.op === "hover") { furnHover = d.id || 0; syncCursor(); return; }
+    if (d.op === "why") { whyKey = d.why || ""; paintWhy(); return; }
+    if (d.op === "deny") {
+      if (d.text) AUI.toast($("toasts"), String(d.text), "warn");
+      else if (d.why) AUI.toast($("toasts"), T("fm_why_" + d.why, d.why), "warn");
+      var w = $("why");
+      w.classList.remove("is-shake"); void w.offsetWidth; w.classList.add("is-shake");
+      return;
+    }
+    if (d.op === "at") {
+      if (fs.on || AUI.touch) return;
+      var b = $("bar"), half = b.offsetWidth / 2, h = b.offsetHeight;
+      var top = $("tray").getBoundingClientRect().top - 48;
+      b.style.visibility = d.vis ? "" : "hidden";
+      b.style.left = Math.max(half + 8, Math.min(innerWidth - half - 8, d.x * innerWidth)) + "px";
+      b.style.top = Math.max(h + 80, Math.min(top, d.y * innerHeight - 14)) + "px";
+    }
+  });
+
+  /* ---------- to the game: pointer (mouse) + touch gestures ---------- */
+  function pos(e) { mouse.x = e.clientX; mouse.y = e.clientY; }
+  function sendMove(over) { send("move", { x: mouse.x / innerWidth, y: mouse.y / innerHeight, over: over }); }
+  var frame = 0;
+  var tFingers = {}, tMode = "idle", tOne = null, tTwoIds = null;
+  var tLastX = 0, tLastY = 0, tCurX = 0, tCurY = 0, tFrame = 0;
+  var tMx = 0, tMy = 0, tDist = 0, tTwoFrame = 0;
+
+  function tIds() { return Object.keys(tFingers); }
+  function tFlushMove() {
+    if (tFrame) { cancelAnimationFrame(tFrame); tFrame = 0; }
+    if (tMode !== "drag") return;
+    var h = innerHeight || 1;
+    var dx = (tCurX - tLastX) / h, dy = (tCurY - tLastY) / h;
+    if (dx === 0 && dy === 0) return;
+    tLastX = tCurX; tLastY = tCurY;
+    send("tmove", { x: tCurX / (innerWidth || 1), y: tCurY / h, dx: dx, dy: dy });
+  }
+  function tTwoMetrics() {
+    var a = tFingers[tTwoIds[0]], b = tFingers[tTwoIds[1]];
+    return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y) };
+  }
+  function tFlushTwo() {
+    if (tTwoFrame) { cancelAnimationFrame(tTwoFrame); tTwoFrame = 0; }
+    if (tMode !== "two" || !tTwoIds || !tFingers[tTwoIds[0]] || !tFingers[tTwoIds[1]]) return;
+    var m = tTwoMetrics(), h = innerHeight || 1;
+    var dx = (m.mx - tMx) / h, dy = (m.my - tMy) / h, dd = (m.d - tDist) / h;
+    if (dx !== 0 || dy !== 0) { tMx = m.mx; tMy = m.my; send("pan", { dx: dx, dy: dy }); }
+    if (dd !== 0) { tDist = m.d; send("pinch", { d: dd }); }
+  }
+  function tStartTwo(idA, idB) {
+    if (tMode === "drag") { tFlushMove(); send("tup", {}); }
+    tOne = null;
+    tTwoIds = [idA, idB];
+    var m = tTwoMetrics();
+    tMx = m.mx; tMy = m.my; tDist = m.d;
+    tMode = "two";
+  }
+  function tReset() {
+    if (tFrame) { cancelAnimationFrame(tFrame); tFrame = 0; }
+    if (tTwoFrame) { cancelAnimationFrame(tTwoFrame); tTwoFrame = 0; }
+    if (tMode === "drag") send("tup", {});
+    tFingers = {}; tOne = null; tTwoIds = null; tMode = "idle";
+  }
+  function tDown(e) {
+    e.preventDefault();
+    try { world.setPointerCapture(e.pointerId); } catch (err) {}
+    var id = String(e.pointerId);
+    tFingers[id] = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY };
+    var ids = tIds();
+    if (tMode === "idle") {
+      tMode = "one";
+      tOne = id;
+    } else if (tMode === "one" || tMode === "drag") {
+      if (tOne && tFingers[tOne] && id !== tOne) tStartTwo(tOne, id);
+      else if (ids.length >= 2) tStartTwo(ids[0], ids[1]);
+    }
+  }
+  function tMove(e) {
+    var id = String(e.pointerId), f = tFingers[id];
+    if (!f) return;
+    f.x = e.clientX; f.y = e.clientY;
+    if (tMode === "one" && id === tOne) {
+      if (Math.hypot(f.x - f.sx, f.y - f.sy) > 0.6 * remPx()) {
+        tMode = "drag";
+        tLastX = f.x; tLastY = f.y; tCurX = f.x; tCurY = f.y;
+        send("tdown", { x: f.sx / (innerWidth || 1), y: f.sy / (innerHeight || 1) });
+        countHintUse();
+      }
+      return;
+    }
+    if (tMode === "drag" && id === tOne) {
+      tCurX = f.x; tCurY = f.y;
+      if (!tFrame) tFrame = requestAnimationFrame(function () { tFrame = 0; tFlushMove(); });
+      return;
+    }
+    if (tMode === "two" && tTwoIds && (id === tTwoIds[0] || id === tTwoIds[1])) {
+      if (!tTwoFrame) tTwoFrame = requestAnimationFrame(function () { tTwoFrame = 0; tFlushTwo(); });
+    }
+  }
+  function tUp(e, cancelled) {
+    var id = String(e.pointerId), f = tFingers[id];
+    if (!f) return;
+    if (tMode === "one" && id === tOne) {
+      delete tFingers[id]; tOne = null; tMode = "idle";
+      if (!cancelled) {
+        send("tap", { x: f.sx / (innerWidth || 1), y: f.sy / (innerHeight || 1) });
+        countHintUse();
+      }
+      return;
+    }
+    if (tMode === "drag" && id === tOne) {
+      if (!cancelled) { tCurX = e.clientX; tCurY = e.clientY; }
+      tFlushMove();
+      delete tFingers[id]; tOne = null; tMode = "idle";
+      send("tup", {});
+      return;
+    }
+    if (tMode === "two" && tTwoIds && (id === tTwoIds[0] || id === tTwoIds[1])) {
+      tFlushTwo();
+      delete tFingers[id];
+      tTwoIds = null;
+      tMode = tIds().length ? "wait" : "idle";
+      return;
+    }
+    delete tFingers[id];
+    if (tMode === "wait" && !tIds().length) tMode = "idle";
+  }
+
+  world.addEventListener("pointermove", function (e) {
+    if (e.pointerType === "touch") { tMove(e); return; }
+    if (press && press.b === 2) { send("look", { dx: e.movementX, dy: e.movementY }); return; }
+    pos(e);
+    if (press && press.b === 0 && !press.drag && !st.hold && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
+      press.drag = true;
+      send("grab");
+    }
+    paintWhy();
+    if (!frame) frame = requestAnimationFrame(function () { frame = 0; sendMove(true); });
+  });
+  world.addEventListener("pointerleave", function (e) { if (e.pointerType === "touch") return; if (!press) sendMove(false); });
+  world.addEventListener("pointerdown", function (e) {
+    if (e.pointerType === "touch") { tDown(e); return; }
+    e.preventDefault();
+    world.focus();
+    if (press) return;
+    pos(e);
+    sendMove(true);
+    press = { id: e.pointerId, b: e.button === 1 ? 2 : e.button, x: e.clientX, y: e.clientY, drag: false };
+    world.setPointerCapture(e.pointerId);
+    if (press.b === 2) world.classList.add("is-look");
+  });
+  function release(e) {
+    if (e.pointerType === "touch") { tUp(e, e.type === "pointercancel"); return; }
+    if (!press || e.pointerId !== press.id) return;
+    var p = press;
+    press = null;
+    world.classList.remove("is-look");
+    if (p.b === 0) {
+      pos(e);
+      sendMove(true);
+      send(p.drag ? "drop" : "click", { shift: e.shiftKey });
+    }
+  }
+  world.addEventListener("pointerup", release);
+  world.addEventListener("pointercancel", release);
+  world.addEventListener("wheel", function (e) { send("wheel", { d: Math.sign(e.deltaY) }); }, { passive: true });
+  window.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+  /* ---------- touch stick + lift ---------- */
+  var stickEl = $("stick"), stickKnob = $("stickKnob");
+  var stickId = null, stickCx = 0, stickCy = 0, stickR = 1, stickFrame = 0;
+  var stickPendX = 0, stickPendY = 0, stickSentX = 0, stickSentY = 0, stickCounted = false;
+  function r3(v) { v = Math.round(v * 1000) / 1000; return v === 0 ? 0 : v; }
+  function stickFlush() {
+    if (stickFrame) { cancelAnimationFrame(stickFrame); stickFrame = 0; }
+    if (stickPendX !== stickSentX || stickPendY !== stickSentY) {
+      stickSentX = stickPendX; stickSentY = stickPendY;
+      send("stick", { x: stickSentX, y: stickSentY });
+    }
+  }
+  function stickApply(cx, cy) {
+    var dx = cx - stickCx, dy = cy - stickCy;
+    var nx = dx / stickR, ny = dy / stickR;
+    var mag = Math.hypot(nx, ny);
+    if (mag > 1) { nx /= mag; ny /= mag; mag = 1; }
+    stickKnob.style.transform = "translate(" + toRem(nx * stickR) + "," + toRem(ny * stickR) + ")";
+    var ox = 0, oy = 0;
+    if (mag >= 0.12) {
+      var s = (mag - 0.12) / 0.88;
+      ox = r3((nx / mag) * s);
+      oy = r3((-ny / mag) * s);
+      if (!stickCounted) { stickCounted = true; countHintUse(); }
+    }
+    stickPendX = ox; stickPendY = oy;
+    if (!stickFrame) stickFrame = requestAnimationFrame(function () { stickFrame = 0; stickFlush(); });
+  }
+  function stickEnd(e) {
+    if (stickId === null || (e && e.pointerId !== stickId)) return;
+    if (e) e.stopPropagation();
+    stickId = null; stickCounted = false;
+    stickEl.classList.remove("is-on");
+    stickKnob.style.transform = "";
+    if (stickFrame) { cancelAnimationFrame(stickFrame); stickFrame = 0; }
+    stickPendX = 0; stickPendY = 0;
+    if (stickSentX !== 0 || stickSentY !== 0) {
+      stickSentX = 0; stickSentY = 0;
+      send("stick", { x: 0, y: 0 });
+    }
+  }
+  stickEl.addEventListener("pointerdown", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (stickId !== null) return;
+    stickId = e.pointerId; stickCounted = false;
+    try { stickEl.setPointerCapture(e.pointerId); } catch (err) {}
+    var rect = stickEl.getBoundingClientRect();
+    stickCx = rect.left + rect.width / 2;
+    stickCy = rect.top + rect.height / 2;
+    stickR = Math.max(1, (rect.width - stickKnob.offsetWidth) / 2);
+    stickEl.classList.add("is-on");
+    stickApply(e.clientX, e.clientY);
+  });
+  stickEl.addEventListener("pointermove", function (e) {
+    if (e.pointerId !== stickId) return;
+    e.preventDefault(); e.stopPropagation();
+    stickApply(e.clientX, e.clientY);
+  });
+  stickEl.addEventListener("pointerup", stickEnd);
+  stickEl.addEventListener("pointercancel", stickEnd);
+
+  var liftId = null, liftVal = 0;
+  function liftStop(e) {
+    if (liftId === null || (e && e.pointerId !== liftId)) return;
+    if (e) e.stopPropagation();
+    liftId = null;
+    $("bUp").classList.remove("is-on");
+    $("bDown").classList.remove("is-on");
+    if (liftVal !== 0) { liftVal = 0; send("lift", { v: 0 }); }
+  }
+  function bindLift(btn, val) {
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (liftId !== null) return;
+      liftId = e.pointerId; liftVal = val;
+      try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+      btn.classList.add("is-on");
+      send("lift", { v: val });
+    });
+    btn.addEventListener("pointerup", liftStop);
+    btn.addEventListener("pointercancel", liftStop);
+  }
+  bindLift($("bUp"), 1);
+  bindLift($("bDown"), -1);
+
+  /* ---------- prevent scroll gesture from clicking a tile/chip ---------- */
+  function bindScrollGuard(el) {
+    var sx = 0, sy = 0, pid = null, moved = false;
+    el.addEventListener("pointerdown", function (e) {
+      if (e.pointerType !== "touch") return;
+      pid = e.pointerId; sx = e.clientX; sy = e.clientY; moved = false; el.__skipClick = 0;
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (e.pointerType !== "touch" || e.pointerId !== pid || moved) return;
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) > 0.5 * remPx()) moved = true;
+    });
+    el.addEventListener("pointerup", function (e) {
+      if (e.pointerType !== "touch" || e.pointerId !== pid) return;
+      pid = null;
+      if (moved) el.__skipClick = Date.now() + 250;
+    });
+    el.addEventListener("pointercancel", function (e) {
+      if (e.pointerType !== "touch" || e.pointerId !== pid) return;
+      pid = null;
+      el.__skipClick = Date.now() + 250;
+    });
+  }
+  var scrollGuards = [$("strip"), $("cats"), $("rooms")];
+  scrollGuards.forEach(bindScrollGuard);
+
+  /* ---------- keys ---------- */
+  function onKey(e, down) {
+    if (e.target === $("q")) {
+      if (down && (e.code === "Escape" || e.code === "Enter")) { e.preventDefault(); world.focus(); }
+      return;
+    }
+    if (e.code === "Tab" || e.altKey || e.code === "AltLeft" || (e.ctrlKey && /Key[ZY]/.test(e.code)) || e.code === "Escape") e.preventDefault();
+    send("key", { code: e.code, down: down, rep: e.repeat, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
+  }
+  window.addEventListener("keydown", function (e) { onKey(e, true); }, true);
+  window.addEventListener("keyup", function (e) { onKey(e, false); }, true);
+  window.addEventListener("blur", function () { tReset(); stickEnd(null); liftStop(null); send("blur"); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { tReset(); stickEnd(null); liftStop(null); } });
+
+  /* ---------- buttons ---------- */
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    for (var i = 0; i < scrollGuards.length; i++) {
+      if (scrollGuards[i].contains(b) && scrollGuards[i].__skipClick > Date.now()) {
+        scrollGuards[i].__skipClick = 0;
+        return;
+      }
+    }
+    if (b.dataset.mode) {
+      send("fin_on", { on: b.dataset.mode === "fin" });
+    } else if (b.dataset.slot != null) {
+      send("fin_slot", { slot: b.dataset.slot === fs.slot ? "" : b.dataset.slot });
+    } else if (b.dataset.fin != null) {
+      if (!fs.busy) send("fin_try", { key: b.dataset.fin });
+    } else if (b.dataset.take) {
+      var id = Number(b.dataset.take);
+      if (rows[id] && b.classList.contains("is-on")) send("cancel");
+      else if (AUI.touch) send("take", { id: id, touch: true });
+      else send("take", { id: id });
+    } else if (b.dataset.cat) { cat = b.dataset.cat; paintTray(); }
+    else if (b.dataset.tint != null) send("tint", { color: Number(b.dataset.tint) });
+    else if (b.id === "trayFold") { folded = !folded; paintTray(); paintTouchCtrl(); paintFinBar(); return; }
+    else if (b.id === "hCancel") send("cancel");
+    else if (b.id === "hTurn") send("turn", { deg: 45 });
+    else if (b.id === "hNext") send("confirm", { again: true });
+    else if (b.id === "hPlace") send("confirm", { again: false });
+    else if (b.id === "undo") send("undo");
+    else if (b.id === "redo") send("redo");
+    else if (b.id === "build") send("panel", { tab: "build" });
+    else if (b.id === "finBuy") send("fin_buy", {});
+    else if (b.id === "finCancel") send("fin_cancel", {});
+    else if (b.id === "done") send("close");
+    else if (b.id === "bMove") send("grabsel");
+    else if (b.id === "bTurn") send("turn", { deg: 45 });
+    else if (b.id === "bStore") send("store");
+    if (!AUI.touch) world.focus();       // keys keep flying the camera
+  });
+  AUI.hold($("bSell"), "quick", function () { if (st.sel) send("sell", { id: st.sel }); });
+  $("q").addEventListener("input", function () { q = this.value; paintTray(); });
+  $("q").addEventListener("focus", function () { send("blur"); });
+  $("strip").addEventListener("wheel", function (e) { this.scrollLeft += e.deltaY; }, { passive: true });
+  $("rooms").addEventListener("wheel", function (e) {
+    if (e.deltaY && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+      this.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
+  function sendSize() { send("size", { aspect: innerWidth / innerHeight }); }
+  window.addEventListener("resize", function () { sendSize(); paint(); });
+
+  paint();
+  AUI.ready();
+  sendSize();
+  send("ready");
+})();
+</script>
+</body>
+</html>

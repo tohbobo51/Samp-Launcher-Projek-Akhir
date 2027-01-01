@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.prop.cmd","payload":{"op":"close"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse Control</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board, .panel--sheet { --owner: #7A5C3A; }
+  .you { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+  .you-id { min-width: 0; flex: 1; overflow: hidden; }
+  .you-id .row-title, .you-id .row-meta {
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .you-id .row-meta { display: block; }
+  html[data-compact] .you-id .row-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .ov-span { grid-column: 1 / -1; }
+  .inspector-head > div { min-width: 0; flex: 1; }
+  .parts { font-family: var(--font-mono); font-size: var(--fs-cap); color: var(--text-3); }
+  .why { font-size: var(--fs-cap); color: var(--warn); }
+  .mod-card { display: grid; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--ink-2); }
+  .mod-card + .mod-card { margin-top: var(--s-2); }
+  .mod-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+  .mod-title { font-weight: 600; font-size: var(--fs-row); }
+  .addon-row {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
+    padding: var(--s-2) 0; border-top: 1px solid var(--line);
+  }
+  .addon-row:first-child { border-top: 0; }
+  .addon-id { min-width: 0; }
+  .addon-id .row-title { font-size: var(--fs-meta); }
+  .addon-id .row-meta { font-size: var(--fs-cap); }
+  html[data-compact] .toolbar { flex-wrap: nowrap; gap: var(--s-2); }
+  html[data-compact] .ov-grid { gap: var(--s-2); }
+  html[data-compact] .pad { padding: var(--s-2); }
+  html[data-compact] .ov-cards .card { padding: var(--s-2); }
+  html[data-compact] .ov-cards .card-label { margin-bottom: var(--s-1); }
+  html[data-compact] .ov-cards .card-sub {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" id="panel" role="dialog" aria-modal="true" aria-labelledby="wcTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="wcEyebrow">Warehouse · Control</p>
+        <h1 class="ph-title" id="wcTitle">Warehouse</h1>
+      </div>
+      <div class="ph-meters" id="meters">
+        <div class="meter">
+          <span class="meter-label" id="lblPower">Power left</span>
+          <span class="meter-value num" id="mPower">—</span>
+        </div>
+        <div class="meter">
+          <span class="meter-label" id="lblHeat">Heat</span>
+          <span class="meter-value num" id="mHeat">0</span>
+        </div>
+        <div class="meter" id="meterBays">
+          <span class="meter-label" id="lblBays">Bays</span>
+          <span class="meter-value num" id="mBays">0 / 0</span>
+        </div>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <nav class="rail" id="railNav" aria-label="Warehouse control">
+        <div class="rail-top">
+          <div class="you" id="sum"></div>
+        </div>
+        <div class="rail-list" id="rail"></div>
+      </nav>
+
+      <main class="pmain">
+        <div class="toolbar" id="tbMain">
+          <h2 class="toolbar-title" id="secTitle"></h2>
+          <span class="toolbar-count" id="secCount"></span>
+          <span class="toolbar-spacer"></span>
+          <div id="tbExtra"></div>
+        </div>
+        <div class="scroll" id="content"></div>
+      </main>
+
+      <aside class="inspector inspector--drawer is-empty" id="insp" aria-label="Bay">
+        <div class="inspector-head">
+          <button type="button" class="btn-icon inspector-back" id="inspBack" aria-label="Back"></button>
+          <div>
+            <h2 class="inspector-title" id="inspTitle"></h2>
+            <p class="inspector-sub" id="inspSub"></p>
+          </div>
+        </div>
+        <div class="inspector-body" id="inspBody"></div>
+        <div class="inspector-foot" id="inspFoot"></div>
+      </aside>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions" id="pfActions"></div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = {
+    id: 0,
+    title: "Warehouse",
+    wtype: "lockup",
+    wtypeLabel: "Lock-up",
+    ownerKind: "char",
+    famType: "",
+    canManage: false,
+    canFamDesignate: false,
+    canFamUndesignate: false,
+    powerCents: 0,
+    powerUnpaid: false,
+    powerLeft: 0,
+    powerCanPay: true,
+    heat: 0,
+    bays: [],
+    catalog: [],
+    addonDefs: {},
+    selectedBay: 1,
+    sel: 0,
+    view: "bays",
+    busy: false,
+    lastToast: "",
+    lastToastAt: 0
+  };
+
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  function sendCmd(op, extra) {
+    if (st.busy && op !== "close") return;
+    var body = { op: op, id: st.id };
+    if (extra) {
+      for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
+    }
+    AUI.rpc("rp.prop.cmd", body);
+    if (op !== "close") { st.busy = true; paint(); }
+  }
+
+  function fmtParts(parts) {
+    if (!Array.isArray(parts) || !parts.length) return AUI.tr("wc_no_parts", "No parts required");
+    var bits = [];
+    for (var i = 0; i < parts.length; i++) {
+      bits.push(parts[i].amount + "× " + parts[i].id);
+    }
+    return bits.join(", ");
+  }
+  function heatWord(h) {
+    if (h >= 70) return AUI.tr("wc_heat_hot", "Hot");
+    if (h >= 30) return AUI.tr("wc_heat_noticed", "Noticed");
+    return AUI.tr("wc_heat_quiet", "Quiet");
+  }
+  function powerLeftText(sec) {
+    sec = Math.max(0, Number(sec) || 0);
+    if (sec <= 0) return AUI.tr("wc_power_off", "Off");
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+    return h > 0 ? AUI.trf("wc_power_left_hm", "%d h %d min", h, m)
+      : AUI.trf("wc_power_left_m", "%d min", m);
+  }
+  function ownerLabel() {
+    if (st.ownerKind === "fam")
+      return st.famType
+        ? AUI.trf("wc_owner_family_type", "Family · %s", st.famType)
+        : AUI.tr("wc_owner_family", "Family");
+    if (st.ownerKind === "org") return AUI.tr("wc_owner_company", "Company");
+    return AUI.tr("wc_owner_personal", "Personal");
+  }
+  function bayUsed() {
+    var n = 0;
+    for (var i = 0; i < st.bays.length; i++) if (st.bays[i].mod) n++;
+    return n;
+  }
+  function legalCount() {
+    var n = 0;
+    for (var i = 0; i < st.bays.length; i++) {
+      if (st.bays[i].mod && st.bays[i].mod.legal) n++;
+    }
+    return n;
+  }
+  // Add-ons of a bay module: per-kind definitions (addon_defs) + its installed keys.
+  function addonsOf(m) {
+    var defs = st.addonDefs[m.kind] || [];
+    var have = Array.isArray(m.addons) ? m.addons : [];
+    return defs.map(function (ad) {
+      return { key: ad.key, label: ad.label, parts: ad.parts,
+        power_cents_day: ad.power_cents_day, installed: have.indexOf(ad.key) >= 0 };
+    });
+  }
+  function modLabel(m) {
+    return m ? m.label : AUI.tr("wc_bay_empty", "Empty");
+  }
+  function modPaused(b) {
+    if (!b.mod) return false;
+    if (!(Number(b.mod.power_cents_day) > 0)) return false;
+    return st.powerUnpaid || st.powerLeft <= 0;
+  }
+  function curBay() {
+    for (var i = 0; i < st.bays.length; i++) if (st.bays[i].n === st.sel) return st.bays[i];
+    return null;
+  }
+  function initials(n) {
+    var p = String(n || "").trim().split(/\s+/);
+    return ((p[0] && p[0].charAt(0)) || "") + ((p[p.length - 1] && p[p.length - 1].charAt(0)) || "");
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("package");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("inspBack").innerHTML = AUI.icon("chevron-left");
+    $("inspBack").setAttribute("aria-label", AUI.tr("aria_back", "Back"));
+    $("lblPower").textContent = AUI.tr("wc_meter_power", "Power left");
+    $("lblHeat").textContent = AUI.tr("wc_meter_heat", "Heat");
+    $("lblBays").textContent = AUI.tr("wc_meter_bays", "Bays");
+    $("railNav").setAttribute("aria-label", AUI.tr("wc_rail_aria", "Warehouse control"));
+    $("insp").setAttribute("aria-label", AUI.tr("wc_insp_aria", "Bay"));
+    document.title = AUI.tr("doc_title", "Warehouse");
+  }
+
+  function paintHeader() {
+    $("wcEyebrow").textContent = (st.wtypeLabel || st.wtype) + " · " + ownerLabel() +
+      " · " + AUI.tr("wc_control", "Control");
+    $("wcTitle").textContent = st.title || AUI.tr("title", "Warehouse");
+    $("mPower").textContent = powerLeftText(st.powerLeft);
+    $("mHeat").textContent = String(Math.round(Number(st.heat) || 0));
+    $("mBays").textContent = bayUsed() + " / " + st.bays.length;
+  }
+
+  function paintYou() {
+    var meta = (st.wtypeLabel || st.wtype) + " · " +
+      AUI.trf("wc_bays_used", "%d of %d used", bayUsed(), st.bays.length);
+    $("sum").innerHTML =
+      '<div class="avatar">' + AUI.esc(initials(st.title)) +
+        '<span class="dot ' + (powerOn() ? "dot--ok" : "dot--warn") + '"></span></div>' +
+      '<div class="you-id"><div class="row-title">' + AUI.esc(ownerLabel()) + '</div>' +
+      '<div class="row-meta"><span>' + AUI.esc(meta) + "</span></div></div>";
+  }
+  function railPower() {
+    var sec = Math.max(0, Number(st.powerLeft) || 0);
+    if (sec <= 0) return AUI.tr("wc_power_off", "Off");
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+    return h > 0 ? AUI.trf("wc_power_left_short", "%dh", h) : AUI.trf("wc_power_left_short_m", "%dm", m);
+  }
+  function powerOn() {
+    return !st.powerUnpaid && st.powerLeft > 0;
+  }
+
+  function paintRail() {
+    $("rail").innerHTML = [
+      { id: "overview", label: AUI.tr("wc_view_overview", "Overview"), icon: "layout-dashboard", n: "" },
+      { id: "bays", label: AUI.tr("wc_view_bays", "Bays"), icon: "package",
+        n: bayUsed() + "/" + st.bays.length },
+      { id: "power", label: AUI.tr("wc_view_power", "Power"), icon: "zap",
+        n: railPower() }
+    ].map(function (it) {
+      return '<button type="button" class="rail-item" data-view="' + it.id +
+        '" aria-current="' + (st.view === it.id) + '">' +
+        AUI.icon(it.icon) + '<span class="rail-label">' + AUI.esc(it.label) + "</span>" +
+        (it.n ? '<span class="rail-count">' + AUI.esc(it.n) + "</span>" : "") + "</button>";
+    }).join("");
+  }
+
+  function ovCard(icon, label, figure, sub) {
+    return '<div class="card"><p class="card-label">' + AUI.icon(icon, "i--sm") +
+      AUI.esc(label) + '</p><div class="card-figure">' + figure + "</div>" +
+      '<p class="card-sub">' + AUI.esc(sub) + "</p></div>";
+  }
+
+  function paintOverview() {
+    var empty = st.bays.length - bayUsed();
+    var html = '<div class="pad"><div class="ov-grid ov-cards">' +
+      ovCard("zap", AUI.tr("wc_view_power", "Power"), AUI.esc(powerLeftText(st.powerLeft)),
+        AUI.trf("wc_power_day", "%s / day", AUI.money(st.powerCents))) +
+      ovCard("flame", AUI.tr("wc_meter_heat", "Heat"), String(Math.round(Number(st.heat) || 0)),
+        heatWord(Math.round(Number(st.heat) || 0))) +
+      ovCard("package", AUI.tr("wc_view_bays", "Bays"),
+        bayUsed() + " <small>/ " + st.bays.length + "</small>",
+        AUI.trf("wc_bays_free", "%d empty", empty)) +
+      ovCard("wrench", AUI.tr("wc_legal", "Legal"),
+        String(legalCount()) + " <small>/ " + bayUsed() + "</small>",
+        AUI.trf("wc_illegal_n", "%d illegal", bayUsed() - legalCount())) +
+      ovCard("crown", AUI.tr("wc_ownership", "Ownership"), AUI.esc(ownerLabel()),
+        st.canManage ? AUI.tr("wc_manage_yes", "You manage modules") : AUI.tr("wc_manage_no", "Read only")) +
+      "</div>";
+    if (st.powerUnpaid || (st.powerCents > 0 && !powerOn())) {
+      html += '<div class="notice notice--warn" style="margin-top:var(--s-3)">' +
+        AUI.icon("triangle-alert") + "<div>" +
+        AUI.esc(AUI.tr("wc_power_line_off", "Power is off: modules are paused until someone pays.")) +
+        "</div></div>";
+    } else if (st.powerCents > 0 && !st.powerCanPay) {
+      html += '<div class="notice notice--info" style="margin-top:var(--s-3)">' +
+        AUI.icon("info") + "<div>" +
+        AUI.esc(AUI.tr("wc_power_rule", "You can pay up to 7 days ahead.")) +
+        "</div></div>";
+    }
+    $("content").innerHTML = html + "</div>";
+  }
+
+  function bayRow(b) {
+    var m = b.mod;
+    var paused = modPaused(b);
+    var badge = !m
+      ? '<span class="badge badge--quiet">' + AUI.esc(AUI.tr("wc_empty", "Empty")) + "</span>"
+      : (m.legal
+        ? '<span class="badge badge--ok">' + AUI.esc(AUI.tr("wc_legal", "Legal")) + "</span>"
+        : '<span class="badge badge--danger">' + AUI.esc(AUI.tr("wc_illegal", "Illegal")) + "</span>");
+    var meta = [];
+    if (m) {
+      if (Number(m.power_cents_day) > 0)
+        meta.push('<span>' + AUI.esc(AUI.money(m.power_cents_day) + "/day") + "</span>");
+      if (m.fill_max)
+        meta.push("<span>" + AUI.esc(AUI.trf("wc_fill", "%s: %d/%d",
+          m.fill_label || AUI.tr("wc_stored", "Stored"), Number(m.fill) || 0, m.fill_max)) + "</span>");
+      if (paused)
+        meta.push('<span class="badge badge--warn">' +
+          AUI.esc(AUI.tr("wc_paused", "Unpowered · paused")) + "</span>");
+    } else {
+      meta.push("<span>" + AUI.esc(AUI.tr("wc_pick_install", "Install a module")) + "</span>");
+    }
+    return '<button type="button" class="row" data-bay="' + b.n + '" aria-selected="' +
+      (st.sel === b.n) + '">' +
+      '<div class="row-media">' + AUI.icon(m ? "wrench" : "plus") + "</div>" +
+      '<div class="row-body"><span class="row-title">' +
+        AUI.esc(AUI.trf("wc_bay", "Bay %d", b.n)) + " · " + AUI.esc(modLabel(m)) + "</span>" +
+      '<div class="row-meta">' + meta.join("") + "</div></div>" +
+      '<div class="row-action">' + badge + '<span class="row-chev">' +
+        AUI.icon("chevron-right", "i--sm") + "</span></div></button>";
+  }
+
+  function paintBays() {
+    if (!st.bays.length) {
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' +
+        AUI.icon("package", "i--lg") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("wc_bays_empty_title", "No bays")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("wc_bays_empty_text", "This warehouse type has no module bays.")) +
+        "</p></div>";
+      return;
+    }
+    var rows = "";
+    for (var i = 0; i < st.bays.length; i++) rows += bayRow(st.bays[i]);
+    $("content").innerHTML = '<div class="list">' + rows + "</div>";
+  }
+
+  function powerBreakdown() {
+    var rows = [];
+    for (var i = 0; i < st.bays.length; i++) {
+      var m = st.bays[i].mod;
+      if (!m) continue;
+      if (Number(m.power_cents_day) > 0) {
+        rows.push({ label: AUI.trf("wc_bay", "Bay %d", st.bays[i].n) + " · " + m.label,
+          cents: Number(m.power_cents_day) });
+      }
+      var al = addonsOf(m);
+      for (var j = 0; j < al.length; j++) {
+        if (al[j].installed && Number(al[j].power_cents_day) > 0) {
+          rows.push({ label: AUI.trf("wc_bay", "Bay %d", st.bays[i].n) + " · " + al[j].label,
+            cents: Number(al[j].power_cents_day) });
+        }
+      }
+    }
+    if (!rows.length) {
+      return '<div class="empty" style="min-height:0;padding:var(--s-4) 0"><p class="empty-text">' +
+        AUI.esc(AUI.tr("wc_power_no_load", "No modules draw power.")) + "</p></div>";
+    }
+    var html = '<div class="list">';
+    for (var r = 0; r < rows.length; r++) {
+      html += '<div class="row"><div class="row-body"><span class="row-title">' +
+        AUI.esc(rows[r].label) + "</span></div>" +
+        '<div class="row-value">' + AUI.esc(AUI.money(rows[r].cents)) + "<small>" +
+        AUI.esc(AUI.tr("wc_per_day", "per day")) + "</small></div></div>";
+    }
+    html += '<div class="row"><div class="row-body"><span class="row-title">' +
+      AUI.esc(AUI.tr("wc_total", "Total")) + "</span></div>" +
+      '<div class="row-value">' + AUI.esc(AUI.money(st.powerCents)) + "<small>" +
+      AUI.esc(AUI.tr("wc_per_day", "per day")) + "</small></div></div>";
+    return html + "</div>";
+  }
+
+  function paintPower() {
+    var blocked = st.powerCents > 0 && !st.powerCanPay;
+    var html = '<div class="pad"><div class="ov-grid ov-cards">' +
+      ovCard("banknote", AUI.tr("wc_cost_day", "Cost per day"), AUI.esc(AUI.money(st.powerCents)),
+        AUI.tr("wc_charged_day", "Billed one day at a time")) +
+      ovCard("clock", AUI.tr("wc_time_left", "Time left"), AUI.esc(powerLeftText(st.powerLeft)),
+        powerOn() ? AUI.tr("wc_power_running", "Modules run") : AUI.tr("wc_power_stopped", "Modules paused")) +
+      ovCard("zap", AUI.tr("wc_status", "Status"),
+        AUI.esc(powerOn() ? AUI.tr("wc_power_status_on", "On") : AUI.tr("wc_power_status_off", "Off")),
+        AUI.trf("wc_heat_line", "Heat %d · %s", Math.round(Number(st.heat) || 0),
+          heatWord(Math.round(Number(st.heat) || 0)))) +
+      "</div>" +
+      '<p class="section-title">' + AUI.esc(AUI.tr("wc_draw", "Draw")) + "</p>" +
+      powerBreakdown() +
+      '<div class="notice ' + (blocked ? "notice--warn" : "notice--info") +
+        '" style="margin-top:var(--s-3)">' + AUI.icon(blocked ? "clock" : "info") + "<div>" +
+        AUI.esc(blocked
+          ? AUI.tr("wc_power_rule_blocked", "Power is paid as far ahead as possible (7 days).")
+          : AUI.tr("wc_power_rule", "You can pay up to 7 days ahead.")) +
+      "</div></div>";
+    if (st.powerCents > 0) {
+      html += '<div style="margin-top:var(--s-3)"><button type="button" class="btn btn--block" id="btnPayPower2"' +
+        ((st.busy || !st.powerCanPay) ? " disabled" : "") +
+        ' title="' + AUI.esc(AUI.tr("wc_power_rule", "You can pay up to 7 days ahead.")) + '">' +
+        AUI.icon("zap", "i--sm") +
+        AUI.esc(AUI.trf("wc_power_pay", "Pay power · 1 day · %s", AUI.money(st.powerCents))) +
+        "</button></div>";
+    }
+    $("content").innerHTML = html + "</div>";
+  }
+
+  function paintContent() {
+    if (st.view === "overview") {
+      $("secTitle").textContent = AUI.tr("wc_view_overview", "Overview");
+      $("secCount").textContent = st.wtypeLabel || st.wtype;
+      paintOverview();
+    } else if (st.view === "power") {
+      $("secTitle").textContent = AUI.tr("wc_view_power", "Power");
+      $("secCount").textContent = st.powerCents > 0
+        ? AUI.trf("wc_power_day", "%s / day", AUI.money(st.powerCents))
+        : AUI.tr("wc_power_no_load", "No modules draw power.");
+      paintPower();
+    } else {
+      $("secTitle").textContent = AUI.tr("wc_view_bays", "Bays");
+      $("secCount").textContent = AUI.trf("wc_bays_used", "%d of %d used",
+        bayUsed(), st.bays.length);
+      paintBays();
+    }
+  }
+
+  function catalogCard(m, bayN) {
+    var badge = m.legal
+      ? '<span class="badge badge--ok">' + AUI.esc(AUI.tr("wc_legal", "Legal")) + "</span>"
+      : '<span class="badge badge--danger">' +
+        AUI.esc(m.archetype === "any_fam"
+          ? AUI.tr("wc_any_family", "Any family")
+          : AUI.tr("wc_illegal", "Illegal")) + "</span>";
+    var why = "";
+    if (!st.canManage) why = AUI.tr("wc_no_perm", "No permission to install modules here.");
+    else if (!m.allowed && m.reason) why = m.reason;
+    var html = '<div class="mod-card">' +
+      '<div class="mod-head"><span class="mod-title">' + AUI.esc(m.label) + "</span>" + badge + "</div>" +
+      '<div class="row-meta"><span>' + AUI.esc(AUI.money(m.power_cents_day || 0) + "/day") + "</span>" +
+      (Number(m.heat) > 0 ? "<span>" + AUI.esc(AUI.trf("wc_heat_plus", "Heat +%d", m.heat)) + "</span>" : "") +
+      "</div>" +
+      '<div class="parts">' + AUI.esc(AUI.tr("wc_parts", "Parts (in locker)") + ": " + fmtParts(m.parts)) + "</div>" +
+      (why ? '<div class="why">' + AUI.esc(why) + "</div>" : "") +
+      '<div><button type="button" class="btn btn--sm" data-install="' + AUI.esc(m.kind) +
+      '" data-bay-install="' + bayN + '"' + ((!st.canManage || !m.allowed || st.busy) ? " disabled" : "") +
+      ">" + AUI.esc(AUI.trf("wc_install_in", "Install in Bay %d", bayN)) + "</button></div>" +
+      "</div>";
+    return html;
+  }
+
+  function paintInspector() {
+    var el = $("insp");
+    var b = curBay();
+    if (!b) { el.classList.add("is-empty"); return; }
+    el.classList.remove("is-empty");
+    var m = b.mod;
+    $("inspTitle").textContent = AUI.trf("wc_bay", "Bay %d", b.n) + " · " + modLabel(m);
+    $("inspSub").innerHTML = m
+      ? AUI.esc(m.legal ? AUI.tr("wc_legal", "Legal") : AUI.tr("wc_illegal", "Illegal")) +
+        " · " + AUI.esc(AUI.money(m.power_cents_day || 0) + "/day")
+      : AUI.esc(AUI.tr("wc_install_title", "Install a module"));
+
+    var compact = AUI.compact();
+    var block = compact ? " btn--block" : "";
+    var body = "";
+    var foot = "";
+
+    if (!m) {
+      var legal = [], illegal = [];
+      for (var i = 0; i < st.catalog.length; i++) {
+        if (st.catalog[i].legal) legal.push(st.catalog[i]);
+        else illegal.push(st.catalog[i]);
+      }
+      if (illegal.length) {
+        body += '<p class="section-title">' +
+          AUI.esc(AUI.trf("wc_illegal_sec", "Illegal (Badside) modules · Bay %d", b.n)) + "</p>";
+        for (var a = 0; a < illegal.length; a++) body += catalogCard(illegal[a], b.n);
+      }
+      if (legal.length) {
+        body += '<p class="section-title">' +
+          AUI.esc(AUI.trf("wc_legal_sec", "Legal modules · Bay %d", b.n)) + "</p>";
+        for (var c = 0; c < legal.length; c++) body += catalogCard(legal[c], b.n);
+      }
+      if (!st.catalog.length) {
+        body += '<div class="empty" style="min-height:0;padding:var(--s-4) 0"><p class="empty-text">' +
+          AUI.esc(AUI.tr("wc_no_catalog", "No modules can be installed here.")) + "</p></div>";
+      }
+      $("inspBody").innerHTML = body;
+      $("inspFoot").innerHTML = "";
+      return;
+    }
+
+    var paused = modPaused(b);
+    body += '<dl class="kv">' +
+      "<dt>" + AUI.esc(AUI.tr("wc_power", "Power")) + "</dt><dd>" +
+        AUI.esc(Number(m.power_cents_day) > 0
+          ? AUI.trf("wc_cost_per_day", "%s / day", AUI.money(m.power_cents_day))
+          : AUI.tr("wc_free", "none")) + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("wc_status", "Status")) + "</dt><dd>" +
+        AUI.esc(paused ? AUI.tr("wc_paused", "Unpowered · paused") : AUI.tr("wc_running", "Powered")) + "</dd>";
+    if (m.fill_max) {
+      body += "<dt>" + AUI.esc(m.fill_label || AUI.tr("wc_stored", "Stored")) + "</dt><dd>" +
+        AUI.esc((Number(m.fill) || 0) + " / " + m.fill_max) + "</dd>";
+    }
+    body += "</dl>";
+
+    var al = addonsOf(m);
+    if (al.length) {
+      body += '<p class="section-title">' + AUI.esc(AUI.tr("wc_addons", "Add-ons")) + "</p>";
+      for (var x = 0; x < al.length; x++) {
+        var ad = al[x];
+        var right = ad.installed
+          ? '<span class="badge badge--ok">' + AUI.esc(AUI.tr("wc_installed", "Installed")) + "</span>"
+          : '<button type="button" class="btn btn--sm" data-addon="' + AUI.esc(ad.key) + '"' +
+            ((!st.canManage || st.busy) ? " disabled" : "") + ">" +
+            AUI.esc(AUI.tr("wc_install", "Install")) + "</button>";
+        body += '<div class="addon-row"><div class="addon-id">' +
+          '<div class="row-title">' + AUI.esc(ad.label) + "</div>" +
+          '<div class="row-meta"><span>' + AUI.esc("+" + AUI.money(ad.power_cents_day || 0) + "/day") +
+          "</span><span>" + AUI.esc(fmtParts(ad.parts)) + "</span></div>" +
+          "</div>" + right + "</div>";
+      }
+    }
+    if (!st.canManage) {
+      body += '<p class="faint" style="margin-top:var(--s-2)">' +
+        AUI.esc(AUI.tr("wc_no_perm", "No permission to install modules here.")) + "</p>";
+    }
+
+    if (m.usable) {
+      foot += '<button type="button" class="btn' + block + '" data-use="' + b.n + '"' +
+        (st.busy ? " disabled" : "") + ">" +
+        AUI.esc(AUI.trf("wc_use", "Use %s", m.label)) + "</button>";
+    }
+    var removeBtn = st.canManage
+      ? '<button type="button" class="btn btn--danger' + block + '" data-remove="' + b.n + '"' +
+        (st.busy ? " disabled" : "") + ">" +
+        AUI.esc(AUI.tr("wc_remove", "Remove · 50% parts back")) + "</button>"
+      : "";
+    if (compact) {
+      $("inspBody").innerHTML = body + removeBtn;
+      $("inspFoot").innerHTML = foot;
+    } else {
+      $("inspBody").innerHTML = body;
+      $("inspFoot").innerHTML = foot + removeBtn;
+    }
+    var rm = $("inspBody").querySelector("[data-remove]") || $("inspFoot").querySelector("[data-remove]");
+    if (rm) {
+      AUI.hold(rm, "quick", function () {
+        if (st.busy) return;
+        sendCmd("mod_remove", { bay: Number(rm.dataset.remove) });
+      });
+    }
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    var pw;
+    if (st.powerCents <= 0) pw = AUI.tr("wc_power_no_load", "No modules draw power.");
+    else if (st.powerLeft > 0)
+      pw = AUI.trf("wc_power_line_paid", "Power paid for %s.", powerLeftText(st.powerLeft));
+    else pw = AUI.tr("wc_power_line_off", "Power is off: modules are paused until someone pays.");
+    var why = st.powerCents > 0 && !st.powerCanPay
+      ? AUI.tr("wc_power_rule_blocked", "Power is paid as far ahead as possible (7 days).")
+      : "";
+    info.innerHTML = (why
+      ? '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>"
+      : '<span class="pf-line">' + AUI.esc(pw) + "</span>") +
+      '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+
+    var acts = "";
+    if (st.powerCents > 0) {
+      acts += '<button type="button" class="btn btn--primary" id="btnPayPower"' +
+        ((st.busy || !st.powerCanPay) ? " disabled" : "") +
+        (st.powerCanPay ? "" : ' title="' +
+          AUI.esc(AUI.tr("wc_power_rule", "You can pay up to 7 days ahead.")) + '"') +
+        ">" + AUI.esc(AUI.trf("wc_power_pay", "Pay power · 1 day · %s", AUI.money(st.powerCents))) +
+        "</button>";
+    }
+    if (st.canFamDesignate) {
+      acts += '<button type="button" class="btn btn--ghost" id="btnFamWh"' +
+        (st.busy ? " disabled" : "") + ">" + AUI.esc(AUI.tr("wc_assign_fam", "Assign to Family")) + "</button>";
+    } else if (st.canFamUndesignate) {
+      acts += '<button type="button" class="btn btn--ghost" id="btnUnfamWh"' +
+        (st.busy ? " disabled" : "") + ">" +
+        AUI.esc(AUI.tr("wc_release_fam", "Release Family Warehouse")) + "</button>";
+    }
+    $("pfActions").innerHTML = acts;
+  }
+
+  function paint() {
+    paintStatic();
+    paintHeader();
+    paintYou();
+    paintRail();
+    paintContent();
+    paintInspector();
+    paintFooter();
+  }
+
+  function setView(v) {
+    st.view = v;
+    if (v !== "bays") st.sel = 0;
+    paint();
+    $("content").scrollTop = 0;
+  }
+
+  AUI.onMessage("rp_wh_ctrl", function (d) {
+    if (d.op === "close") { st.busy = false; return; }
+    if (d.op === "open" || d.op === "state") {
+      st.id = Number(d.id) || 0;
+      st.title = d.title || AUI.tr("title", "Warehouse");
+      st.wtype = d.warehouse_type || "lockup";
+      st.wtypeLabel = d.warehouse_type_label || st.wtype;
+      st.ownerKind = d.owner_kind || "char";
+      st.famType = d.fam_type || "";
+      st.canManage = !!d.can_manage;
+      st.canFamDesignate = !!d.can_fam_designate;
+      st.canFamUndesignate = !!d.can_fam_undesignate;
+      st.powerCents = Number(d.power_cents) || 0;
+      st.powerUnpaid = !!d.power_unpaid;
+      st.powerLeft = Number(d.power_left) || 0;
+      st.powerCanPay = d.power_can_pay !== false;
+      st.heat = Number(d.heat) || 0;
+      st.bays = Array.isArray(d.bays) ? d.bays : [];
+      st.catalog = Array.isArray(d.catalog) ? d.catalog : [];
+      st.addonDefs = (d.addon_defs && typeof d.addon_defs === "object") ? d.addon_defs : {};
+      if (d.bay != null && Number(d.bay) >= 1) {
+        st.selectedBay = Number(d.bay);
+        st.sel = Number(d.bay);
+      }
+      if (st.sel && !curBay()) st.sel = 0;
+      st.busy = false;
+      paint();
+      if (d.err && !recentToast(String(d.err))) AUI.toast($("toasts"), String(d.err), "warn");
+      else if (d.ok && !recentToast(String(d.ok))) AUI.toast($("toasts"), String(d.ok), "ok");
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "btnClose") { sendCmd("close"); return; }
+    if (b.dataset.view) { setView(b.dataset.view); return; }
+    if (b.dataset.bay) {
+      st.selectedBay = Number(b.dataset.bay);
+      st.sel = st.selectedBay;
+      if (st.view !== "bays") st.view = "bays";
+      paint();
+      return;
+    }
+    if (b.id === "inspBack") { st.sel = 0; paint(); return; }
+    if (b.dataset.install) {
+      sendCmd("mod_install", { bay: Number(b.dataset.bayInstall), kind: b.dataset.install });
+      return;
+    }
+    if (b.dataset.addon) {
+      sendCmd("mod_addon", { bay: st.selectedBay, addon: b.dataset.addon });
+      return;
+    }
+    if (b.dataset.use) { sendCmd("mod_use", { bay: Number(b.dataset.use) }); return; }
+    if (b.id === "btnPayPower" || b.id === "btnPayPower2") { sendCmd("power_pay"); return; }
+    if (b.id === "btnFamWh") { sendCmd("designate_fam"); return; }
+    if (b.id === "btnUnfamWh") { sendCmd("undesignate_fam"); return; }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (st.sel) { st.sel = 0; paint(); return; }
+      sendCmd("close");
+    }
+  }, true);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

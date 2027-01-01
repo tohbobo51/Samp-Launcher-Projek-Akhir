@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.prop.cmd","payload":{"op":"close"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board, .panel--sheet { --owner: #7A5C3A; max-height: min(40rem, 100%); }
+  .you { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+  .you-id { min-width: 0; flex: 1; overflow: hidden; }
+  .you-id .row-title, .you-id .row-meta {
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .you-id .row-meta { display: block; }
+  html[data-compact] .you-id .row-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .ov-span { grid-column: 1 / -1; }
+  .title-row { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
+  .title-row .ph-title {
+    min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .ph-id .field { width: 100%; margin-top: var(--s-1); }
+  .wh-note { margin-top: var(--s-4); }
+  .wh-caps { margin: var(--s-4) 0 0; font-size: var(--fs-meta); }
+  .deal { margin-top: var(--s-3); }
+  .store-bar { margin-top: var(--s-2); }
+  /* Staff strip: quiet ink-2 row at the top of the section. */
+  .wh-staff {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2);
+    margin-bottom: var(--s-3); padding: var(--s-1) var(--s-2);
+    border: 1px solid var(--line); border-radius: var(--r-2);
+    background: var(--ink-2); color: var(--text-2); font-size: var(--fs-meta);
+  }
+  .wh-staff .sid { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+  .wh-staff .sep { color: var(--text-3); }
+  .wh-staff .btn { margin-left: auto; }
+  html[data-compact] .toolbar { flex-wrap: nowrap; gap: var(--s-2); }
+  html[data-compact] .ov-grid { gap: var(--s-2); }
+  html[data-compact] .pad { padding: var(--s-2); }
+  html[data-compact] .ov-cards .card { padding: var(--s-2); }
+  html[data-compact] .ov-cards .card-label { margin-bottom: var(--s-1); }
+  html[data-compact] .ov-cards .card-sub {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" id="panel" role="dialog" aria-modal="true" aria-labelledby="whTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Property · Warehouse</p>
+        <div class="title-row" id="titleRow">
+          <h1 class="ph-title" id="whTitle"></h1>
+          <button type="button" class="btn-icon" id="btnRename" aria-label="Rename this warehouse" hidden></button>
+        </div>
+        <label class="field" id="renameWrap" hidden>
+          <input id="renameInput" type="text" maxlength="24" spellcheck="false" autocomplete="off"
+                 placeholder="Warehouse" aria-label="Warehouse name">
+        </label>
+      </div>
+      <div class="ph-meters" id="meters">
+        <div class="meter" id="meterBank">
+          <span class="meter-label" id="lblBank">Bank</span>
+          <span class="meter-value num cash" id="mBank"></span>
+        </div>
+        <div class="meter" id="meterStore">
+          <span class="meter-label" id="lblStore">Storage</span>
+          <span class="meter-value num" id="mStore"></span>
+        </div>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <nav class="rail" id="railNav" aria-label="Warehouse">
+        <div class="rail-top">
+          <div class="you" id="you"></div>
+        </div>
+        <div class="rail-list" id="rail"></div>
+      </nav>
+
+      <main class="pmain">
+        <div class="toolbar" id="tbMain">
+          <h2 class="toolbar-title" id="secTitle"></h2>
+          <span class="toolbar-count" id="secCount"></span>
+          <span class="toolbar-spacer"></span>
+          <div id="tbExtra"></div>
+        </div>
+        <div class="scroll" id="content"></div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--primary btn--lg" id="btnGo"></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ALIAS_MAX = 24;
+
+  var st = {
+    id: 0,
+    role: "unclaimed",
+    tenure: "unclaimed",
+    staff: "",
+    alias: "",
+    editing: false,
+    deal: "buy",
+    payAs: "char",
+    isCeo: false,
+    orgId: 0,
+    orgName: "",
+    orgBank: null,
+    orgWhCount: 0,
+    orgWhMax: 2,
+    bank: null,
+    buy: 0,
+    rent: 0,
+    vip: false,
+    ownedFreehold: 0,
+    ownedRent: 0,
+    maxFreehold: 1,
+    maxRent: 1,
+    stash: false,
+    usedKg: 0,
+    usedSlots: 0,
+    capacityKg: 0,
+    maxSlots: 0,
+    canBuy: false,
+    canRent: false,
+    canRenew: false,
+    canRename: false,
+    canDesignate: false,
+    canUndesignate: false,
+    orgWarehouse: false,
+    carrying: null,
+    buyOrders: [],
+    haulJobs: [],
+    storageFrozen: false,
+    busy: false,
+    opened: false,
+    loading: true,
+    isStaff: false,
+    tier: 1,
+    warehouseType: "lockup",
+    warehouseTypeLabel: "Lock-up",
+    slots: 2,
+    canEnter: false,
+    keys: [],
+    ownerChar: 0,
+    ownerOrg: 0,
+    leaseUntil: 0,
+    graceDays: 3,
+    payment: "",
+    hint: "",
+    view: "overview",
+    viewSet: false,
+    lastToast: "",
+    lastToastAt: 0
+  };
+
+  function displayTitle() {
+    return st.alias || st.staff || AUI.tr("title", "Warehouse");
+  }
+  function isHolder() {
+    return st.role === "owner" || st.role === "member" || st.role === "keyed";
+  }
+  function singleMode() {
+    return !st.loading && (st.role === "unclaimed" || st.role === "other");
+  }
+  function statusLabel() {
+    if (st.storageFrozen && st.role === "owner") return AUI.tr("badge_grace", "Overdue");
+    if (st.role === "member" || (st.orgWarehouse && st.role === "owner"))
+      return AUI.tr("status_company", "Company");
+    if (st.role === "keyed") return AUI.tr("status_keyed", "Keyed");
+    if (st.role === "other") return AUI.tr("status_taken", "Taken");
+    if (st.tenure === "unclaimed" || st.role === "unclaimed") {
+      if (st.buy < 1 && st.rent < 1) return AUI.tr("status_off", "Not on offer");
+      return AUI.tr("status_sale", "For sale");
+    }
+    return AUI.tr("status_yours", "Yours");
+  }
+  function accessLabel() {
+    if (st.role === "owner")
+      return st.orgWarehouse ? AUI.tr("access_org", "Company vault") : AUI.tr("access_owner", "Owner");
+    if (st.role === "member") return AUI.tr("access_member", "Company access");
+    if (st.role === "keyed") return AUI.tr("access_keyed", "Key holder");
+    if (st.role === "other") return AUI.tr("access_other", "No access");
+    return AUI.tr("access_free", "Unclaimed");
+  }
+  function tenureLabel() {
+    if (st.tenure === "freehold") return AUI.tr("tenure_freehold", "freehold");
+    if (st.tenure === "rent") return AUI.tr("tenure_rent", "rented");
+    return AUI.tr("tenure_unclaimed", "unclaimed");
+  }
+  function typeLine() {
+    return (st.warehouseTypeLabel || st.warehouseType || AUI.tr("type_lockup", "Lock-up")) +
+      " · " + AUI.trf("tier_n", "Tier %d", st.tier);
+  }
+  function typeInfo() {
+    return (st.warehouseTypeLabel || st.warehouseType || "Lock-up") + " · " +
+      st.slots + " " + AUI.tr("bays", "bays");
+  }
+  function storageLine() {
+    return AUI.kg(st.usedKg) + " / " + AUI.kg(st.capacityKg);
+  }
+  function storagePct() {
+    var denom = st.capacityKg > 0 ? st.capacityKg : 1;
+    return Math.max(0, Math.min(100, (st.usedKg / denom) * 100));
+  }
+  function daysLeft() {
+    var unix = Number(st.leaseUntil) || 0;
+    if (unix <= 0) return 0;
+    return Math.max(0, Math.ceil((unix - Date.now() / 1000) / 86400));
+  }
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  // Staff strip: #id · warehouse · type, owner, Manage (opens /props on this row).
+  function staffStrip() {
+    if (!st.isStaff) return "";
+    var bits = ['<span class="sid">#' + st.id + "</span>",
+      "<span>" + AUI.esc(AUI.tr("staff_kind_warehouse", "warehouse")) + "</span>",
+      '<span class="sid">' + AUI.esc(st.warehouseType || ("T" + st.tier)) + "</span>"];
+    if (st.ownerOrg) bits.push("<span>" + AUI.esc(AUI.trf("staff_org", "org %d", st.ownerOrg)) + "</span>");
+    if (st.ownerChar) bits.push("<span>" + AUI.esc(AUI.trf("staff_owner", "owner char %d", st.ownerChar)) + "</span>");
+    return '<div class="wh-staff" role="group" aria-label="' + AUI.esc(AUI.tr("staff_aria", "Staff")) + '">' +
+      bits.join('<span class="sep">·</span>') +
+      '<button type="button" class="btn btn--ghost btn--sm" id="btnManage">' +
+      AUI.esc(AUI.tr("staff_manage", "Manage")) + "</button></div>";
+  }
+
+  function activeBank() { return st.payAs === "org" ? st.orgBank : st.bank; }
+  function price() { return st.deal === "rent" ? st.rent : st.buy; }
+  function underBuy() { return st.payAs === "org" ? st.orgWhCount < st.orgWhMax : st.ownedFreehold < st.maxFreehold; }
+  function underRent() { return st.payAs === "org" ? st.orgWhCount < st.orgWhMax : st.ownedRent < st.maxRent; }
+  function canBuyNow() {
+    if (st.role !== "unclaimed" || st.buy < 1) return false;
+    if (st.payAs === "org") return st.isCeo && st.orgBank != null && st.orgBank >= st.buy && underBuy();
+    return st.canBuy;
+  }
+  function canRentNow() {
+    if (st.role !== "unclaimed" || st.rent < 1) return false;
+    if (st.payAs === "org") return st.isCeo && st.orgBank != null && st.orgBank >= st.rent && underRent();
+    return st.canRent;
+  }
+  function canCommit() {
+    if (st.editing) return true;
+    if (st.role === "owner" && st.storageFrozen) return st.canRenew;
+    if (st.role === "owner" || st.role === "member" || st.role === "keyed") return st.canEnter;
+    if (st.role === "unclaimed") return st.deal === "rent" ? canRentNow() : canBuyNow();
+    return false;
+  }
+  function holdAction() {
+    if (st.editing) return false;
+    if (st.role === "unclaimed") return true;
+    if (st.role === "owner" && st.storageFrozen) return true;
+    return false;
+  }
+
+  function sendCmd(op, extra) {
+    if (st.busy && op !== "close" && op !== "alias" && op !== "staff_manage") return;
+    var body = { op: op, id: st.id };
+    if (extra) {
+      for (var k in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
+      }
+    }
+    AUI.rpc("rp.prop.cmd", body);
+    if (op !== "close" && op !== "alias" && op !== "staff_manage") st.busy = true;
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("package");
+    $("btnRename").innerHTML = AUI.icon("pencil");
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Property · Warehouse");
+    $("lblBank").textContent = AUI.tr("meter_bank", "Bank");
+    $("lblStore").textContent = AUI.tr("meter_storage", "Storage");
+    $("btnRename").setAttribute("aria-label", AUI.tr("set_alias_aria", "Rename this warehouse"));
+    $("renameInput").setAttribute("aria-label", AUI.tr("alias_aria", "Warehouse name"));
+    $("railNav").setAttribute("aria-label", AUI.tr("rail_aria", "Warehouse"));
+    $("btnClose").innerHTML = AUI.icon("x");
+    document.title = AUI.tr("doc_title", "Warehouse");
+  }
+
+  function paintHeader() {
+    var can = st.role === "owner" && st.canRename;
+    $("btnRename").hidden = !can || st.editing;
+    $("titleRow").hidden = st.editing;
+    $("renameWrap").hidden = !st.editing;
+    if (!st.editing) $("whTitle").textContent = displayTitle();
+    if (st.editing) {
+      $("renameInput").value = st.alias;
+      $("renameInput").placeholder = st.staff;
+      $("renameInput").maxLength = ALIAS_MAX;
+    }
+    var ab = activeBank();
+    if (ab != null) $("mBank").textContent = AUI.money(ab);
+    else $("mBank").textContent = "…";
+    $("lblBank").textContent = st.payAs === "org"
+      ? AUI.tr("pay_company", "Company Bank")
+      : AUI.tr("meter_bank", "Bank");
+    var holder = isHolder();
+    $("meters").hidden = st.role === "other";
+    $("meterBank").hidden = !(st.role === "owner" || st.role === "unclaimed");
+    $("meterStore").hidden = !holder;
+    $("mStore").textContent = holder ? storageLine() : "";
+    var single = singleMode();
+    $("panel").classList.toggle("panel--sheet", single);
+    $("panel").classList.toggle("panel--board", !single);
+    $("btnClose").setAttribute("aria-label", st.editing
+      ? AUI.tr("aria_back", "Back")
+      : AUI.tr("aria_close", "Close"));
+    $("btnClose").innerHTML = AUI.icon(st.editing ? "chevron-left" : "x");
+  }
+
+  function paintYou() {
+    if (st.loading || singleMode()) { $("you").innerHTML = ""; return; }
+    var title = st.role === "owner"
+      ? (st.orgWarehouse ? AUI.tr("status_company", "Company") : AUI.tr("status_yours", "Yours"))
+      : accessLabel();
+    var meta = typeLine();
+    if (st.role === "owner" && st.tenure === "rent") {
+      var d = daysLeft();
+      meta += " · " + (d > 0 ? AUI.trf("lease_days", "%d d", d) : AUI.tr("lease_due", "due"));
+    }
+    $("you").innerHTML =
+      '<div class="avatar">' + AUI.esc(initials(displayTitle())) +
+        '<span class="dot ' + (holderFresh() ? "dot--ok" : "dot--warn") + '"></span></div>' +
+      '<div class="you-id"><div class="row-title">' + AUI.esc(title) + '</div>' +
+      '<div class="row-meta"><span>' + AUI.esc(meta) + "</span></div></div>";
+  }
+  function initials(n) {
+    var p = String(n || "").trim().split(/\s+/);
+    return ((p[0] && p[0].charAt(0)) || "") + ((p[p.length - 1] && p[p.length - 1].charAt(0)) || "");
+  }
+  function holderFresh() {
+    if (st.role === "member" || st.role === "keyed") return true;
+    if (st.role !== "owner") return false;
+    return !st.storageFrozen;
+  }
+
+  function paintRail() {
+    var single = singleMode();
+    $("railNav").hidden = single || st.loading;
+    $("tbMain").hidden = single;
+    if (single || st.loading) { $("rail").innerHTML = ""; return; }
+    var items = [
+      { id: "overview", label: AUI.tr("view_overview", "Overview"), icon: "layout-dashboard", n: "" },
+      { id: "ownership", label: AUI.tr("view_ownership", "Ownership"), icon: "crown", n: "" },
+      { id: "storage", label: AUI.tr("storage", "Storage"), icon: "weight",
+        n: st.loading ? "—" : (Math.round(storagePct()) + "%") },
+      { id: "keys", label: AUI.tr("keys", "Keys"), icon: "key-round",
+        n: st.role === "owner" ? String(st.keys.length) : "" }
+    ];
+    var html = "";
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      html += '<button type="button" class="rail-item" data-view="' + it.id +
+        '" aria-current="' + (st.view === it.id) + '">' +
+        AUI.icon(it.icon) + '<span class="rail-label">' + AUI.esc(it.label) + "</span>" +
+        (it.n ? '<span class="rail-count">' + it.n + "</span>" : "") + "</button>";
+    }
+    $("rail").innerHTML = html;
+  }
+
+  function ovCard(icon, label, figure, sub) {
+    return '<div class="card"><p class="card-label">' + AUI.icon(icon, "i--sm") +
+      AUI.esc(label) + '</p><div class="card-figure">' + figure + "</div>" +
+      '<p class="card-sub">' + AUI.esc(sub) + "</p></div>";
+  }
+
+  function humanizeId(s) {
+    return String(s || "").replace(/_/g, " ").replace(/\s+/g, " ").trim()
+      .replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function hasLoc(d) {
+    return !!(d && d.loc && typeof d.loc === "object" && Object.keys(d.loc).length > 0);
+  }
+
+  // A company haul that ends at this warehouse. pay_left is only sent for a job
+  // this player may hand in; cargo = its packs in reach (absent = unknown).
+  function haulHereRow(h, label, left) {
+    var can = h.pay_left != null;
+    var known = h.cargo != null;
+    var n = Number(h.cargo) || 0;
+    var meta = !can
+      ? AUI.trf("wh_haul_here", "%d packs left · to this warehouse", left)
+      : n > 0
+        ? AUI.trf("wh_haul_ready", "With you: %d · pays %s · %d left on the job",
+          n, AUI.money(Number(h.pay_cargo) || 0), left)
+        : AUI.trf("wh_haul_bring", "%d left · pays %s · bring its cargo here",
+          left, AUI.money(Number(h.pay_left) || 0));
+    return '<div class="row"><div class="row-media">' + AUI.icon("truck") + '</div>' +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(label) + '</span>' +
+      '<div class="row-meta"><span>' + AUI.esc(meta) + '</span></div></div>' +
+      (can ? '<div class="row-action"><button type="button" class="btn btn--primary btn--sm" data-haul-deliver="' +
+        AUI.esc(h.id) + '"' + (st.busy || (known && n < 1) ? " disabled" : "") + '>' +
+        AUI.esc(AUI.tr("btn_haul_deliver", "Deliver Haul Cargo")) + '</button></div>' : "") + '</div>';
+  }
+
+  function freightDoorBlock() {
+    if (!st.orgWarehouse) return "";
+    var orders = Array.isArray(st.buyOrders) ? st.buyOrders : [];
+    var hauls = Array.isArray(st.haulJobs) ? st.haulJobs : [];
+    if (!orders.length && !hauls.length) return "";
+    var html = '<div class="card wh-note" style="margin-top:var(--s-3)"><p class="card-label">' +
+      AUI.icon("truck", "i--sm") + AUI.esc(AUI.tr("wh_dock_title", "Freight Dock")) + '</p><div class="list">';
+    for (var i = 0; i < orders.length; i++) {
+      var o = orders[i];
+      var gLabel = o.good_label || humanizeId(o.good);
+      var meta = AUI.trf("wh_order_meta", "%s · %d left", o.org_name || "Company", Number(o.packs_left) || 0);
+      html += '<div class="row"><div class="row-media">' + AUI.icon("package-check") + '</div>' +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(gLabel) + '</span>' +
+        '<div class="row-meta"><span>' + AUI.esc(meta) + '</span></div></div>' +
+        '<div class="row-action"><button type="button" class="btn btn--primary btn--sm" data-deliver-order="' +
+        AUI.esc(o.id) + '" data-order-good="' + AUI.esc(o.good || "") + '"' + (st.busy ? " disabled" : "") + '>' +
+        AUI.esc(AUI.trf("btn_deliver_order", "Deliver to Buy Order (%s)", AUI.money(Number(o.price_each) || 0))) +
+        '</button></div></div>';
+    }
+    for (var j = 0; j < hauls.length; j++) {
+      var h = hauls[j];
+      var hLabel = h.good_label || humanizeId(h.good);
+      var dest = h.to_site_label || h.dst_label || "";
+      var left = Number(h.packs_left) || 0;
+      if (h.here) { html += haulHereRow(h, hLabel, left); continue; }
+      var hTitle = dest ? (hLabel + " → " + dest) : hLabel;
+      var hMeta = dest
+        ? AUI.trf("wh_haul_to", "%d left · To %s", left, dest)
+        : AUI.trf("wh_haul_meta", "%d packs left", left);
+      html += '<div class="row"><div class="row-media">' + AUI.icon("truck") + '</div>' +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(hTitle) + '</span>' +
+        '<div class="row-meta"><span>' + AUI.esc(hMeta) + '</span></div></div>' +
+        '<div class="row-action"><button type="button" class="btn btn--primary btn--sm" data-haul-pickup="' +
+        AUI.esc(h.id) + '"' + (st.busy ? " disabled" : "") + '>' +
+        AUI.esc(AUI.tr("btn_haul_pickup", "Pick up Haul Cargo")) +
+        '</button></div></div>';
+    }
+    return html + "</div></div>";
+  }
+
+  function viewOverview() {
+    var html = '<div class="pad">' + staffStrip() + '<div class="ov-grid ov-cards">' +
+      ovCard("store", AUI.tr("type", "Type"), AUI.esc(st.warehouseTypeLabel || st.warehouseType),
+        AUI.trf("tier_bays", "Tier %d · %d bays", st.tier, st.slots)) +
+      ovCard("circle-dot", AUI.tr("status", "Status"), AUI.esc(statusLabel()),
+        AUI.trf("tenure_line", "Tenure: %s", tenureLabel())) +
+      ovCard("key-round", AUI.tr("keys", "Keys"), String(st.keys.length),
+        st.role === "owner" ? AUI.tr("keys_hint", "Hand out at the door") : AUI.tr("keys_none_short", "Not yours to hand out"));
+    html += '<div class="card ov-span"><p class="card-label">' + AUI.icon("weight", "i--sm") +
+      AUI.esc(AUI.tr("storage", "Storage")) + "</p>" +
+      '<div class="bar bar--lg store-bar"><i style="--v:' + storagePct() + '%"></i></div>' +
+      '<p class="card-sub">' + AUI.esc(AUI.trf("storage_used", "%s of %s · %s of %s slots used",
+        AUI.kg(st.usedKg), AUI.kg(st.capacityKg), st.usedSlots, st.maxSlots)) + "</p></div>";
+    html += "</div>";
+    html += freightDoorBlock();
+    if (st.hint && (st.role === "owner" || st.role === "unclaimed")) {
+      html += '<div class="notice notice--info">' + AUI.icon("info") + "<div>" +
+        AUI.esc(st.hint) + "</div></div>";
+    }
+    $("content").innerHTML = html + "</div>";
+  }
+
+  function dealBlock() {
+    if (st.role !== "unclaimed") return "";
+    var h = '<div class="deal"><div class="seg seg--fill" id="seg" role="group" aria-label="' +
+      AUI.esc(AUI.tr("aria_deal", "Buy or rent")) + '">' +
+      '<button type="button" data-deal="buy" aria-pressed="' + (st.deal === "buy") + '">' +
+        AUI.esc(AUI.tr("deal_buy", "Buy to own")) + "</button>" +
+      '<button type="button" data-deal="rent" aria-pressed="' + (st.deal === "rent") + '">' +
+        AUI.esc(AUI.tr("deal_rent", "Rent / week")) + "</button></div>";
+    if (st.isCeo) {
+      h += '<div class="seg seg--fill" id="segPay" style="margin-top:var(--s-2)" role="group">' +
+        '<button type="button" data-payas="char" aria-pressed="' + (st.payAs === "char") + '">' +
+          AUI.esc(AUI.tr("pay_personal", "Personal Bank")) + "</button>" +
+        '<button type="button" data-payas="org" aria-pressed="' + (st.payAs === "org") + '">' +
+          AUI.esc(AUI.tr("pay_company", "Company Bank")) + (st.orgName ? " (" + AUI.esc(st.orgName) + ")" : "") + "</button></div>";
+    }
+    return h + "</div>";
+  }
+
+  function viewOwnership() {
+    var html = '<div class="pad">' + staffStrip();
+    html += '<dl class="kv">' +
+      "<dt>" + AUI.esc(AUI.tr("type", "Type")) + "</dt><dd>" + AUI.esc(typeInfo()) + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("access", "Access")) + "</dt><dd>" + AUI.esc(accessLabel()) + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("tenure", "Tenure")) + "</dt><dd>" + AUI.esc(tenureLabel()) + "</dd>";
+    if (st.buy > 0) {
+      html += "<dt>" + AUI.esc(AUI.tr("price_buy", "Buy price")) + "</dt><dd class=\"num cash\">" +
+        AUI.esc(AUI.money(st.buy)) + "</dd>";
+    }
+    if (st.rent > 0) {
+      html += "<dt>" + AUI.esc(AUI.tr("price_rent", "Rent / week")) + "</dt><dd class=\"num cash\">" +
+        AUI.esc(AUI.money(st.rent)) + "</dd>";
+    }
+    if (st.role === "owner" && st.tenure === "rent") {
+      var d = daysLeft();
+      html += "<dt>" + AUI.esc(AUI.tr("lease", "Lease")) + "</dt><dd>" +
+        AUI.esc(d > 0 ? AUI.trf("lease_left", "%d days left", d) : AUI.tr("lease_due", "due")) + "</dd>";
+    }
+    html += "</dl>";
+
+    html += dealBlock();
+
+    if (st.role === "unclaimed") {
+      html += '<p class="muted wh-caps">' + AUI.esc(AUI.trf("caps_fmt", "You can own %d and rent %d across your characters.",
+        st.maxFreehold, st.maxRent)) + "</p>";
+    }
+
+    if (st.role === "owner") {
+      if (st.canRename) {
+        html += '<button type="button" class="btn btn--block" id="btnRename2" style="margin-top:var(--s-4)">' +
+          AUI.icon("pencil", "i--sm") + AUI.esc(AUI.tr("set_alias", "Rename")) + "</button>";
+      }
+      if (st.canDesignate || st.canUndesignate) {
+        var lab = st.canUndesignate
+          ? AUI.tr("btn_undesignate", "Stop using as company warehouse")
+          : AUI.tr("btn_designate", "Use as company warehouse");
+        html += '<button type="button" class="btn btn--block" id="btnOrgWh" style="margin-top:var(--s-2)">' +
+          AUI.esc(lab) + "</button>";
+      }
+    }
+    if (st.role === "member" && !st.hint) {
+      html += '<div class="notice notice--info wh-note">' + AUI.icon("users") + "<div>" +
+        AUI.esc(AUI.tr("member_line", "Interns deposit. Employees withdraw.")) + "</div></div>";
+    } else if (st.role === "keyed" && !st.hint) {
+      html += '<div class="notice notice--info wh-note">' + AUI.icon("key-round") + "<div>" +
+        AUI.esc(AUI.tr("keyed_line", "You have a key. Use the locker inside for storage.")) + "</div></div>";
+    } else if (st.role === "other" && !st.hint) {
+      html += '<div class="notice notice--info wh-note">' + AUI.icon("lock") + "<div>" +
+        AUI.esc(AUI.tr("other_line", "This warehouse belongs to someone else.")) + "</div></div>";
+    }
+    if (st.payment) {
+      html += '<p class="faint wh-note">' + AUI.icon("banknote", "i--sm") + " " +
+        AUI.esc(st.payment) + "</p>";
+    }
+    if (st.hint) {
+      html += '<div class="notice notice--info wh-note">' + AUI.icon("info") + "<div>" +
+        AUI.esc(st.hint) + "</div></div>";
+    }
+    $("content").innerHTML = html + "</div>";
+  }
+
+  function viewStorage() {
+    var html = '<div class="pad"><div class="ov-grid ov-cards">' +
+      '<div class="card"><p class="card-label">' + AUI.icon("weight", "i--sm") +
+        AUI.esc(AUI.tr("storage", "Storage")) + "</p>" +
+        '<div class="card-figure">' + AUI.esc(AUI.kg(st.usedKg)) + "</div>" +
+        '<div class="bar bar--lg store-bar"><i style="--v:' + storagePct() + '%"></i></div>' +
+        '<p class="card-sub">' + AUI.esc(AUI.trf("storage_cap", "of %s · %s slots",
+          AUI.kg(st.capacityKg), st.maxSlots)) + "</p></div>" +
+      ovCard("package", AUI.tr("slots", "Slots"), st.usedSlots + " / " + st.maxSlots,
+        AUI.trf("slots_free", "%d free", Math.max(0, st.maxSlots - st.usedSlots))) +
+      "</div>" +
+      '<div class="notice notice--info">' + AUI.icon("lock") + "<div>" +
+        AUI.esc(AUI.tr("storage_hint", "Storage opens from the locker inside.")) + "</div></div>";
+    $("content").innerHTML = html + "</div>";
+  }
+
+  function viewKeys() {
+    if (st.role !== "owner") {
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' +
+        AUI.icon("key-round", "i--lg") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("keys_hidden_title", "Keys are the owner's")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("keys_hidden_text", "Only the owner hands out and takes back keys.")) +
+        "</p></div>";
+      return;
+    }
+    if (!st.keys.length) {
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' +
+        AUI.icon("key-round", "i--lg") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("keys_empty_title", "No keys yet")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("keys_empty_text", "Stand near the player and use /givekey.")) +
+        "</p></div>";
+      return;
+    }
+    var html = '<div class="list">';
+    for (var i = 0; i < st.keys.length; i++) {
+      var k = st.keys[i];
+      var cname = k.name || ("#" + k.char_id);
+      html += '<div class="row"><div class="row-media">' + AUI.icon("key-round") + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(cname) + '</span>' +
+        '<div class="row-meta"><span>' + AUI.esc(AUI.tr("access_keyed", "Key holder")) + "</span></div></div>" +
+        '<div class="row-action"><button type="button" class="btn btn--sm" data-revoke="' +
+        Number(k.char_id) + '">' + AUI.esc(AUI.tr("btn_revoke", "Revoke")) + "</button></div></div>";
+    }
+    $("content").innerHTML = html + "</div>";
+  }
+
+  function paintContent() {
+    if (st.loading) {
+      $("secTitle").textContent = "";
+      $("secCount").textContent = "";
+      $("content").innerHTML = '<div class="pad">' +
+        '<div class="skel" style="height:1rem;width:60%"></div>' +
+        '<div class="skel" style="height:1rem;width:45%;margin-top:.6rem"></div>' +
+        '<div class="skel" style="height:2.2rem;width:100%;margin-top:1rem"></div></div>';
+      return;
+    }
+    if (singleMode()) {
+      // One decision: the body is the whole offer, top-anchored like a sheet.
+      $("content").innerHTML = '<div class="pad">' + staffStrip() + '<div class="ov-grid ov-cards">' +
+        ovCard("store", AUI.tr("type", "Type"), AUI.esc(st.warehouseTypeLabel || st.warehouseType),
+          AUI.trf("tier_bays", "Tier %d · %d bays", st.tier, st.slots)) +
+        ovCard("circle-dot", AUI.tr("status", "Status"), AUI.esc(statusLabel()),
+          AUI.trf("tenure_line", "Tenure: %s", tenureLabel())) +
+        "</div>" + freightDoorBlock() + dealBlock() + singleOffer() + "</div>";
+      return;
+    }
+    if (!st.viewSet) {
+      st.view = "overview";
+      st.viewSet = true;
+    }
+    if (st.view === "keys") {
+      $("secTitle").textContent = AUI.tr("keys", "Keys");
+      $("secCount").textContent = st.keys.length
+        ? AUI.trf("n_keys", "%d keys", st.keys.length) : AUI.tr("none", "none");
+    } else if (st.view === "ownership") {
+      $("secTitle").textContent = AUI.tr("view_ownership", "Ownership");
+      $("secCount").textContent = statusLabel();
+    } else if (st.view === "storage") {
+      $("secTitle").textContent = AUI.tr("storage", "Storage");
+      $("secCount").textContent = storageLine() + " · " + st.usedSlots + "/" + st.maxSlots;
+    } else {
+      $("secTitle").textContent = AUI.tr("view_overview", "Overview");
+      $("secCount").textContent = typeInfo();
+    }
+    if (st.view === "overview") viewOverview();
+    else if (st.view === "ownership") viewOwnership();
+    else if (st.view === "storage") viewStorage();
+    else if (st.view === "keys") viewKeys();
+  }
+
+  function singleOffer() {
+    var html = '<dl class="kv">' +
+      "<dt>" + AUI.esc(AUI.tr("holds", "Holds")) + "</dt><dd>" +
+        AUI.esc(AUI.kg(st.capacityKg) + " · " + st.maxSlots + " " + AUI.tr("spaces", "spaces")) + "</dd>";
+    if (st.role === "unclaimed" && st.buy > 0) {
+      html += "<dt>" + AUI.esc(AUI.tr("price_buy", "Buy price")) + "</dt><dd class=\"num cash\">" +
+        AUI.esc(AUI.money(st.buy)) + "</dd>";
+    }
+    if (st.role === "unclaimed" && st.rent > 0) {
+      html += "<dt>" + AUI.esc(AUI.tr("price_rent", "Rent / week")) + "</dt><dd class=\"num cash\">" +
+        AUI.esc(AUI.money(st.rent)) + "</dd>";
+    }
+    html += "</dl>";
+    if (st.role === "unclaimed") {
+      html += '<p class="muted wh-caps">' + AUI.esc(st.payAs === "org"
+        ? AUI.trf("org_caps_fmt", "Your company holds %d / %d warehouses.", st.orgWhCount, st.orgWhMax)
+        : AUI.trf("caps_fmt", "You can own %d and rent %d across your characters.", st.maxFreehold, st.maxRent)) + "</p>";
+    }
+    if (st.payment) {
+      html += '<p class="faint wh-note">' + AUI.icon("banknote", "i--sm") + " " +
+        AUI.esc(st.payment) + "</p>";
+    }
+    if (st.hint && st.role !== "other") {
+      html += '<div class="notice notice--info wh-note">' + AUI.icon("info") + "<div>" +
+        AUI.esc(st.hint) + "</div></div>";
+    }
+    return html;
+  }
+
+  function shortWhy() {
+    var need = price();
+    if (need < 1) return AUI.tr("why_off", "Not on offer right now.");
+    if (st.payAs === "org") {
+      if (st.orgWhCount >= st.orgWhMax) {
+        return AUI.trf("why_org_cap", "Your company already holds %d warehouses.", st.orgWhMax);
+      }
+      if (st.orgBank != null && st.orgBank < need) {
+        return AUI.trf("why_short", "You’re %s short.", AUI.money(need - st.orgBank));
+      }
+      return "";
+    }
+    if (st.deal === "buy" && !underBuy()) {
+      return AUI.trf("why_own", "You already own %d warehouse.", st.maxFreehold);
+    }
+    if (st.deal === "rent" && !underRent()) {
+      return AUI.trf("why_rent", "You already rent %d warehouse.", st.maxRent);
+    }
+    if (st.bank != null && st.bank < need) {
+      return AUI.trf("why_short", "You’re %s short.", AUI.money(need - st.bank));
+    }
+    return "";
+  }
+
+  function unbindHold(go) {
+    if (!go || !go.__hold) return go;
+    var n = go.cloneNode(true);
+    n.classList.remove("btn--hold", "is-holding", "is-hint");
+    n.style.removeProperty("--hold-ms");
+    n.removeAttribute("data-hold-hint");
+    go.parentNode.replaceChild(n, go);
+    return n;
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    var go = $("btnGo");
+    go.hidden = st.role === "other";
+    go.disabled = !canCommit() || st.busy;
+    go.classList.toggle("is-busy", st.busy);
+
+    if (st.loading) {
+      go.hidden = true;
+      info.innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+      return;
+    }
+
+    if (st.editing) {
+      go.textContent = AUI.tr("btn_save", "Save");
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.trf("rename_empty", "Empty name uses %s.", st.staff)) + "</span>" +
+        '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_save", "save")) +
+        "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_back", "back")) + "</span></span>";
+    } else if (st.role === "other") {
+      var hasDock = st.orgWarehouse && (st.buyOrders.length || st.haulJobs.length);
+      var otherLine = hasDock
+        ? AUI.tr("wh_dock_footer", "Drop off matching cargo or pick up your haul job above.")
+        : AUI.tr("other_line", "This warehouse belongs to someone else.");
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(otherLine) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    } else if (st.role === "owner" && st.storageFrozen) {
+      go.textContent = AUI.tr("btn_pay", "Pay this week") + " · " + AUI.money(st.rent);
+      var frozen = AUI.tr("status_frozen", "overdue · storage locked");
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(frozen) + "</span>";
+    } else if (st.role === "member") {
+      go.textContent = AUI.tr("btn_enter", "Enter");
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("member_line", "Interns deposit. Employees withdraw.")) + "</span>" +
+        '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_enter", "enter")) +
+        "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    } else if (st.role === "keyed") {
+      go.textContent = AUI.tr("btn_enter", "Enter");
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("keyed_line", "You have a key. Use the locker inside for storage.")) + "</span>" +
+        '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_enter", "enter")) +
+        "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    } else if (st.role === "owner") {
+      go.textContent = AUI.tr("btn_enter", "Enter");
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("owner_line", "Use the locker inside for storage. Rename with the pencil.")) + "</span>" +
+        '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_enter", "enter")) +
+        "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    } else {
+      var verb = st.deal === "rent" ? AUI.tr("btn_rent_week", "Rent for a week") : AUI.tr("btn_buy", "Buy");
+      go.innerHTML = AUI.esc(verb) + " · " + AUI.money(price());
+      var why = shortWhy();
+      if (why) {
+        info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+      } else {
+        var line = st.payAs === "org"
+          ? (st.deal === "rent"
+            ? AUI.tr("deal_rent_org_line", "7 days · paid from Company Bank")
+            : AUI.tr("deal_buy_org_line", "Company warehouse · paid from Company Bank"))
+          : (st.deal === "rent"
+            ? AUI.tr("deal_rent_line", "7 days · paid from Bank")
+            : AUI.tr("deal_buy_line", "Yours to keep · paid from Bank"));
+        info.innerHTML = '<span class="pf-line">' + AUI.esc(line) + "</span>" +
+          '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(st.deal === "rent"
+            ? AUI.tr("key_hold_rent", "hold to rent")
+            : AUI.tr("key_hold_buy", "hold to buy")) +
+          "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      }
+    }
+
+    if (holdAction()) {
+      AUI.hold(go, "quick", doGo);
+    } else {
+      unbindHold(go);
+    }
+  }
+
+  function paint() {
+    paintStatic();
+    paintHeader();
+    paintYou();
+    paintRail();
+    paintContent();
+    paintFooter();
+    var orgBtn = $("btnOrgWh");
+    if (orgBtn) {
+      AUI.hold(orgBtn, "quick", function () {
+        if (st.busy) return;
+        sendCmd(st.canUndesignate ? "undesignate" : "designate");
+        paintFooter();
+      });
+    }
+    if (st.editing) {
+      setTimeout(function () {
+        var inp = $("renameInput");
+        if (inp && st.editing) { inp.focus(); inp.select(); }
+      }, 0);
+    }
+  }
+
+  function setView(v) {
+    st.view = v;
+    st.viewSet = true;
+    paint();
+    $("content").scrollTop = 0;
+  }
+
+  function startRename() {
+    if (st.role !== "owner" || !st.canRename || st.editing || st.busy) return;
+    st.editing = true;
+    paint();
+  }
+  function cancelRename() {
+    st.editing = false;
+    paint();
+  }
+  function commitRename() {
+    if (!st.editing) return;
+    var next = String($("renameInput").value || "").replace(/\s+/g, " ").trim();
+    if (next.length > ALIAS_MAX) {
+      AUI.toast($("toasts"), AUI.tr("toast_long", "Name too long (max 24)"), "warn");
+      return;
+    }
+    st.editing = false;
+    if (next === st.alias) { paint(); return; }
+    st.alias = next;
+    paint();
+    sendCmd("alias", { alias: next });
+  }
+
+  function doGo() {
+    if (st.editing) { commitRename(); return; }
+    if (!canCommit() || st.busy) return;
+    if (st.role === "owner" && st.storageFrozen) {
+      sendCmd("renew");
+      paintFooter();
+      return;
+    }
+    if (st.role === "owner" || st.role === "member" || st.role === "keyed") {
+      sendCmd("enter");
+      paintFooter();
+      return;
+    }
+    sendCmd(st.deal === "rent" ? "rent" : "buy", st.payAs === "org" ? { pay_as: "org" } : null);
+    paintFooter();
+  }
+
+  function closeUi() {
+    if (st.editing) { cancelRename(); return; }
+    AUI.rpc("rp.prop.cmd", { op: "close" });
+  }
+
+  function applyOpen(d) {
+    st.id = d.id || 0;
+    st.staff = d.label || AUI.tr("title", "Warehouse");
+    st.alias = (d.alias && String(d.alias).trim()) || "";
+    st.canRename = !!d.can_rename;
+    st.canDesignate = !!d.can_designate;
+    st.canUndesignate = !!d.can_undesignate;
+    st.orgWarehouse = !!d.org_warehouse;
+    if (Object.prototype.hasOwnProperty.call(d, "carrying")) st.carrying = d.carrying || null;
+    if (Array.isArray(d.buy_orders)) st.buyOrders = d.buy_orders;
+    if (Array.isArray(d.haul_jobs)) st.haulJobs = d.haul_jobs;
+    st.isCeo = !!d.is_ceo;
+    st.orgId = Math.floor(Number(d.org_id) || 0);
+    st.orgName = d.org_name ? String(d.org_name) : "";
+    if (d.org_bank_cents != null) st.orgBank = Math.floor(Number(d.org_bank_cents) || 0);
+    else st.orgBank = null;
+    if (d.org_wh_count != null) st.orgWhCount = Math.floor(Number(d.org_wh_count) || 0);
+    if (d.org_wh_max != null) st.orgWhMax = Math.floor(Number(d.org_wh_max) || 2);
+    if (!st.isCeo || st.role !== "unclaimed") st.payAs = "char";
+    st.isStaff = d.staff === true;
+    st.tier = Math.floor(Number(d.tier) || 1);
+    st.warehouseType = d.warehouse_type ? String(d.warehouse_type) : "lockup";
+    st.warehouseTypeLabel = d.warehouse_type_label ? String(d.warehouse_type_label) : st.warehouseType;
+    st.slots = Math.floor(Number(d.slots) || 2);
+    st.canEnter = !!d.can_enter;
+    st.keys = Array.isArray(d.keys) ? d.keys : [];
+    st.ownerChar = Math.floor(Number(d.owner_char) || 0);
+    st.ownerOrg = Math.floor(Number(d.owner_org) || 0);
+    st.role = d.role || "unclaimed";
+    st.tenure = d.tenure || "unclaimed";
+    st.capacityKg = Number(d.capacity_kg) || 0;
+    st.maxSlots = Math.floor(Number(d.max_slots) || 0);
+    st.usedKg = Number(d.used_kg) || 0;
+    st.usedSlots = Math.floor(Number(d.used_slots) || 0);
+    st.leaseUntil = Number(d.lease_until) || 0;
+    st.graceDays = Math.floor(Number(d.grace_days) || 3);
+    st.payment = d.payment ? String(d.payment) : "";
+    st.hint = d.hint ? String(d.hint) : "";
+    if (d.buy_cents != null) st.buy = Math.floor(Number(d.buy_cents) || 0);
+    if (d.rent_cents != null) st.rent = Math.floor(Number(d.rent_cents) || 0);
+    if (d.bank_cents != null) st.bank = Math.floor(Number(d.bank_cents) || 0);
+    else st.bank = null;
+    st.canBuy = !!d.can_buy;
+    st.canRent = !!d.can_rent;
+    st.canRenew = !!d.can_renew;
+    st.stash = !!d.stash;
+    st.storageFrozen = !!d.storage_frozen;
+    st.vip = !!d.vip;
+    if (d.owned_freehold != null) st.ownedFreehold = Math.floor(Number(d.owned_freehold) || 0);
+    if (d.owned_rent != null) st.ownedRent = Math.floor(Number(d.owned_rent) || 0);
+    if (d.max_freehold != null) st.maxFreehold = Math.floor(Number(d.max_freehold) || 1);
+    if (d.max_rent != null) st.maxRent = Math.floor(Number(d.max_rent) || 1);
+    st.busy = false;
+    st.opened = true;
+    st.editing = false;
+    st.loading = d.loading === true;
+    if (st.role !== "unclaimed") st.deal = "buy";
+    paint();
+    if (d.err) AUI.toast($("toasts"), String(d.err), "warn");
+    else if (d.ok) AUI.toast($("toasts"), String(d.ok), "ok");
+  }
+
+  window.addEventListener("message", function (ev) {
+    var d = ev && ev.data;
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch (e) { return; } }
+    if (!d || d.type !== "rp_prop") return;
+    if (hasLoc(d) && d.op !== "wh_dock" && d.op !== "balance" && d.op !== "close") {
+      AUI.takeLoc(d);
+    }
+    try {
+      if (d.op === "close") {
+        st.opened = false;
+        st.busy = false;
+        st.editing = false;
+        return;
+      }
+      if (d.op === "open") applyOpen(d);
+      if (d.op === "wh_dock" && (!d.id || d.id === st.id)) {
+        if (Object.prototype.hasOwnProperty.call(d, "carrying")) st.carrying = d.carrying || null;
+        if (Array.isArray(d.buy_orders)) st.buyOrders = d.buy_orders;
+        if (Array.isArray(d.haul_jobs)) st.haulJobs = d.haul_jobs;
+        st.busy = false;
+        paint();
+      }
+    } catch (e) {
+      if (window.PanelGuard && window.PanelGuard.fail) window.PanelGuard.fail(e);
+      else throw e;
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "btnClose") {
+      if (st.editing) { cancelRename(); return; }
+      closeUi();
+      return;
+    }
+    if (b.id === "btnRename" || b.id === "btnRename2") { startRename(); return; }
+    if (b.id === "btnManage") { sendCmd("staff_manage"); return; }
+    if (b.id === "btnOrgWh") return;
+    if (b.id === "btnGo") {
+      if (holdAction()) return;
+      doGo();
+      return;
+    }
+    if (b.dataset.revoke) {
+      sendCmd("revoke_key", { char_id: Number(b.dataset.revoke) });
+      return;
+    }
+    if (b.dataset.deliverOrder) {
+      sendCmd("wh_deliver_order", { order_id: b.dataset.deliverOrder, good: b.dataset.orderGood || "" });
+      paint();
+      return;
+    }
+    if (b.dataset.haulDeliver) {
+      sendCmd("wh_haul_deliver", { haul_id: b.dataset.haulDeliver });
+      paint();
+      return;
+    }
+    if (b.dataset.haulPickup) {
+      sendCmd("wh_haul_pickup", { haul_id: b.dataset.haulPickup });
+      paint();
+      return;
+    }
+    if (b.dataset.deal) { st.deal = b.dataset.deal; paint(); return; }
+    if (b.dataset.payas) { st.payAs = b.dataset.payas; paint(); return; }
+    if (b.dataset.view) { setView(b.dataset.view); return; }
+  });
+  $("whTitle").addEventListener("click", function () { startRename(); });
+  $("renameInput").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commitRename(); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelRename(); }
+  });
+  $("renameInput").addEventListener("focus", function () { AUI.typing(); });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (st.editing) { cancelRename(); return; }
+      closeUi();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "Enter") {
+      if (holdAction()) return;
+      doGo();
+    }
+  }, true);
+
+  AUI.holdKey("Enter", function () {
+    if (st.loading) return null;
+    if (holdAction() && !st.editing) return $("btnGo");
+    return null;
+  });
+
+  paintStatic();
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

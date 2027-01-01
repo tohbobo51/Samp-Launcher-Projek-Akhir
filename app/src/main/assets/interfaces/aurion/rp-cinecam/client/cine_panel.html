@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.cinecam.exit"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creator Studio</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<style>
+  html, body { background: transparent !important; }
+  .cine-wrap {
+    position: fixed; inset: 0;
+    display: flex; justify-content: flex-end; align-items: stretch;
+    padding: 1rem;
+    pointer-events: none;
+  }
+  .cine-panel {
+    pointer-events: auto;
+    width: 26rem; max-width: calc(100vw - 2rem);
+    display: flex; flex-direction: column;
+    max-height: calc(100vh - 2rem);
+  }
+  .tabs {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+    padding: .75rem 1rem;
+    border-bottom: 1px solid var(--border, rgba(255,255,255,.08));
+  }
+  .tab {
+    padding: .45rem .3rem; border-radius: 6px;
+    border: 1px solid transparent;
+    background: rgba(255,255,255,.04);
+    color: var(--muted, #a99d88);
+    font-size: .78rem; font-weight: 600; letter-spacing: .04em;
+    cursor: pointer; text-align: center;
+  }
+  .tab.on {
+    background: rgba(255,155,33,.16);
+    border-color: rgba(255,155,33,.55);
+    color: var(--text, #f4ecdd);
+  }
+  .body {
+    flex: 1; overflow-y: auto; padding: .9rem 1rem;
+    display: flex; flex-direction: column; gap: .9rem;
+  }
+  .pane { display: none; flex-direction: column; gap: .9rem; }
+  .pane.on { display: flex; }
+
+  .sec-h {
+    font-size: .72rem; font-weight: 700; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--muted, #a99d88);
+    margin-bottom: .35rem;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    flex: 1 1 auto; min-width: 4.2rem;
+    padding: .42rem .55rem; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,.1);
+    background: rgba(255,255,255,.04);
+    color: var(--text, #f4ecdd);
+    font-size: .78rem; font-weight: 500;
+    cursor: pointer; text-align: center;
+  }
+  .chip.on {
+    background: rgba(255,155,33,.18);
+    border-color: #ff9b21;
+    color: #fff;
+  }
+  .slider-row {
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .slider-top {
+    display: flex; justify-content: space-between; font-size: .78rem;
+  }
+  .slider-top .val {
+    font-variant-numeric: tabular-nums; color: #ff9b21; font-weight: 600;
+  }
+  input[type="range"] {
+    width: 100%; accent-color: #ff9b21; cursor: pointer;
+  }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row > * { flex: 1; }
+  .btn-sm {
+    padding: .42rem .65rem; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,.12);
+    background: rgba(255,255,255,.06);
+    color: var(--text, #f4ecdd);
+    font-size: .78rem; font-weight: 600; cursor: pointer;
+  }
+  .btn-sm:hover { border-color: #ff9b21; }
+  .btn-sm.primary {
+    background: #ff9b21; color: #17120c; border-color: #ff9b21;
+  }
+  .btn-sm.danger {
+    background: rgba(229,83,61,.16); border-color: rgba(229,83,61,.5); color: #ff9e8e;
+  }
+  .toggle-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: .48rem .65rem; border-radius: 6px;
+    background: rgba(255,255,255,.03);
+    border: 1px solid rgba(255,255,255,.08);
+    font-size: .8rem; cursor: pointer;
+  }
+  .toggle-row input { accent-color: #ff9b21; width: 16px; height: 16px; }
+
+  .kf-list { display: flex; flex-direction: column; gap: 6px; }
+  .kf-item {
+    display: grid; grid-template-columns: auto 1fr auto auto;
+    gap: 6px; align-items: center;
+    padding: .45rem .55rem; border-radius: 6px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.08);
+    font-size: .76rem;
+  }
+  .kf-idx {
+    padding: 2px 7px; border-radius: 4px;
+    background: rgba(255,155,33,.2); color: #ff9b21;
+    font-weight: 700; cursor: pointer;
+  }
+  .kf-item input[type="number"], .kf-item select, .inp {
+    background: rgba(0,0,0,.35); color: var(--text, #f4ecdd);
+    border: 1px solid rgba(255,255,255,.14); border-radius: 4px;
+    padding: 3px 5px; font-size: .75rem;
+  }
+  .empty {
+    padding: 1rem; text-align: center; font-size: .78rem;
+    color: var(--muted, #a99d88);
+    border: 1px dashed rgba(255,255,255,.12); border-radius: 6px;
+  }
+  .hint-grid {
+    display: grid; grid-template-columns: auto 1fr; gap: 5px 10px;
+    font-size: .76rem; color: var(--muted, #a99d88);
+    padding: .65rem; border-radius: 6px;
+    background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07);
+  }
+  .hint-grid b { color: var(--text, #f4ecdd); }
+</style>
+</head>
+<body>
+<div class="cine-wrap">
+  <section class="panel panel--side cine-panel">
+    <header class="ph">
+      <div class="ph-id">
+        <p class="ph-eyebrow">Creator Studio</p>
+        <h1 class="ph-title">Cinematic Camera</h1>
+      </div>
+      <button type="button" class="btn-icon ph-close" title="Close Studio (Tab)" aria-label="Close" onclick="cmd('close_drawer')"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab on" data-tab="cam" onclick="setTab('cam')">Camera</button>
+      <button class="tab" data-tab="moves" onclick="setTab('moves')">Moves</button>
+      <button class="tab" data-tab="dolly" onclick="setTab('dolly')">Path</button>
+      <button class="tab" data-tab="look" onclick="setTab('look')">Look</button>
+      <button class="tab" data-tab="cap" onclick="setTab('cap')">Capture</button>
+    </nav>
+
+    <div class="body">
+      <!-- CAMERA TAB -->
+      <div class="pane on" id="pane-cam">
+        <div>
+          <div class="sec-h"><span>Camera Mode</span></div>
+          <div class="chips" id="mode-chips">
+            <button class="chip" data-v="free" onclick="cmd('set_mode',{mode:'free'})">Free Fly</button>
+            <button class="chip" data-v="orbit" onclick="cmd('set_mode',{mode:'orbit'})">Orbit</button>
+            <button class="chip" data-v="vehicle" onclick="cmd('set_mode',{mode:'vehicle'})">Vehicle Rig</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sec-h"><span>1-Tap Starter Rigs</span></div>
+          <div class="chips">
+            <button class="chip" onclick="cmd('quick_preset',{name:'orbit'})">Slow Orbit</button>
+            <button class="chip" onclick="cmd('quick_preset',{name:'rolling'})">Car Rolling</button>
+            <button class="chip" onclick="cmd('quick_preset',{name:'crane'})">Crane Pull-Out</button>
+            <button class="chip" onclick="cmd('quick_preset',{name:'vlog'})">9:16 Vlog</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sec-h"><span>Lens (Focal Length)</span><span id="lbl-lens">50mm (40°)</span></div>
+          <div class="chips" id="lens-chips">
+            <button class="chip" data-fov="74" onclick="setFov(74)">24mm</button>
+            <button class="chip" data-fov="54" onclick="setFov(54)">35mm</button>
+            <button class="chip" data-fov="40" onclick="setFov(40)">50mm</button>
+            <button class="chip" data-fov="24" onclick="setFov(24)">85mm</button>
+            <button class="chip" data-fov="16" onclick="setFov(16)">135mm</button>
+          </div>
+          <div class="slider-row" style="margin-top:.5rem">
+            <input type="range" id="sl-fov" min="15" max="110" step="1" value="50" oninput="setFov(this.value)">
+          </div>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top">
+            <span>Dutch Roll (Z / X)</span>
+            <span class="val"><span id="lbl-roll">0°</span> <a href="#" style="color:#a99d88;margin-left:6px" onclick="setRoll(0);return false">Reset</a></span>
+          </div>
+          <input type="range" id="sl-roll" min="-45" max="45" step="1" value="0" oninput="setRoll(this.value)">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top"><span>Fly Speed</span><span class="val" id="lbl-spd">10.0 m/s</span></div>
+          <input type="range" id="sl-spd" min="0.5" max="60" step="0.5" value="10" oninput="setSpeed(this.value)">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top"><span>Smoothing / Inertia</span><span class="val" id="lbl-smooth">72%</span></div>
+          <input type="range" id="sl-smooth" min="0" max="95" step="1" value="72" oninput="setSmooth(this.value)">
+        </div>
+
+        <!-- Target Lock -->
+        <div>
+          <div class="sec-h"><span>Target Lock</span><span id="lbl-target">None</span></div>
+          <button class="btn-sm" style="width:100%" onclick="cmd('pick_target')">Aim &amp; Pick Target (L)</button>
+        </div>
+
+        <!-- Orbit Context -->
+        <div id="sec-orbit" style="display:none">
+          <div class="sec-h"><span>Orbit Settings</span></div>
+          <div class="slider-row">
+            <div class="slider-top"><span>Radius</span><span class="val" id="lbl-or">7.0m</span></div>
+            <input type="range" id="sl-or" min="1.5" max="45" step="0.5" value="7" oninput="setOrbit()">
+          </div>
+          <div class="slider-row" style="margin-top:.4rem">
+            <div class="slider-top"><span>Height</span><span class="val" id="lbl-oh">1.8m</span></div>
+            <input type="range" id="sl-oh" min="-5" max="25" step="0.2" value="1.8" oninput="setOrbit()">
+          </div>
+          <div class="slider-row" style="margin-top:.4rem">
+            <div class="slider-top"><span>Auto Orbit Speed</span><span class="val" id="lbl-os">15°/s</span></div>
+            <input type="range" id="sl-os" min="-60" max="60" step="1" value="15" oninput="setOrbit()">
+          </div>
+        </div>
+
+        <!-- Vehicle Mount Context -->
+        <div id="sec-veh" style="display:none">
+          <div class="sec-h"><span>Vehicle Mount Position</span></div>
+          <div class="chips" id="veh-chips">
+            <button class="chip" data-v="chase" onclick="cmd('set_veh_mount',{mount:'chase'})">Chase</button>
+            <button class="chip" data-v="front34" onclick="cmd('set_veh_mount',{mount:'front34'})">Front 3/4</button>
+            <button class="chip" data-v="wheel" onclick="cmd('set_veh_mount',{mount:'wheel'})">Wheel Well</button>
+            <button class="chip" data-v="hood" onclick="cmd('set_veh_mount',{mount:'hood'})">Hood</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MOVES TAB -->
+      <div class="pane" id="pane-moves">
+        <div>
+          <div class="sec-h"><span>One-Tap Moves</span><span id="lbl-move-tgt">No target</span></div>
+          <div class="chips" id="move-chips">
+            <button class="chip" data-v="dolly_in" onclick="playMove('dolly_in')">Dolly In</button>
+            <button class="chip" data-v="dolly_out" onclick="playMove('dolly_out')">Dolly Out</button>
+            <button class="chip" data-v="crab_l" onclick="playMove('crab_l')">Crab Left</button>
+            <button class="chip" data-v="crab_r" onclick="playMove('crab_r')">Crab Right</button>
+            <button class="chip" data-v="ped_up" onclick="playMove('ped_up')">Pedestal Up</button>
+            <button class="chip" data-v="ped_down" onclick="playMove('ped_down')">Pedestal Down</button>
+            <button class="chip" data-v="arc_l" onclick="playMove('arc_l')">Arc Left</button>
+            <button class="chip" data-v="arc_r" onclick="playMove('arc_r')">Arc Right</button>
+            <button class="chip" data-v="push_dutch" onclick="playMove('push_dutch')">Push-In + Dutch</button>
+          </div>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-top"><span>Distance</span><span class="val" id="lbl-mdist">4.0 m</span></div>
+          <input type="range" id="sl-mdist" min="0.5" max="60" step="0.5" value="4" oninput="setMoveOpts()">
+        </div>
+        <div class="slider-row">
+          <div class="slider-top"><span>Duration</span><span class="val" id="lbl-mdur">5.0 s</span></div>
+          <input type="range" id="sl-mdur" min="0.5" max="60" step="0.5" value="5" oninput="setMoveOpts()">
+        </div>
+        <div>
+          <div class="sec-h"><span>Easing</span></div>
+          <div class="chips" id="mease-chips">
+            <button class="chip" data-v="smooth" onclick="cmd('move_opts',{ease:'smooth'})">Smooth</button>
+            <button class="chip" data-v="linear" onclick="cmd('move_opts',{ease:'linear'})">Linear</button>
+            <button class="chip" data-v="ease_in" onclick="cmd('move_opts',{ease:'ease_in'})">Ease In</button>
+            <button class="chip" data-v="ease_out" onclick="cmd('move_opts',{ease:'ease_out'})">Ease Out</button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <span>Aim at Target (moves + path)</span>
+          <input type="checkbox" id="chk-aim" checked onchange="cmd('move_opts',{aim:this.checked})">
+        </label>
+        <label class="toggle-row">
+          <span>Move with Target (tracking shot)</span>
+          <input type="checkbox" id="chk-ride" onchange="cmd('move_opts',{ride:this.checked})">
+        </label>
+        <button class="btn-sm" style="width:100%" onclick="cmd('pick_target')">Aim &amp; Pick Target (L)</button>
+        <p style="color:#a99d88;font-size:.8rem;margin:.2rem 0 0">Each move starts from the current view. P stops it, or repeats the last one. Countdown and Loop are in the Path tab.</p>
+      </div>
+
+      <!-- DOLLY TAB -->
+      <div class="pane" id="pane-dolly">
+        <div class="row">
+          <button class="btn-sm" onclick="cmd('kf_add')">Add Point Here (K)</button>
+          <button class="btn-sm" style="flex:0 0 auto" onclick="cmd('kf_undo')">Undo</button>
+          <button class="btn-sm danger" style="flex:0 0 auto" onclick="cmd('kf_clear')">Clear</button>
+        </div>
+
+        <div class="kf-list" id="kf-list"></div>
+
+        <label class="toggle-row">
+          <span>3-2-1 Countdown before Play</span>
+          <input type="checkbox" id="chk-cd" checked onchange="cmd('dolly_opts',{countdown:this.checked})">
+        </label>
+        <label class="toggle-row">
+          <span>Loop Path</span>
+          <input type="checkbox" id="chk-loop" onchange="cmd('dolly_opts',{loop:this.checked})">
+        </label>
+
+        <button class="btn-sm primary" id="btn-play" style="width:100%;padding:.6rem" onclick="cmd('dolly_play')">Play Path (P)</button>
+      </div>
+
+      <!-- LOOK TAB -->
+      <div class="pane" id="pane-look">
+        <div>
+          <div class="sec-h"><span>Framing Guide</span></div>
+          <div class="chips" id="frame-chips">
+            <button class="chip" data-v="off" onclick="cmd('set_framing',{value:'off'})">Full 16:9</button>
+            <button class="chip" data-v="vertical" onclick="cmd('set_framing',{value:'vertical'})">9:16 TikTok</button>
+            <button class="chip" data-v="cinema" onclick="cmd('set_framing',{value:'cinema'})">2.39:1 Cinema</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sec-h"><span>Composition Grid</span></div>
+          <div class="chips" id="grid-chips">
+            <button class="chip" data-v="off" onclick="cmd('set_grid',{value:'off'})">Off</button>
+            <button class="chip" data-v="thirds" onclick="cmd('set_grid',{value:'thirds'})">Rule of Thirds</button>
+            <button class="chip" data-v="center" onclick="cmd('set_grid',{value:'center'})">Center</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sec-h"><span>Color Grade</span></div>
+          <div class="chips" id="grade-chips">
+            <button class="chip" data-v="natural" onclick="cmd('set_grade',{value:'natural'})">Natural</button>
+            <button class="chip" data-v="golden" onclick="cmd('set_grade',{value:'golden'})">Golden Hour</button>
+            <button class="chip" data-v="noir" onclick="cmd('set_grade',{value:'noir'})">Noir</button>
+            <button class="chip" data-v="neon" onclick="cmd('set_grade',{value:'neon'})">Night Neon</button>
+            <button class="chip" data-v="teal_orange" onclick="cmd('set_grade',{value:'teal_orange'})">Teal &amp; Orange</button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <span>AurionRP Watermark Badge</span>
+          <input type="checkbox" id="chk-wm" checked onchange="cmd('set_watermark',{value:this.checked})">
+        </label>
+
+        <div>
+          <div class="sec-h"><span>Saved Rigs &amp; Paths</span></div>
+          <div class="row" style="margin-bottom:6px">
+            <input type="text" id="preset-name" class="inp" placeholder="Preset name (e.g. drift_rig)" maxlength="24">
+            <button class="btn-sm primary" style="flex:0 0 auto" onclick="savePreset()">Save</button>
+          </div>
+          <div class="kf-list" id="preset-list"></div>
+        </div>
+      </div>
+
+      <!-- CAPTURE TAB -->
+      <div class="pane" id="pane-cap">
+        <button class="btn-sm primary" style="width:100%;padding:.65rem" onclick="cmd('capture_photo')">Take Clean Photo (F)</button>
+        <button class="btn-sm" style="width:100%;padding:.6rem" onclick="cmd('toggle_clean')">Hide All Controls for Recording (H)</button>
+
+        <div>
+          <div class="sec-h"><span>Quick Hotkeys</span></div>
+          <div class="hint-grid">
+            <b>WASD, Space / Q</b><span>Fly, up / down (Shift fast, Ctrl slow)</span>
+            <b>Tab</b><span>Toggle Studio Drawer</span>
+            <b>K / Ctrl+Z</b><span>Add / undo path point</span>
+            <b>P</b><span>Play path / repeat last move / stop</span>
+            <b>H</b><span>Hide / show all controls</span>
+            <b>[ / ]</b><span>Zoom Out / In (Focal Length)</span>
+            <b>Z / X / R</b><span>Roll Left / Right / Reset</span>
+            <b>L</b><span>Aim &amp; Lock Target (Player / Car)</span>
+            <b>F</b><span>Capture Clean High-Res Photo</span>
+            <b>Esc</b><span>Close Drawer / Exit CineCam</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info"><span class="pf-line">Tab to fly · Esc to close</span></div>
+      <div class="pf-actions"><button type="button" class="btn-sm danger" id="btnExit" onclick="AUI.rpc('rp.cinecam.exit', {})">Exit CineCam</button></div>
+    </footer>
+  </section>
+</div>
+
+<script>
+function cmd(op, extra) {
+  // ui_message stays on this client (events "uiMessage"); script_rpc goes to the server.
+  AUI.post({
+    event: "ui_message",
+    name: "rp.cinecam.cmd",
+    payload: JSON.stringify(Object.assign({ op: op }, extra || {}))
+  });
+}
+
+function setTab(id) {
+  document.querySelectorAll(".tab").forEach(function (el) {
+    el.classList.toggle("on", el.dataset.tab === id);
+  });
+  document.querySelectorAll(".pane").forEach(function (el) {
+    el.classList.toggle("on", el.id === "pane-" + id);
+  });
+}
+
+function setFov(v) {
+  v = Number(v) || 50;
+  document.getElementById("sl-fov").value = v;
+  var mm = Math.round(12 / Math.tan((v * Math.PI / 180) * 0.5));
+  document.getElementById("lbl-lens").textContent = mm + "mm (" + Math.round(v) + "°)";
+  cmd("set_fov", { value: v });
+}
+
+function setRoll(v) {
+  v = Number(v) || 0;
+  document.getElementById("sl-roll").value = v;
+  document.getElementById("lbl-roll").textContent = Math.round(v) + "°";
+  cmd("set_roll", { value: v });
+}
+
+function setSpeed(v) {
+  v = Number(v) || 10;
+  document.getElementById("lbl-spd").textContent = v.toFixed(1) + " m/s";
+  cmd("set_speed", { value: v });
+}
+
+function setSmooth(v) {
+  v = Number(v) || 0;
+  document.getElementById("lbl-smooth").textContent = Math.round(v) + "%";
+  cmd("set_smooth", { value: v / 100 });
+}
+
+function setOrbit() {
+  var r = Number(document.getElementById("sl-or").value) || 7;
+  var h = Number(document.getElementById("sl-oh").value) || 1.8;
+  var s = Number(document.getElementById("sl-os").value) || 15;
+  document.getElementById("lbl-or").textContent = r.toFixed(1) + "m";
+  document.getElementById("lbl-oh").textContent = h.toFixed(1) + "m";
+  document.getElementById("lbl-os").textContent = Math.round(s) + "°/s";
+  cmd("set_orbit", { r: r, h: h, spd: s });
+}
+
+function savePreset() {
+  var inp = document.getElementById("preset-name");
+  var name = (inp.value || "").trim();
+  if (!name) return;
+  cmd("preset_save", { name: name });
+  inp.value = "";
+}
+
+function markChips(containerId, val, attr) {
+  attr = attr || "v";
+  var box = document.getElementById(containerId);
+  if (!box) return;
+  box.querySelectorAll(".chip").forEach(function (c) {
+    c.classList.toggle("on", String(c.dataset[attr]) === String(val));
+  });
+}
+
+function renderKeyframes(list) {
+  var box = document.getElementById("kf-list");
+  if (!list || !list.length) {
+    box.innerHTML = '<div class="empty">No points yet.<br>Fly to a shot and press <b>K</b> (or Add Point Here).</div>';
+    return;
+  }
+  box.innerHTML = list.map(function (k) {
+    return '<div class="kf-item">' +
+      '<span class="kf-idx" title="Go to this point" onclick="cmd(\'kf_jump\',{idx:' + k.idx + '})">#' + k.idx + '</span>' +
+      '<span>' + k.mm + 'mm · ' + k.roll + '°</span>' +
+      '<label title="Time to the next point"><input type="number" min="0.3" max="30" step="0.5" value="' + k.dur + '" style="width:4.2em" onchange="cmd(\'kf_update\',{idx:' + k.idx + ',dur:this.value})"> s</label>' +
+      '<button class="btn-sm danger" style="padding:2px 6px" onclick="cmd(\'kf_del\',{idx:' + k.idx + '})">✕</button>' +
+      '</div>';
+  }).join("");
+}
+
+function renderPresets(list) {
+  var box = document.getElementById("preset-list");
+  if (!list || !list.length) {
+    box.innerHTML = '<div class="empty">No saved presets yet.</div>';
+    return;
+  }
+  box.innerHTML = list.map(function (name) {
+    var safe = AUI.esc(name);
+    var js = JSON.stringify(name);
+    return '<div class="kf-item">' +
+      '<span style="grid-column:1/3;font-weight:600">' + safe + '</span>' +
+      '<button class="btn-sm" style="padding:2px 8px" onclick=\'cmd("preset_load",{name:' + js + '})\'>Load</button>' +
+      '<button class="btn-sm danger" style="padding:2px 6px" onclick=\'cmd("preset_del",{name:' + js + '})\'>✕</button>' +
+      '</div>';
+  }).join("");
+}
+
+function playMove(kind) {
+  cmd("move_play", { kind: kind });
+}
+
+function setMoveOpts() {
+  var dist = Number(document.getElementById("sl-mdist").value);
+  var dur = Number(document.getElementById("sl-mdur").value);
+  document.getElementById("lbl-mdist").textContent = dist.toFixed(1) + " m";
+  document.getElementById("lbl-mdur").textContent = dur.toFixed(1) + " s";
+  cmd("move_opts", { dist: dist, dur: dur });
+}
+
+AUI.onMessage("rp_cinecam_panel", function (d) {
+  markChips("mode-chips", d.mode);
+  markChips("lens-chips", Math.round(d.fov || 50), "fov");
+  markChips("veh-chips", d.veh_mount);
+  markChips("frame-chips", d.framing);
+  markChips("grid-chips", d.grid);
+  markChips("grade-chips", d.grade);
+
+  document.getElementById("sec-orbit").style.display = d.mode === "orbit" ? "block" : "none";
+  document.getElementById("sec-veh").style.display   = d.mode === "vehicle" ? "block" : "none";
+
+  document.getElementById("sl-fov").value = Math.round(d.fov || 50);
+  document.getElementById("lbl-lens").textContent = (d.mm || 50) + "mm (" + Math.round(d.fov || 50) + "°)";
+  document.getElementById("sl-roll").value = Math.round(d.roll || 0);
+  document.getElementById("lbl-roll").textContent = Math.round(d.roll || 0) + "°";
+  document.getElementById("sl-spd").value = d.speed || 10;
+  document.getElementById("lbl-spd").textContent = (Number(d.speed) || 10).toFixed(1) + " m/s";
+  document.getElementById("sl-smooth").value = Math.round((d.smooth || 0.72) * 100);
+  document.getElementById("lbl-smooth").textContent = Math.round((d.smooth || 0.72) * 100) + "%";
+  document.getElementById("lbl-target").textContent =
+    d.target && d.target !== "None" ? d.target : (d.mode === "orbit" ? "You" : "None");
+
+  document.getElementById("sl-or").value = d.orbit_r || 7;
+  document.getElementById("lbl-or").textContent = (Number(d.orbit_r) || 7).toFixed(1) + "m";
+  document.getElementById("sl-oh").value = d.orbit_h || 1.8;
+  document.getElementById("lbl-oh").textContent = (Number(d.orbit_h) || 1.8).toFixed(1) + "m";
+  document.getElementById("sl-os").value = d.orbit_spd || 15;
+  document.getElementById("lbl-os").textContent = Math.round(d.orbit_spd || 15) + "°/s";
+
+  document.getElementById("chk-wm").checked = d.watermark !== false;
+  document.getElementById("chk-loop").checked = !!d.dolly_loop;
+  document.getElementById("chk-cd").checked = d.dolly_cd !== false;
+  document.getElementById("btn-play").textContent = d.playing ? "Stop Take (P)" : "Play Path (P)";
+
+  markChips("move-chips", d.move_kind);
+  markChips("mease-chips", d.move_ease);
+  document.getElementById("sl-mdist").value = d.move_dist || 4;
+  document.getElementById("lbl-mdist").textContent = (Number(d.move_dist) || 4).toFixed(1) + " m";
+  document.getElementById("sl-mdur").value = d.move_dur || 5;
+  document.getElementById("lbl-mdur").textContent = (Number(d.move_dur) || 5).toFixed(1) + " s";
+  document.getElementById("chk-aim").checked = d.aim_target !== false;
+  document.getElementById("chk-ride").checked = !!d.ride_target;
+  document.getElementById("lbl-move-tgt").textContent = (d.target && d.target !== "None") ? d.target : "No target";
+
+  renderKeyframes(d.keyframes);
+  renderPresets(d.presets);
+});
+
+window.addEventListener("keydown", function (ev) {
+  if (ev.key !== "Tab" && ev.key !== "Escape") return;
+  ev.preventDefault();
+  if (ev.repeat) return;
+  if (AUI.typing()) { document.activeElement.blur(); return; }
+  cmd("close_drawer");
+});
+
+cmd("ready_panel");
+AUI.ready();
+</script>
+</body>
+</html>

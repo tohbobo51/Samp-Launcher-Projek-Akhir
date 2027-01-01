@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.lumber.mill","payload":{"op":"abort"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title></title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Bottom strip only: the saw, the log and the blade stay visible above it.
+     Screen-local layout; the visual language is aurion.css. */
+  .stage {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 1.5vw 2vh 1.5vw;
+    background: linear-gradient(0deg, rgba(8, 7, 6, 0.55), transparent 55%);
+    pointer-events: none;
+  }
+  .panel--bench {
+    --owner: #8a5a2b;
+    width: min(62rem, 96vw);
+    min-width: 20rem;
+    height: auto;
+    max-height: 62vh;
+    pointer-events: auto;
+  }
+  .panel--bench .ph { padding-top: var(--s-1); padding-bottom: var(--s-1); min-height: 0; }
+  .panel--bench .ph-mark { width: 1.8rem; height: 1.8rem; }
+  .panel--bench .ph-title { font-size: 1rem; }
+  .panel--bench .pf { padding-top: var(--s-2); padding-bottom: var(--s-2); }
+  .bench { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.35fr) minmax(0, 0.9fr); gap: var(--s-3); padding: var(--s-2) var(--s-3); align-items: start; }
+  .bench-col { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+  .bench-label { display: flex; justify-content: space-between; gap: var(--s-2); font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-2, #b9b1a6); }
+  .bench-controls { font-size: .85rem; line-height: 1.35; color: var(--fg-2, #cfc6b8); }
+  .bench-controls b { color: var(--fg, #f4efe8); font-weight: 600; }
+  .bench-hint { font-size: .78rem; opacity: .75; }
+  .chips { display: flex; gap: var(--s-2); flex-wrap: wrap; align-items: center; }
+  .chip { padding: .12rem .5rem; border-radius: 999px; border: 1px solid var(--line); background: var(--ink-2); font-size: .78rem; white-space: nowrap; }
+  .chip[data-live="true"] { border-color: var(--owner); color: #f0c48a; }
+  .track {
+    position: relative; height: 1.9rem; border-radius: var(--r-2);
+    background: var(--ink-3); border: 1px solid var(--line); overflow: hidden;
+  }
+  .track.tall { height: 2.4rem; }
+  .band { position: absolute; top: 0; bottom: 0; background: rgba(76, 175, 80, .28);
+          box-shadow: inset 0 0 0 2px rgba(143, 220, 143, .8); }
+  .line-mark {
+    position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px;
+    background: #e8d9b0; box-shadow: 0 0 6px rgba(232, 217, 176, .9);
+  }
+  .blade-mark {
+    position: absolute; top: 10%; bottom: 10%; width: 6px; margin-left: -3px;
+    background: #fff; box-shadow: 0 0 8px #fff; border-radius: 2px;
+    transition: left .09s linear;
+  }
+  .line-ticks { position: absolute; inset: 0; background-image: repeating-linear-gradient(90deg, transparent 0 9%, rgba(255,255,255,.06) 9% 10%); pointer-events: none; }
+  .load-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #4caf50; transition: width .09s linear, background .15s; }
+  .load-fill[data-level="hot"] { background: #d9a441; }
+  .load-fill[data-level="red"] { background: #d0523c; }
+  .prog-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--owner); opacity: .7; transition: width .09s linear; }
+  .bench-flash {
+    min-height: 1.3rem; font-size: .9rem; font-weight: 600; text-align: center;
+    color: #f0a070; opacity: 0; transition: opacity .12s;
+  }
+  .bench-flash[data-on="true"] { opacity: 1; }
+  .bench-flash[data-kind="bind"] { color: #ff7a5c; }
+  .quality-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
+  .quality-num { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .result { display: none; padding: var(--s-3) var(--s-4); text-align: center; font-size: 1.05rem; line-height: 1.5; }
+  .result[data-on="true"] { display: block; }
+  .result b { color: #8fdc8f; }
+  .bench-body[data-done="true"] { display: none; }
+  .touch-controls { display: none; gap: var(--s-2); }
+  html[data-input="touch"] .touch-controls { display: flex; }
+  html[data-input="touch"] .bench-controls .keys { display: none; }
+  .hold-btn {
+    flex: 1 1 0; min-height: 3rem; border-radius: var(--r-2);
+    border: 1px solid var(--line); background: var(--ink-2); color: var(--fg, #f4efe8);
+    font: 600 1rem/1 inherit; letter-spacing: .04em; touch-action: none; user-select: none;
+  }
+  .hold-btn[data-active="true"] { border-color: var(--owner); background: var(--ink-3); }
+  .hold-btn.btn-feed { flex: 2 1 0; }
+  html[data-compact] .bench { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  html[data-compact] .bench-col.col-load { display: none; }
+  html[data-compact] .bench-hint,
+  html[data-compact] .bench-controls { display: none; }
+  html[data-compact] .track.tall { height: 1.6rem; }
+  html[data-compact] .panel--bench { max-height: 46vh; }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--bench" id="panel" role="dialog" aria-modal="false" aria-labelledby="title">
+  <header class="ph">
+    <div class="ph-mark" id="mark"></div>
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="eyebrow"></p>
+      <h1 class="ph-title" id="title">Sawmill bench</h1>
+    </div>
+    <button class="btn-icon ph-close" id="btnClose" type="button" aria-label="Leave the saw"></button>
+  </header>
+
+  <div class="bench-body" id="body">
+    <div class="bench">
+      <div class="bench-col">
+        <div class="chips">
+          <span class="chip" id="pass">Pass 1/3</span>
+          <span class="chip" id="phase"></span>
+        </div>
+        <div class="bench-label"><span id="lblLine">Chalk line</span><span id="lineAmp"></span></div>
+        <div class="bench-controls" id="controls"></div>
+        <div class="bench-hint" id="hint"></div>
+      </div>
+
+      <div class="bench-col">
+        <div class="bench-label"><span id="lblGuide">Blade on the line</span><span id="q"></span></div>
+        <div class="track tall" id="lineTrack">
+          <div class="line-ticks"></div>
+          <div class="band" id="lineBand"></div>
+          <div class="line-mark" id="lineMark"></div>
+          <div class="blade-mark" id="bladeMark"></div>
+        </div>
+        <div class="bench-label"><span id="lblFeed">Feed</span><span id="progTxt">0%</span></div>
+        <div class="track" id="progTrack"><div class="prog-fill" id="progFill"></div></div>
+        <div class="bench-flash" id="flash"></div>
+      </div>
+
+      <div class="bench-col col-load">
+        <div class="bench-label"><span id="lblLoad">Load</span><span id="loadTxt">0</span></div>
+        <div class="track tall" id="loadTrack"><div class="load-fill" id="loadFill"></div></div>
+        <div class="quality-line">
+          <span class="bench-label" id="lblQ">Quality</span>
+          <span class="quality-num" id="quality">0%</span>
+        </div>
+      </div>
+    </div>
+    <div class="touch-controls" style="padding:0 var(--s-3) var(--s-2)">
+      <button class="hold-btn" id="btnLeft2" type="button">◀</button>
+      <button class="hold-btn btn-feed" id="btnFeed2" type="button">FEED</button>
+      <button class="hold-btn" id="btnRight2" type="button">▶</button>
+    </div>
+  </div>
+
+  <div class="result" id="result"></div>
+</section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  // rp-jobs-lumber saw bench panel. The server owns the run; this page paints
+  // the two meters and turns the touch buttons into input edges. Desktop keys
+  // (W/A/D/Esc) are read in client/mill.lua, not here.
+  var $ = function (id) { return document.getElementById(id); };
+  var st = { passes: 3, pass: 1, phase: "pass", done: false };
+  var ticker = 0;
+
+  function rpc(t, name) { AUI.rpc("rp.lumber.mill", t); }
+  function pct(v) { return Math.max(0, Math.min(1, v)) * 100 + "%"; }
+  function setText(el, s) { if (el) el.textContent = s; }
+
+  function applyLoc(d) {
+    if (!d || !d.loc) return;
+    var tr = AUI.tr;
+    setText($("title"), tr("title", "Sawmill bench"));
+    setText($("controls"), "");
+    var ctr = $("controls");
+    if (ctr) {
+      ctr.innerHTML = "";
+      var touch = AUI.touch;
+      var s = tr(touch ? "controls_touch" : "controls_keys",
+        touch ? "Hold FEED to push the log · tap ◀ ▶ to steer · release when the load climbs or a knot flashes"
+              : "Hold W to feed · A/D steer onto the chalk line · release when the load climbs or a knot flashes");
+      // bold the key/bution tokens for a quick read
+      s.split(/(W|A\/D|FEED|◀ ▶|Esc)/).forEach(function (part) {
+        if (part === "W" || part === "A/D" || part === "FEED" || part === "◀ ▶" || part === "Esc") {
+          var b = document.createElement("b");
+          b.textContent = part;
+          ctr.appendChild(b);
+        } else if (part) {
+          ctr.appendChild(document.createTextNode(part));
+        }
+      });
+    }
+    setText($("hint"), tr("hint", "Keep the white blade mark on the pale chalk line."));
+    setText($("lblLine"), tr("line", "Chalk line"));
+    setText($("lblGuide"), tr("guide", "Blade on the line"));
+    setText($("lblFeed"), tr("feed_label", "Feed"));
+    setText($("lblLoad"), tr("load", "Load"));
+    setText($("lblQ"), tr("quality_label", "Quality"));
+    setText($("btnFeed"), tr("feed", "FEED"));
+    setText($("btnLeft"), tr("left", "◀"));
+    setText($("btnRight"), tr("right", "▶"));
+    setText($("btnFeed2"), tr("feed", "FEED"));
+    setText($("btnLeft2"), tr("left", "◀"));
+    setText($("btnRight2"), tr("right", "▶"));
+    $("btnClose").setAttribute("aria-label", tr("abort", "Leave the saw"));
+    paintPass();
+  }
+
+  function paintPass() {
+    setText($("pass"), AUI.trf("pass", "Pass %s/%s", st.pass, st.passes));
+    var ph = st.phase === "bind" ? AUI.tr("phase_bind", "Carriage stopped")
+      : st.phase === "reset" ? AUI.tr("phase_reset", "Carriage returning")
+      : AUI.tr("phase_pass", "Cutting");
+    setText($("phase"), ph);
+    $("phase").setAttribute("data-live", st.phase === "pass" ? "true" : "false");
+  }
+
+  function flash(kind) {
+    var el = $("flash");
+    if (kind === "bind") {
+      el.textContent = AUI.tr("bind", "SAW BIND — release the feed!");
+      el.setAttribute("data-kind", "bind");
+    } else if (kind === "knot") {
+      el.textContent = AUI.tr("knot", "KNOT — ease off!");
+      el.setAttribute("data-kind", "knot");
+    } else {
+      el.removeAttribute("data-kind");
+      el.textContent = "";
+    }
+    el.setAttribute("data-on", kind ? "true" : "false");
+  }
+
+  function paintState(d) {
+    st.pass = d.pass || st.pass;
+    st.passes = d.passes || st.passes;
+    st.phase = d.phase || "pass";
+    paintPass();
+    // meters: both values live in [-range, range]; the line tolerance is err
+    var range = Number(d.range) || 0.5;
+    var err = Number(d.err) || 0.34;
+    var line = Number(d.line) || 0;
+    var off = Number(d.off) || 0;
+    var toPct = function (v) { return (v + range) / (2 * range); };
+    var lp = toPct(line);
+    var tol = err / (2 * range);
+    $("lineBand").style.left = pct(Math.max(0, lp - tol));
+    $("lineBand").style.width = pct(Math.min(1, tol * 2));
+    $("lineMark").style.left = pct(lp);
+    $("bladeMark").style.left = pct(toPct(off));
+    setText($("lineAmp"), (Number(d.amp) || 0.3).toFixed(2) + " m");
+    $("progFill").style.width = pct(Number(d.prog) || 0);
+    setText($("progTxt"), Math.round((Number(d.prog) || 0) * 100) + "%");
+    var load = Math.max(0, Math.min(100, Number(d.load) || 0));
+    $("loadFill").style.width = pct(load / 100);
+    $("loadFill").setAttribute("data-level", load >= 85 ? "red" : load >= 60 ? "hot" : "ok");
+    setText($("loadTxt"), Math.round(load));
+    var q = Number(d.q) || 0;
+    setText($("quality"), AUI.trf("quality", "%s%% quality", q));
+    setText($("q"), AUI.trf("quality", "%s%% quality", q));
+    if (d.phase === "bind") flash("bind");
+    else if (Number(d.knot) >= 1) flash("knot");
+    else flash(null);
+  }
+
+  function showResult(d) {
+    st.done = true;
+    $("body").setAttribute("data-done", "true");
+    var body = AUI.trf("result", "Cut finished: %s planks · %s saw dust",
+      Number(d.planks) || 0, Number(d.dust) || 0);
+    var q = AUI.trf("quality", "%s%% quality", Number(d.q) || 0);
+    $("result").innerHTML = "";
+    var line1 = document.createElement("div");
+    var b = document.createElement("b");
+    b.textContent = body;
+    line1.appendChild(b);
+    var line2 = document.createElement("div");
+    line2.textContent = q;
+    $("result").appendChild(line1);
+    $("result").appendChild(line2);
+    $("result").setAttribute("data-on", "true");
+    flash(null);
+  }
+
+  function open(d) {
+    applyLoc(d);
+    st.passes = Number(d.passes) || st.passes;
+    st.pass = 1;
+    st.phase = "pass";
+    st.done = false;
+    $("body").setAttribute("data-done", "false");
+    $("result").setAttribute("data-on", "false");
+    paintPass();
+    flash(null);
+  }
+
+  function holdButton(el, onDown, onUp) {
+    if (!el) return;
+    var down = function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      el.setAttribute("data-active", "true");
+      onDown();
+    };
+    var up = function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      el.removeAttribute("data-active");
+      onUp();
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("pointerleave", function (ev) {
+      if (el.getAttribute("data-active") === "true") up(ev);
+    });
+    el.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+  }
+
+  holdButton($("btnFeed"), function () { rpc({ op: "feed", on: true }); },
+    function () { rpc({ op: "feed", on: false }); });
+  holdButton($("btnFeed2"), function () { rpc({ op: "feed", on: true }); },
+    function () { rpc({ op: "feed", on: false }); });
+  holdButton($("btnLeft"), function () { rpc({ op: "steer", dir: -1 }); },
+    function () { rpc({ op: "steer", dir: 0 }); });
+  holdButton($("btnLeft2"), function () { rpc({ op: "steer", dir: -1 }); },
+    function () { rpc({ op: "steer", dir: 0 }); });
+  holdButton($("btnRight"), function () { rpc({ op: "steer", dir: 1 }); },
+    function () { rpc({ op: "steer", dir: 0 }); });
+  holdButton($("btnRight2"), function () { rpc({ op: "steer", dir: 1 }); },
+    function () { rpc({ op: "steer", dir: 0 }); });
+
+  $("btnClose").addEventListener("click", function () { rpc({ op: "abort" }); });
+
+  AUI.onMessage("rp_mill", function (d) {
+    if (d.op === "open") open(d);
+    else if (d.op === "state") paintState(d);
+    else if (d.op === "result") showResult(d);
+  });
+
+  // A slow repaint keeps the pass chip and phase fresh even if a state tick
+  // is dropped on a laggy frame.
+  ticker = setInterval(function () {
+    if (!st.done) paintPass();
+  }, 500);
+
+  window.addEventListener("pagehide", function () { clearInterval(ticker); });
+
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

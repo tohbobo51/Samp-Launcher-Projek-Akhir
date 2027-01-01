@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.factions.evidence.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence locker</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--sheet { --owner: #2864AA; }
+  .panel--sheet .pbody { flex-direction: column; }
+  .ev-bar { gap: var(--s-2); min-width: 0; flex-wrap: nowrap; }
+  .ev-bar .field { flex: 1 1 8rem; min-width: 0; }
+  .ev-bar .seg { flex: none; }
+  .ev-body { flex: 1; min-height: 0; overflow-y: auto; }
+  .ev-body .row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev-body .row-value { min-width: 3.5rem; }
+  .pocket .row { cursor: pointer; }
+  .pf-line { min-width: 0; }
+  html[data-input="touch"] .ev-bar .field .btn-icon { min-width: var(--ctl); }
+  html[data-compact] .ev-bar { min-height: var(--ctl); padding: 0 var(--s-2); }
+  html[data-compact] .ph { padding: var(--s-1) var(--s-2); }
+  html[data-compact] .row { min-height: var(--ctl); padding: 0 var(--s-2); }
+  html[data-compact] .pf { padding: var(--s-1) var(--s-2); gap: var(--s-2); }
+  html[data-compact] .btn--lg { height: var(--ctl); }
+  html[data-compact] .pf-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .pf-line--2 { display: none; }
+  .picks .row { cursor: pointer; }
+  .ev-to { flex: 1 1 9rem; min-width: 0; }
+  .pf-actions { gap: var(--s-2); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" role="dialog" aria-modal="true" aria-labelledby="evTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Evidence room</p>
+        <h1 class="ph-title" id="evTitle">Evidence locker</h1>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <div class="toolbar ev-bar">
+        <div class="seg" id="tabs" role="group" aria-label="View">
+          <button type="button" id="tabBags" aria-pressed="true"><span id="lblBags">Bags</span><span class="seg-n num" id="nBags"></span></button>
+          <button type="button" id="tabStore" aria-pressed="false"><span id="lblStore">Store</span><span class="seg-n num" id="nStore"></span></button>
+        </div>
+        <label class="field" id="findWrap">
+          <span id="icoSearch"></span>
+          <input id="find" type="search" placeholder="Suspect or bag #" autocomplete="off" spellcheck="false" maxlength="32">
+          <button type="button" class="btn-icon" id="findClear" aria-label="Clear search" hidden></button>
+        </label>
+      </div>
+      <div class="ev-body" id="body" aria-live="polite"></div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <label class="field ev-to" id="relWrap" hidden>
+          <input id="relTo" type="text" placeholder="Release to... (blank = suspect)" autocomplete="off" spellcheck="false" maxlength="32">
+        </label>
+        <button type="button" class="btn btn--primary btn--lg" id="btnRelease" hidden>Release</button>
+        <button type="button" class="btn btn--danger btn--lg" id="btnDestroy" hidden>Destroy</button>
+        <button type="button" class="btn btn--primary btn--lg" id="btnStore" hidden>Bag it</button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = {
+    slug: "",
+    dept: "",
+    color_hex: "#2864AA",
+    view: "bags",
+    q: "",
+    selected: null,
+    bags: [],
+    pocket: [],
+    max: 60,
+    loading: true,
+    failed: false,
+    busy: false,
+    search: null,      // server answer { q, loading?, failed?, bags, kind? } for st.q
+    searchTimer: 0,
+    lastToast: "",
+    lastToastAt: 0,
+    canClose: false,   // rank may release / destroy (server re-checks)
+    bagSel: null       // evidence id picked for release / destroy
+  };
+
+  function norm(s) { return String(s == null ? "" : s).toLowerCase().trim().replace(/\s+/g, " "); }
+
+  // What the server is asked: a bag number, or 2+ characters of a name.
+  function searchable(q) {
+    q = norm(q);
+    return /^#?\s*\d+$/.test(q) || q.length >= 2;
+  }
+  // The server's answer counts only for what is in the box right now.
+  function serverHit() {
+    var s = st.search;
+    return s && norm(s.q) === norm(st.q) ? s : null;
+  }
+  function localHits() {
+    var q = norm(st.q).replace(/^#\s*/, "");
+    if (!q) return st.bags;
+    return st.bags.filter(function (b) {
+      if (String(b.id) === q) return true;
+      return norm(b.suspect).indexOf(q) !== -1;
+    });
+  }
+  // Server results once they are in (every bag of the department); the
+  // newest bags filtered here meanwhile, or when the search failed.
+  function shownBags() {
+    var s = serverHit();
+    if (s && !s.loading && !s.failed) return Array.isArray(s.bags) ? s.bags : [];
+    return localHits();
+  }
+  function askServer() {
+    clearTimeout(st.searchTimer);
+    st.searchTimer = 0;
+    var q = norm(st.q);
+    if (!q) { if (st.search) { st.search = null; AUI.rpc("rp.factions.evidence.search", { q: "" }); } return; }
+    if (!searchable(q)) return;
+    if (st.search && norm(st.search.q) === q) return;
+    st.search = { q: q, loading: true, bags: [] };
+    AUI.rpc("rp.factions.evidence.search", { q: q });
+  }
+  function pocketItem(id) {
+    for (var i = 0; i < st.pocket.length; i++) if (st.pocket[i].item_id === id) return st.pocket[i];
+    return null;
+  }
+  function when(at) {
+    var n = Number(at) || 0;
+    if (!n) return "";
+    var d = new Date(n * 1000);
+    var lang = document.documentElement.lang || "en";
+    try {
+      return d.toLocaleString(lang === "id" ? "id-ID" : "en-GB",
+        { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return d.toISOString().slice(0, 16).replace("T", " ");
+    }
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("package");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("icoSearch").innerHTML = AUI.icon("search");
+    $("findClear").innerHTML = AUI.icon("x");
+    $("findClear").setAttribute("aria-label", AUI.tr("search_clear", "Clear search"));
+    $("find").placeholder = AUI.tr("search_ph", "Suspect or bag #");
+    $("find").setAttribute("aria-label", AUI.tr("search_aria", "Search bags by suspect"));
+    $("relTo").placeholder = AUI.tr("release_to_ph", "Release to... (blank = suspect)");
+    $("relTo").setAttribute("aria-label", AUI.tr("release_to_aria", "Name or id of an online character to release the bag to"));
+    $("eyebrow").textContent = (st.slug ? st.slug.toUpperCase() + " · " : "") + AUI.tr("eyebrow", "Evidence room");
+    $("evTitle").textContent = AUI.tr("title", "Evidence locker");
+    document.title = AUI.tr("title", "Evidence locker");
+    $("lblBags").textContent = AUI.tr("tab_bags", "Bags");
+    $("lblStore").textContent = AUI.tr("tab_store", "Store");
+    var panel = document.querySelector(".panel--sheet");
+    if (panel && st.color_hex) panel.style.setProperty("--owner", st.color_hex);
+  }
+
+  function paintTabs() {
+    $("tabBags").setAttribute("aria-pressed", st.view === "bags" ? "true" : "false");
+    $("tabStore").setAttribute("aria-pressed", st.view === "store" ? "true" : "false");
+    $("nBags").textContent = st.loading ? "" : String(st.bags.length);
+    $("nStore").textContent = st.loading ? "" : String(st.pocket.length);
+    $("findWrap").hidden = st.view !== "bags";
+    $("findClear").hidden = !st.q;
+  }
+
+  function empty(icon, title, text) {
+    return '<div class="empty"><div class="empty-icon">' + AUI.icon(icon) + "</div>" +
+      '<p class="empty-title">' + AUI.esc(title) + "</p>" +
+      '<p class="empty-text">' + AUI.esc(text) + "</p></div>";
+  }
+
+  function heldBag(b) { return !!b && (!b.status || b.status === "held"); }
+  function bagById(id) {
+    var lists = [st.bags], s = serverHit();
+    if (s && Array.isArray(s.bags)) lists.push(s.bags);
+    for (var n = 0; n < lists.length; n++) {
+      for (var i = 0; i < lists[n].length; i++) if (Number(lists[n][i].id) === Number(id)) return lists[n][i];
+    }
+    return null;
+  }
+
+  function bagRow(b) {
+    var who = b.suspect
+      ? AUI.trf("suspect", "Suspect: %s", b.suspect)
+      : (b.has_suspect ? AUI.tr("unknown_suspect", "Suspect unknown") : AUI.tr("no_suspect", "No suspect (found)"));
+    var by = b.officer ? AUI.trf("officer", "By %s", b.officer) : AUI.tr("unknown_officer", "Officer unknown");
+    var pick = st.canClose && heldBag(b);
+    var head = pick
+      ? '<button type="button" class="row" role="option" aria-selected="' + (st.bagSel === Number(b.id)) +
+        '" data-bag="' + Number(b.id) + '">'
+      : '<div class="row" data-bag="' + Number(b.id) + '">';
+    return head +
+      '<div class="row-media">' + AUI.icon("package") + "</div>" +
+      '<div class="row-body"><span class="row-title">' +
+      AUI.esc(AUI.trf("amount_item", "%sx %s", b.amount, b.name || b.item_id)) + "</span>" +
+      '<div class="row-meta row-meta--wrap"><span>' + AUI.esc(who) + "</span><span>" + AUI.esc(by) +
+      "</span><span class=\"num\">" + AUI.esc(when(b.at)) + "</span></div></div>" +
+      '<div class="row-value num">' + AUI.esc(AUI.trf("bag_n", "Bag #%s", b.id)) + "</div>" +
+      (pick ? "</button>" : "</div>");
+  }
+
+  function pocketRow(it, i) {
+    var on = st.selected === it.item_id;
+    return '<button type="button" class="row" role="option" aria-selected="' + on + '" data-item="' +
+      AUI.esc(it.item_id) + '">' +
+      '<div class="row-media">' + AUI.icon("backpack") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(it.name || it.item_id) + "</span>" +
+      (i < 9 && !AUI.touch ? '<div class="row-meta"><span><kbd>' + (i + 1) + "</kbd></span></div>" : "") +
+      "</div>" +
+      '<div class="row-value num">' + AUI.esc("×" + it.amount) + "</div></button>";
+  }
+
+  function paintBody() {
+    var el = $("body");
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 6; i++) {
+        sk += '<div class="row"><div class="row-media skel"></div><div class="row-body">' +
+          '<div class="skel" style="height:.9rem;width:' + (40 + i * 7) + '%"></div>' +
+          '<div class="skel" style="height:.7rem;margin-top:.35rem;width:' + (60 - i * 4) + '%"></div></div></div>';
+      }
+      el.innerHTML = '<div class="list">' + sk + "</div>";
+      return;
+    }
+    if (st.failed) {
+      el.innerHTML = '<div class="pad"><div class="notice notice--danger">' + AUI.icon("triangle-alert") +
+        "<div>" + AUI.esc(AUI.tr("list_failed", "Couldn't read the evidence log. Close and try again.")) +
+        "</div></div></div>";
+      return;
+    }
+    if (st.view === "bags") {
+      var list = shownBags();
+      if (!st.bags.length && !st.q) {
+        el.innerHTML = empty("package", AUI.tr("empty_bags_title", "No evidence yet"),
+          AUI.tr("empty_bags_text", "Seized items (/take) and bags stored here show up newest first."));
+        return;
+      }
+      if (!list.length) {
+        el.innerHTML = empty("search", AUI.tr("no_match_title", "No bags match"),
+          AUI.tr("no_match_text", "Try another name or bag number."));
+        return;
+      }
+      el.innerHTML = '<div class="list' + (st.canClose ? " picks" : "") + '" role="' + (st.canClose ? "listbox" : "list") + '">' +
+        list.map(bagRow).join("") + "</div>";
+      return;
+    }
+    if (!st.pocket.length) {
+      el.innerHTML = empty("backpack", AUI.tr("empty_pocket_title", "Nothing to bag"),
+        AUI.tr("empty_pocket_text", "Items in your pockets show here. Things you hold or wear, and licences, can't be bagged."));
+      return;
+    }
+    el.innerHTML = '<div class="list pocket" role="listbox">' + st.pocket.map(pocketRow).join("") + "</div>";
+  }
+
+  function keys(parts) {
+    var s = '<span class="keys">';
+    parts.forEach(function (p) { s += "<span><kbd>" + AUI.esc(p[0]) + "</kbd> " + AUI.esc(p[1]) + "</span>"; });
+    return s + "</span>";
+  }
+
+  function paintFooter() {
+    var btn = $("btnStore");
+    var rel = $("btnRelease"), des = $("btnDestroy"), to = $("relWrap");
+    var close = ["Esc", AUI.tr("key_close", "close")];
+    rel.hidden = des.hidden = to.hidden = true;
+    rel.disabled = des.disabled = $("relTo").disabled = false;
+    if (st.loading) {
+      btn.hidden = true;
+      $("pfInfo").innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Opening the locker...")) + "</span>";
+      return;
+    }
+    if (st.view === "bags" || st.failed) {
+      btn.hidden = true;
+      var line = st.failed ? "" : AUI.trf("newest", "Newest first - %s bags", st.bags.length);
+      if (!st.failed && norm(st.q)) {
+        var s = serverHit();
+        if (!searchable(st.q)) line = AUI.tr("search_short", "Type 2+ letters or a bag # to search all bags.");
+        else if (!s || s.loading) line = AUI.tr("searching", "Searching all bags...");
+        else if (s.failed) line = AUI.tr("search_failed", "Search didn't answer - showing the newest bags only.");
+        else line = AUI.trf("search_found", "%s found in all bags", (s.bags || []).length);
+      }
+      var bag = !st.failed && st.canClose && st.bagSel ? bagById(st.bagSel) : null;
+      var lines = [line];
+      if (bag) {
+        to.hidden = rel.hidden = des.hidden = false;
+        rel.textContent = AUI.trf("release_named", "Release bag #%s", bag.id);
+        des.textContent = AUI.trf("destroy_named", "Destroy bag #%s", bag.id);
+        rel.disabled = des.disabled = $("relTo").disabled = st.busy;
+        rel.classList.toggle("is-busy", st.busy);
+        lines = [AUI.tr("release_hint", "Release goes back to the suspect, or to the online person named. Hold to confirm."),
+          AUI.tr("destroy_hint", "Destroy is permanent: the items are gone. Hold to confirm.")];
+      } else if (!st.failed && st.bags.length && !norm(st.q)) {
+        lines.push(st.canClose ? AUI.tr("pick_bag", "Pick a bag to release or destroy.")
+          : AUI.tr("leaders_only", "Releasing or destroying a bag takes a senior rank."));
+      }
+      $("pfInfo").innerHTML = lines.filter(Boolean).map(function (l, i) {
+        return '<span class="pf-line' + (i ? " pf-line--2" : "") + '">' + AUI.esc(l) + "</span>";
+      }).join("") +
+        (AUI.compact() ? "" : keys(st.failed ? [close]
+          : bag ? [["Enter", AUI.tr("key_release", "hold to release")], close]
+          : [["/", AUI.tr("key_search", "search")], close]));
+      return;
+    }
+    var it = st.selected ? pocketItem(st.selected) : null;
+    btn.hidden = false;
+    btn.textContent = it ? AUI.trf("store_named", "Bag %sx %s", it.amount, it.name || it.item_id)
+      : AUI.tr("store", "Bag it");
+    btn.disabled = !it || st.busy;
+    btn.classList.toggle("is-busy", st.busy);
+    if (!st.pocket.length) {
+      $("pfInfo").innerHTML = AUI.compact() ? "" : keys([close]);
+      return;
+    }
+    var hint = st.busy ? AUI.tr("busy", "Sealing the bag...")
+      : (it ? AUI.tr("store_hint", "Bagging is permanent until a senior officer releases it. The whole stack goes in one sealed bag.")
+        : AUI.tr("pick", "Pick an item from your pockets."));
+    $("pfInfo").innerHTML = '<span class="pf-line">' + AUI.esc(hint) + "</span>" +
+      (AUI.compact() || !it ? "" : keys([["Enter", AUI.tr("key_store", "hold to bag")], close]));
+  }
+
+  function paint() {
+    paintStatic();
+    paintTabs();
+    paintBody();
+    paintFooter();
+  }
+
+  function doStore() {
+    var it = st.selected ? pocketItem(st.selected) : null;
+    if (!it || st.busy || st.loading) return;
+    st.busy = true;
+    paintFooter();
+    AUI.rpc("rp.factions.evidence.store", { item_id: it.item_id });
+  }
+  AUI.hold($("btnStore"), "quick", doStore);
+  AUI.holdKey("Enter", function () { return st.view === "store" ? $("btnStore") : null; });
+
+  // Release / destroy: rank-gated on the server too; this just hides the
+  // buttons from ranks that would be refused.
+  function doRelease() {
+    var b = st.bagSel ? bagById(st.bagSel) : null;
+    if (!b || st.busy || st.loading || !st.canClose || !heldBag(b)) return;
+    st.busy = true;
+    paintFooter();
+    AUI.rpc("rp.factions.evidence.release", { evidence_id: Number(b.id), to: $("relTo").value.trim() });
+  }
+  function doDestroy() {
+    var b = st.bagSel ? bagById(st.bagSel) : null;
+    if (!b || st.busy || st.loading || !st.canClose || !heldBag(b)) return;
+    st.busy = true;
+    paintFooter();
+    AUI.rpc("rp.factions.evidence.destroy", { evidence_id: Number(b.id) });
+  }
+  AUI.hold($("btnRelease"), "quick", doRelease);
+  AUI.hold($("btnDestroy"), "long", doDestroy);
+  AUI.holdKey("Enter", function () {
+    return st.view === "bags" && st.bagSel && !$("btnRelease").hidden ? $("btnRelease") : null;
+  });
+
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  function applyOpen(d) {
+    st.slug = d.slug || st.slug;
+    st.dept = d.dept || st.dept;
+    st.color_hex = d.color_hex || st.color_hex;
+    st.loading = !!d.loading;
+    st.failed = !!d.failed;
+    st.busy = !!d.busy;
+    st.canClose = !!d.can_close;
+    st.max = Number(d.max) || st.max;
+    st.bags = Array.isArray(d.bags) ? d.bags : [];
+    st.pocket = Array.isArray(d.pocket) ? d.pocket : [];
+    st.search = d.search && typeof d.search === "object" ? d.search
+      : (st.search && st.search.loading ? st.search : null);
+    if (st.selected && !pocketItem(st.selected)) st.selected = null;
+    if (st.bagSel && (!st.canClose || !heldBag(bagById(st.bagSel)))) st.bagSel = null;
+    if (!st.selected && st.pocket.length === 1) st.selected = st.pocket[0].item_id;
+    paint();
+    if (d.toast && !recentToast(d.toast)) AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+  }
+
+  AUI.onMessage("rp_evidence", function (d) {
+    if (d.op === "close") return;
+    applyOpen(d);
+  });
+
+  function setView(v) {
+    if (st.view === v) return;
+    st.view = v;
+    paint();
+  }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { AUI.rpc("rp.factions.evidence.close", {}); return; }
+    if (b.id === "tabBags") { setView("bags"); return; }
+    if (b.id === "tabStore") { setView("store"); return; }
+    if (b.id === "findClear") { st.q = ""; $("find").value = ""; askServer(); paint(); return; }
+    if (b.dataset.item) {
+      if (st.loading || st.busy) return;
+      st.selected = b.dataset.item;
+      paint();
+    }
+    if (b.dataset.bag && b.getAttribute("role") === "option") {
+      if (st.loading || st.busy || !st.canClose) return;
+      st.bagSel = Number(b.dataset.bag);
+      paint();
+    }
+  });
+
+  $("find").addEventListener("input", function () {
+    st.q = $("find").value;
+    clearTimeout(st.searchTimer);
+    // Typing pauses for a moment, then the server searches every bag.
+    st.searchTimer = setTimeout(function () { askServer(); paintTabs(); paintBody(); paintFooter(); }, 300);
+    paintTabs();
+    paintBody();
+    paintFooter();
+  });
+  $("find").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); askServer(); paint(); }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (st.q) { st.q = ""; $("find").value = ""; $("find").blur(); askServer(); paint(); return; }
+      if (st.selected && st.view === "store") { st.selected = null; paint(); return; }
+      if (st.bagSel && st.view === "bags") { st.bagSel = null; paint(); return; }
+      AUI.rpc("rp.factions.evidence.close", {});
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "/" && st.view === "bags") { e.preventDefault(); $("find").focus(); return; }
+    if (st.view === "store" && /^[1-9]$/.test(e.key)) {
+      var it = st.pocket[Number(e.key) - 1];
+      if (it && !st.busy) { st.selected = it.item_id; paint(); }
+    }
+  }, true);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

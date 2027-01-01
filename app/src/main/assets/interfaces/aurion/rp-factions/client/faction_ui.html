@@ -1,0 +1,1656 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.factions.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faction</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board, .panel--sheet { --owner: #2864AA; }
+  .you { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+  .you-id { min-width: 0; flex: 1; overflow: hidden; }
+  .you-id .row-title, .you-id .row-meta {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .you-id .row-meta { display: block; }
+  html[data-compact] .you-id .row-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .act .row-title { white-space: normal; overflow-wrap: anywhere; }
+  .ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .ov-span { grid-column: 1 / -1; }
+  .fleet-top { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+  .fleet-top .card-figure { white-space: nowrap; }
+  .pay-fac { flex-wrap: wrap; margin: var(--s-2) 0; }
+  .pay-in { width: 3.75rem; border-radius: 0; }
+  .pay-in input { text-align: center; }
+  .acct-form { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+  .acct-form .field, .acct-form .btn { flex: 1 1 0; min-width: 0; }
+  .apply-in { height: auto; padding: var(--s-2) var(--s-3); }
+  .apply-in textarea {
+    width: 100%; height: 6.5rem; resize: none; border: 0; outline: 0;
+    background: none; color: var(--text); font: inherit; line-height: 1.4;
+  }
+  .apply-in textarea::placeholder { color: var(--text-3); }
+  .apply-lab { display: flex; justify-content: space-between; gap: var(--s-2); margin: var(--s-3) 0 var(--s-1); }
+  .app-text { margin: var(--s-2) 0; overflow-wrap: anywhere; user-select: text; }
+  .app-foot { display: flex; gap: var(--s-2); }
+  .app-foot .btn { flex: 1 1 0; }
+  .app + .app { margin-top: var(--s-3); }
+  .pay-row.is-changed .row-title { color: var(--accent); }
+  .pay-row.is-bad .pay-in { border-color: var(--danger); }
+  .pay { white-space: nowrap; }
+  .inspector-head > div { min-width: 0; flex: 1; }
+  .rail-top .field { width: 100%; margin-top: var(--s-2); }
+  /* Invitee (not a member): one decision, so the board adopts the sheet
+     geometry (.panel--sheet, top-anchored). The org name is the only identity
+     on screen, so let the title wrap to two lines instead of truncating it. */
+  .panel--sheet.is-invitee .ph-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  html[data-compact] .toolbar { flex-wrap: nowrap; gap: var(--s-2); }
+  html[data-compact] .ov-grid { gap: var(--s-2); }
+  html[data-compact] .pips { display: none; }
+  html[data-compact] .pad { padding: var(--s-2); }
+  html[data-compact] .ov-cards .card { padding: var(--s-2); }
+  html[data-compact] .ov-cards .card-label { margin-bottom: var(--s-1); }
+  html[data-compact] .ov-cards .card-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" role="dialog" aria-modal="true" aria-labelledby="facTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Faction</p>
+        <h1 class="ph-title" id="facTitle">Faction</h1>
+      </div>
+      <div class="ph-meters" id="meters">
+        <div class="meter">
+          <span class="meter-label" id="lblDuty">On duty</span>
+          <span class="meter-value num" id="mDuty"></span>
+        </div>
+        <div class="meter">
+          <span class="meter-label" id="lblOnline">Online</span>
+          <span class="meter-value num" id="mOnline"></span>
+        </div>
+      </div>
+      <button class="btn-icon ph-close" id="btnClose" type="button" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <nav class="rail" id="railNav" aria-label="Faction">
+        <div class="rail-top">
+          <div class="you" id="you"></div>
+          <label class="field" id="findWrap" hidden>
+            <span id="icoSearch"></span>
+            <input id="find" type="text" placeholder="Search members" autocomplete="off">
+            <button class="btn-icon" id="findClear" type="button" aria-label="Clear search" hidden></button>
+          </label>
+        </div>
+        <div class="rail-list" id="rail"></div>
+      </nav>
+
+      <main class="pmain">
+        <div class="toolbar" id="tbMembers" hidden>
+          <div class="seg" id="seg" role="group" aria-label="Roster filter"></div>
+          <span class="toolbar-spacer"></span>
+          <button class="btn" id="btnInvite" type="button" hidden></button>
+        </div>
+        <div class="toolbar" id="tbOther" hidden>
+          <h2 class="toolbar-title" id="secTitle"></h2>
+          <span class="toolbar-count" id="secCount"></span>
+          <span class="toolbar-spacer"></span>
+          <div id="tbExtra"></div>
+        </div>
+        <div class="scroll" id="content"></div>
+      </main>
+
+      <aside class="inspector inspector--drawer is-empty" id="insp" aria-label="Member">
+        <div class="inspector-head">
+          <button class="btn-icon inspector-back" id="inspBack" type="button" aria-label="Back"></button>
+          <div>
+            <h2 class="inspector-title" id="inspTitle"></h2>
+            <p class="inspector-sub" id="inspSub"></p>
+          </div>
+        </div>
+        <div class="inspector-body" id="inspBody"></div>
+        <div class="inspector-foot" id="inspFoot"></div>
+      </aside>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions" id="pfActions"></div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var TYPE_ICON = { police: "shield", medic: "cross", news: "megaphone", gov: "landmark", mechanic: "wrench" };
+  var fmtCache = {};
+
+  var st = {
+    opened: false,
+    loading: true,
+    lang: "en",
+    member: false,
+    meId: 0,
+    meName: "",
+    org: "",
+    slug: "",
+    faction_type: "",
+    color_hex: "#2864AA",
+    max_rank: 10,
+    rank: 0,
+    rank_name: "",
+    duty: false,
+    duty_at: null,
+    can_manage: false,
+    can_invite: false,
+    is_leader: false,
+    levy_bps: 500,
+    members: [],
+    ranks: [],
+    fleet: null,
+    audit: [],
+    audit_total: 0,
+    audit_page: 0,
+    audit_busy: false,
+    invites: [],
+    nearby: [],
+    invite: null,
+    view: "members",
+    filter: "all",
+    find: "",
+    sel: 0,
+    dialog: "",
+    busy: false,
+    view_set: false,
+    lastToast: "",
+    lastToastAt: 0,
+    treasury: null,
+    treasury_loading: false,
+    apply: null,       // citizen: recruiting factions + own application (op "apply")
+    apply_slug: "",
+    apply_text: "",
+    apps: null,        // recruiter: open applications (op "apps")
+    apps_asked: false,
+    hours: null,       // management: [char id] = [7 days, 30 days] duty seconds
+    hours_asked: false,
+    account: null,     // faction bank account (view "account")
+    account_draft: "", // typed dollars to withdraw
+    levy_pending: -1,
+    ctax_pending: -1,
+    pay_slug: "",      // faction open in the Duty pay card
+    pay_draft: {}      // [rank] = typed dollars (text), unsaved
+  };
+  var byId = {};
+
+  function me() {
+    return byId[st.meId] || {
+      id: st.meId, name: "", rank: st.rank, duty: st.duty, online: true,
+      near: true, joined_at: 0, duty_at: st.duty_at
+    };
+  }
+  function rankOf(n) {
+    n = Number(n) || 0;
+    for (var i = 0; i < st.ranks.length; i++) if (st.ranks[i].rank === n) return st.ranks[i];
+    return { rank: n, name: AUI.trf("rank_n", "Rank %s", n), stipend: 0 };
+  }
+  function canManage() { return !!st.can_manage; }
+  function canInvite() { return !!(st.can_invite || st.can_manage); }
+  function isLeader() { return !!st.is_leader; }
+  function canActOn(m) { return canManage() && m.id !== me().id && m.rank < me().rank; }
+  function canPromote(m) { return canActOn(m) && m.rank < st.max_rank && m.rank + 1 <= me().rank; }
+  function canDemote(m) { return canActOn(m) && m.rank > 1; }
+  function canKick(m) { return canActOn(m) && (m.near || !m.online); }
+  function firstName(n) { return String(n || "").split(" ")[0]; }
+  function initials(n) {
+    var p = String(n || "").split(/\s+/);
+    return ((p[0] && p[0].charAt(0)) || "") + ((p[p.length - 1] && p[p.length - 1].charAt(0)) || "");
+  }
+  function pad(n) { return n < 10 ? "0" + n : String(n); }
+  function asDate(v) {
+    if (v == null || v === "") return null;
+    if (typeof v === "number") return new Date(v < 1e12 ? v * 1000 : v);
+    var d = new Date(v);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function intl(opts) {
+    var key = st.lang + JSON.stringify(opts);
+    if (fmtCache[key]) return fmtCache[key];
+    var f;
+    try { f = new Intl.DateTimeFormat(st.lang === "id" ? "id-ID" : "en-GB", opts); } catch (e) { f = null; }
+    fmtCache[key] = f;
+    return f;
+  }
+  function fmtMonth(v) {
+    var d = asDate(v); if (!d) return "";
+    var f = intl({ month: "short", year: "numeric" });
+    return f ? f.format(d) : "";
+  }
+  function fmtDate(v) {
+    var d = asDate(v); if (!d) return "";
+    var f = intl({ day: "numeric", month: "short", year: "numeric" });
+    return f ? f.format(d) : "";
+  }
+  function fmtTime(v) {
+    var d = asDate(v); if (!d) return "";
+    return pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function fmtDay(v) {
+    var d = asDate(v); if (!d) return "";
+    var f = intl({ day: "numeric", month: "short" });
+    return (f ? f.format(d) : "") + " " + fmtTime(v);
+  }
+  function rel(v, future) {
+    var d = asDate(v); if (!d) return "";
+    var sec = Math.round((d.getTime() - Date.now()) / 1000);
+    if (!future) sec = -sec;
+    if (sec < 45) return future ? AUI.tr("rel_soon", "in a moment") : AUI.tr("rel_now", "just now");
+    var min = Math.round(sec / 60);
+    if (min < 60) return future ? AUI.trf("rel_min_in", "in %s min", min) : AUI.trf("rel_min_ago", "%s min ago", min);
+    var hr = Math.floor(min / 60), rem = min % 60;
+    if (hr < 24) {
+      var h = rem ? AUI.trf("dur_hm", "%s h %s min", hr, rem) : AUI.trf("duty_h", "%s h", hr);
+      return future ? AUI.trf("rel_h_in", "in %s", h) : AUI.trf("rel_h_ago", "%s ago", h);
+    }
+    var days = Math.round(hr / 24);
+    if (!future && days === 1) return AUI.tr("rel_day_ago", "1 day ago");
+    return future ? AUI.trf("rel_d_in", "in %s d", days) : AUI.trf("rel_d_ago", "%s days ago", days);
+  }
+  function dutyLen(v) {
+    var d = asDate(v); if (!d) return "";
+    return dur(Math.max(0, Math.round((Date.now() - d.getTime()) / 60000)));
+  }
+  function dur(min) {
+    var hr = Math.floor(min / 60), rem = min % 60;
+    if (hr < 1) return AUI.trf("duty_min", "%s min", min);
+    return rem ? AUI.trf("dur_hm", "%s h %s min", hr, rem) : AUI.trf("duty_h", "%s h", hr);
+  }
+  // Offline: hour/day precision, never minutes.
+  function seenAgo(v) {
+    var d = asDate(v); if (!d) return "";
+    var min = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+    var hr = Math.floor(min / 60);
+    if (hr < 1) return AUI.tr("rel_now", "just now");
+    if (hr < 24) return AUI.trf("seen_h", "%s h ago", hr);
+    var days = Math.max(1, Math.floor(hr / 24));
+    return days === 1 ? AUI.tr("seen_day", "1 day ago") : AUI.trf("seen_days", "%s days ago", days);
+  }
+  function statusOf(m) {
+    if (m.online && m.duty) return { label: AUI.tr("duty_on", "On duty"), badge: "badge--ok", dot: "dot--ok" };
+    if (m.online) return { label: AUI.tr("online", "Online"), badge: "badge--info", dot: "dot--info" };
+    var ago = seenAgo(m.last_seen);
+    return { label: ago ? AUI.trf("seen", "Seen %s", ago) : AUI.tr("offline", "Offline"), badge: "badge--quiet", dot: "" };
+  }
+  function counts() {
+    var d = 0, o = 0;
+    st.members.forEach(function (m) {
+      if (m.online) o++;
+      if (m.online && m.duty) d++;
+    });
+    return { duty: d, online: o, total: st.members.length };
+  }
+  function unitsOutLabel(n) {
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    return n === 1 ? AUI.tr("units_out_one", "1 unit out") : AUI.trf("units_out_many", "%s units out", n);
+  }
+  function inviteCountLabel(n) {
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    return n === 1 ? AUI.tr("pending_invite_one", "1 pending invite") : AUI.trf("pending_invite_many", "%s pending invites", n);
+  }
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+  function nameOf(id) { return byId[id] ? byId[id].name : AUI.tr("someone", "Someone"); }
+  function typeLabel() {
+    var t = st.faction_type || "";
+    return AUI.tr("type_" + t, t ? t.charAt(0).toUpperCase() + t.slice(1) : AUI.tr("title", "Faction"));
+  }
+  function levyPct() { return Math.round((Number(st.levy_bps) || 0) / 100); }
+  function rebuildIndex() {
+    byId = {};
+    st.members.forEach(function (m) { byId[m.id] = m; });
+  }
+  function auditLine(a) {
+    var who = nameOf(a.actor), d = a.detail || {}, t;
+    if (a.action === "setrank") {
+      t = d.target_name || nameOf(d.target);
+      var to = d.rank_name || rankOf(d.rank).name;
+      if (d.from_rank != null && Number(d.rank) < Number(d.from_rank)) {
+        return { icon: "chevrons-down", text: AUI.trf("audit_demote", "%s demoted %s to %s", who, t, to) };
+      }
+      return { icon: "chevrons-up", text: AUI.trf("audit_setrank", "%s promoted %s to %s", who, t, to) };
+    }
+    if (a.action === "fleet_pay") return { icon: "banknote", text: AUI.trf("audit_fleet_pay", "%s paid the fleet · %s", who, AUI.money(d.amount)) };
+    if (a.action === "invite") return { icon: "user-plus", text: AUI.trf("audit_invite", "%s invited %s", who, d.to_name || AUI.tr("someone", "Someone")) };
+    if (a.action === "kick") return { icon: "user-minus", text: AUI.trf("audit_kick", "%s removed %s", who, d.target_name || nameOf(d.target)) };
+    if (a.action === "accept") return { icon: "user-plus", text: AUI.trf("audit_accept", "%s joined", who) };
+    if (a.action === "apply_accept") return { icon: "user-plus", text: AUI.trf("audit_apply_accept", "%s accepted the application of %s", who, d.target_name || nameOf(d.target)) };
+    if (a.action === "quit") return { icon: "log-out", text: AUI.trf("audit_quit", "%s left", who) };
+    if (a.action === "fleet_cap") {
+      var lab = d.label || d.class || "";
+      ((st.fleet && st.fleet.classes) || []).forEach(function (c) { if (c.key === lab) lab = c.label || lab; });
+      return { icon: "car", text: AUI.trf("audit_fleet_cap", "%s set %s cap to %s", who, lab, d.cap != null ? d.cap : d.to) };
+    }
+    if (a.action === "levy_set") {
+      return { icon: "hand-coins", text: AUI.trf("audit_levy_set", "%s set city levy to %s%%", who, Math.round((Number(d.to_bps) || 0) / 100)) };
+    }
+    if (a.action === "pay_set") {
+      return { icon: "hand-coins", text: AUI.trf("audit_pay_set", "%s changed the duty pay of %s · %s ranks", d.by || who, d.name || d.slug || "", d.n || 1) };
+    }
+    if (a.action === "bank_withdraw") {
+      return { icon: "banknote", text: AUI.trf("audit_bank_withdraw", "%s withdrew %s from the faction account", d.by || who, AUI.money(d.amount)) };
+    }
+    if (a.action === "citizen_tax_set") {
+      return { icon: "hand-coins", text: AUI.trf("audit_citizen_tax_set", "%s set citizen tax to %s%%", who, Math.round((Number(d.to_bps) || 0) / 100)) };
+    }
+    if (a.action === "evidence_store") {
+      return { icon: "package", text: AUI.trf("audit_evidence_store", "Bag #%s: %sx %s stored by %s",
+        d.bag, d.amount, d.item || d.item_id || "", d.officer || who) };
+    }
+    if (a.action === "evidence_release") {
+      return { icon: "package", text: AUI.trf("audit_evidence_release", "Bag #%s: %sx %s released to %s by %s",
+        d.bag, d.amount, d.item || d.item_id || "", d.to || AUI.tr("someone", "Someone"), d.officer || who) };
+    }
+    if (a.action === "evidence_destroy") {
+      return { icon: "package", text: AUI.trf("audit_evidence_destroy", "Bag #%s: %sx %s destroyed by %s",
+        d.bag, d.amount, d.item || d.item_id || "", d.officer || who) };
+    }
+    if (a.action === "evidence_seize") {
+      return { icon: "package", text: AUI.trf("audit_evidence_seize", "Bag #%s: %sx %s seized from %s by %s",
+        d.bag, d.amount, d.item || d.item_id || "", d.suspect || AUI.tr("someone", "Someone"), d.officer || who) };
+    }
+    if (a.action === "forensics_ghost") {
+      var n = Number(d.count) || 1;
+      var subject = d.suspect || AUI.tr("someone", "Someone");
+      return { icon: "flask-conical", text: n > 1
+        ? AUI.trf("audit_forensics_ghost_many", "%s found %s ghost weapons on %s", d.officer || who, n, subject)
+        : AUI.trf("audit_forensics_ghost", "%s found a ghost weapon on %s", d.officer || who, subject) };
+    }
+    if (a.action === "armory_checkout") {
+      return { icon: "shield", text: AUI.trf("audit_armory_checkout", "%s drew %s from the armory", who, d.weapon || d.item_id || "weapon") };
+    }
+    if (a.action === "armory_return") {
+      return { icon: "shield", text: AUI.trf("audit_armory_return", "%s returned service gear to the armory", who) };
+    }
+    if (/^license_/.test(a.action)) {
+      var doc = d.doc_name || d.doc_id || "license";
+      var holder = d.target_name || nameOf(d.target);
+      var why = d.reason ? (" (" + d.reason + ")") : "";
+      if (a.action === "license_issue") {
+        return { icon: "id-card", text: AUI.trf("audit_license_issue", "%s issued %s to %s", who, doc, holder) };
+      }
+      if (a.action === "license_extend") {
+        return { icon: "id-card", text: AUI.trf("audit_license_extend", "%s extended %s of %s until %s", who, doc, holder, d.expires) };
+      }
+      if (a.action === "license_suspend") {
+        return { icon: "ban", text: AUI.trf("audit_license_suspend", "%s suspended %s of %s until %s%s", who, doc, holder, d.ends, why) };
+      }
+      if (a.action === "license_unsuspend") {
+        return { icon: "id-card", text: AUI.trf("audit_license_unsuspend", "%s ended the suspension of %s of %s%s", who, doc, holder, why) };
+      }
+      return { icon: "ban", text: AUI.trf("audit_license_revoke", "%s revoked %s from %s%s", who, doc, holder, why) };
+    }
+    // Police actions (M.police_activity); d.officer names someone who has since left.
+    who = byId[a.actor] ? who : (d.officer || who);
+    t = d.target_name || (d.target ? nameOf(d.target) : "");
+    if (a.action === "charge_add") return { icon: "scroll-text", text: AUI.trf("audit_charge_add", "%s charged %s: %s", who, t, d.crime) };
+    if (a.action === "charge_delete") {
+      return { icon: "trash-2", text: d.reason
+        ? AUI.trf("audit_charge_delete_why", "%s deleted a charge on %s: %s (%s)", who, t, d.crime, d.reason)
+        : AUI.trf("audit_charge_delete", "%s deleted a charge on %s: %s", who, t, d.crime) };
+    }
+    if (a.action === "ticket") return { icon: "banknote", text: AUI.trf("audit_ticket", "%s wrote %s a %s ticket: %s", who, t, AUI.money(d.amount), d.reason) };
+    if (a.action === "jail") return { icon: "lock", text: AUI.trf("audit_jail", "%s jailed %s for %s min: %s", who, t, d.minutes, d.reason) };
+    if (a.action === "unjail") return { icon: "door-open", text: AUI.trf("audit_unjail", "%s released %s from jail", who, t) };
+    if (a.action === "door_breach") return { icon: "door-open", text: AUI.trf("audit_door_breach", "%s broke down the door of %s: %s", who, d.door, d.reason) };
+    if (a.action === "gunrack_put" || a.action === "gunrack_take") {
+      var gun = d.serial ? d.gun + " (" + d.serial + ")" : d.gun;
+      return { icon: "shield", text: a.action === "gunrack_put"
+        ? AUI.trf("audit_gunrack_put", "%s put %s in the gun rack of a %s", who, gun, d.unit)
+        : AUI.trf("audit_gunrack_take", "%s took %s from the gun rack of a %s", who, gun, d.unit) };
+    }
+    if (a.action === "bolo_add") return { icon: "siren", text: AUI.trf("audit_bolo_add", "%s added a BOLO on %s: %s", who, d.plate, d.reason) };
+    if (a.action === "bolo_clear") return { icon: "trash-2", text: AUI.trf("audit_bolo_clear", "%s cleared the BOLO on %s: %s", who, d.plate, d.reason) };
+    if (a.action === "impound" || a.action === "impound_hold" || a.action === "impound_lift") {
+      var car = (d.car || "") + " (" + d.ref + ")";
+      if (a.action === "impound_lift") return { icon: "car", text: AUI.trf("audit_impound_lift", "%s lifted the LSPD hold on %s", who, car) };
+      return { icon: a.action === "impound" ? "car" : "lock", text: a.action === "impound"
+        ? AUI.trf("audit_impound", "%s impounded %s, fee %s: %s", who, car, AUI.money(d.amount), d.reason)
+        : AUI.trf("audit_impound_hold", "%s impounded %s on LSPD hold, fee %s: %s", who, car, AUI.money(d.amount), d.reason) };
+    }
+    return { icon: "history", text: AUI.trf("audit_generic", "%s · %s", who, a.action) };
+  }
+  function roster() {
+    var q = st.find.trim().toLowerCase();
+    return st.members.filter(function (m) {
+      if (st.filter === "online" && !m.online) return false;
+      if (st.filter === "duty" && !(m.online && m.duty)) return false;
+      if (q && m.name.toLowerCase().indexOf(q) < 0 && rankOf(m.rank).name.toLowerCase().indexOf(q) < 0 && (!m.callsign || m.callsign.toLowerCase().indexOf(q) < 0)) return false;
+      return true;
+    }).sort(function (a, b) {
+      if (b.rank !== a.rank) return b.rank - a.rank;
+      return a.name.localeCompare(b.name, "en");
+    });
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon(TYPE_ICON[st.faction_type] || "shield");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    var ico = $("icoSearch");
+    if (ico && ico.tagName !== "svg") ico.outerHTML = AUI.icon("search", "i--sm");
+    $("findClear").innerHTML = AUI.icon("x", "i--sm");
+    $("findClear").setAttribute("aria-label", AUI.tr("search_clear", "Clear search"));
+    $("inspBack").innerHTML = AUI.icon("chevron-left");
+    $("inspBack").setAttribute("aria-label", AUI.tr("aria_back", "Back"));
+    $("btnInvite").innerHTML = AUI.icon("user-plus") + AUI.tr("invite", "Invite");
+    $("lblDuty").textContent = AUI.tr("meter_duty", "On duty");
+    $("lblOnline").textContent = AUI.tr("meter_online", "Online");
+    $("find").placeholder = AUI.tr("search_ph", "Search members");
+    $("find").setAttribute("aria-label", AUI.tr("search_aria", "Search members"));
+    $("railNav").setAttribute("aria-label", AUI.tr("rail_aria", "Faction"));
+    $("insp").setAttribute("aria-label", AUI.tr("insp_aria", "Member"));
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Faction") + (st.faction_type ? " · " + typeLabel() : "");
+    $("facTitle").textContent = st.org || AUI.tr("title", "Faction");
+    document.title = st.org || AUI.tr("title", "Faction");
+    var panel = document.querySelector(".panel");
+    if (panel && st.color_hex) panel.style.setProperty("--owner", st.color_hex);
+  }
+
+  function paintMeters() {
+    var meters = $("meters");
+    if (!st.member && !st.loading) { meters.hidden = true; return; }
+    meters.hidden = false;
+    if (st.loading) {
+      $("mDuty").textContent = "—";
+      $("mOnline").textContent = "—";
+      return;
+    }
+    var c = counts();
+    $("mDuty").textContent = String(c.duty);
+    $("mOnline").innerHTML = c.online + " <small>/ " + c.total + "</small>";
+  }
+
+  function paintYou() {
+    if (st.loading) {
+      $("you").innerHTML =
+        '<div class="avatar">' + AUI.esc(initials(st.meName)) + '</div>' +
+        '<div class="you-id"><div class="row-title">' + AUI.esc(st.meName || "—") + '</div>' +
+        '<div class="row-meta"><span>' + AUI.esc(st.rank_name || "—") + '</span></div></div>';
+      return;
+    }
+    if (!st.member) { $("you").innerHTML = ""; return; }
+    var m = me(), s = statusOf(m);
+    $("you").innerHTML =
+      '<div class="avatar">' + AUI.esc(initials(m.name)) + '<span class="dot ' + s.dot + '"></span></div>' +
+      '<div class="you-id"><div class="row-title">' + AUI.esc(m.name) + '</div>' +
+      '<div class="row-meta"><span>' + AUI.esc(rankOf(m.rank).name || st.rank_name) + "</span></div></div>";
+  }
+
+  function paintRail() {
+    if (!st.member && !st.loading) { $("railNav").hidden = true; $("rail").innerHTML = ""; return; }
+    $("railNav").hidden = false;
+    var c = counts();
+    var n = st.loading ? "—" : null;
+    var fleetN = st.fleet && st.fleet.units ? st.fleet.units.length : 0;
+    var items = [
+      { id: "overview", label: AUI.tr("view_overview", "Overview"), icon: "layout-dashboard", n: "" },
+      { id: "members", label: AUI.tr("view_members", "Members"), icon: "users", n: n || String(c.total) },
+      { id: "ranks", label: AUI.tr("view_ranks", "Ranks"), icon: "award", n: st.loading ? (st.ranks.length ? String(st.ranks.length) : "—") : String(st.ranks.length) }
+    ];
+    if (canInvite()) items.splice(2, 0, { id: "apps", label: AUI.tr("view_apps", "Applications"), icon: "id-card", n: st.apps ? String(st.apps.total) : "" });
+    if (st.fleet || st.loading) items.push({ id: "fleet", label: AUI.tr("view_fleet", "Fleet"), icon: "car", n: n || String(fleetN) });
+    items.push({ id: "activity", label: AUI.tr("view_activity", "Activity"), icon: "history", n: n || String(st.audit_total) });
+    if (st.member && st.faction_type === "gov") items.push({ id: "treasury", label: AUI.tr("view_treasury", "Treasury"), icon: "wallet", n: "" });
+    if (st.member && st.has_account) items.push({ id: "account", label: AUI.tr("view_account", "Bank"), icon: "wallet", n: "" });
+    $("rail").innerHTML = items.map(function (it) {
+      return '<button type="button" class="rail-item" data-view="' + it.id + '" aria-current="' + (st.view === it.id) + '">' +
+        AUI.icon(it.icon) + '<span class="rail-label">' + AUI.esc(it.label) + "</span>" +
+        (it.n ? '<span class="rail-count">' + it.n + "</span>" : "") + "</button>";
+    }).join("");
+  }
+
+  function paintSeg() {
+    var c = counts();
+    var n = st.loading ? "—" : null;
+    var opts = [
+      { id: "all", label: AUI.tr("filter_all", "All"), n: n || c.total },
+      { id: "online", label: AUI.tr("filter_online", "Online"), n: n || c.online },
+      { id: "duty", label: AUI.tr("filter_duty", "On duty"), n: n || c.duty }
+    ];
+    $("seg").innerHTML = opts.map(function (o) {
+      return '<button type="button" data-filter="' + o.id + '" aria-pressed="' + (st.filter === o.id) + '">' +
+        AUI.esc(o.label) + '<span class="seg-n">' + o.n + "</span></button>";
+    }).join("");
+  }
+
+  function paintInvitee() {
+    $("tbMembers").hidden = true;
+    $("tbOther").hidden = true;
+    $("findWrap").hidden = true;
+    $("btnInvite").hidden = true;
+    var html = '<div class="pad">';
+    if (st.invite) {
+      html += '<div class="notice notice--info">' + AUI.icon("user-plus") +
+        "<div><b>" + AUI.esc(AUI.tr("pending", "Pending invite")) + "</b><br>" +
+        (st.invite.from
+          ? AUI.esc(AUI.trf("pending_from", "From %s", st.invite.from))
+          : AUI.esc(st.invite.org || st.org)) + "</div></div>";
+    } else {
+      html += applyHtml();
+    }
+    $("content").innerHTML = html + "</div>";
+    var actions = $("pfActions");
+    actions.innerHTML = "";
+    if (st.invite) {
+      actions.innerHTML =
+        '<button type="button" class="btn" id="btnDecline">' + AUI.esc(AUI.tr("decline", "Decline")) + "</button>" +
+        '<button type="button" class="btn btn--primary" id="btnAccept">' + AUI.esc(AUI.tr("accept", "Accept")) + "</button>";
+    } else if (applyMine()) {
+      actions.innerHTML = '<button type="button" class="btn" id="btnApplyBack">' + AUI.esc(AUI.tr("apply_withdraw", "Withdraw")) + "</button>";
+    } else if (st.apply && st.apply.factions) {
+      actions.innerHTML = '<button type="button" class="btn btn--primary" id="btnApply">' + AUI.esc(AUI.tr("apply_send", "Send application")) + "</button>";
+      syncApply();
+    }
+    $("pfInfo").innerHTML = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+  }
+
+  /** The citizen's unanswered application, or null. */
+  function applyMine() {
+    var m = st.apply && st.apply.mine;
+    return m && m.status === "open" ? m : null;
+  }
+  function applyHtml() {
+    var a = st.apply, mine = applyMine();
+    if (!a) return '<div class="empty"><p class="empty-text">' + AUI.esc(AUI.tr("apply_loading", "Loading factions…")) + "</p></div>";
+    if (mine) {
+      return '<div class="card"><p class="card-label">' + AUI.icon("id-card", "i--sm") +
+        AUI.esc(AUI.trf("apply_open", "Application to %s", mine.name)) + '</p><p class="app-text">' + AUI.esc(mine.text) +
+        '</p><p class="card-sub">' + rel(mine.at) + "</p></div>";
+    }
+    var html = '<p class="card-sub">' + AUI.esc(AUI.tr("apply_intro", "You are not in a faction. Apply here, or ask a member to invite you.")) + "</p>";
+    if (a.mine && a.mine.status === "declined") {
+      html += '<div class="notice">' + AUI.icon("ban") + "<div>" +
+        AUI.esc(AUI.trf("apply_was_declined", "%s declined your application. You can apply there again 24 hours later.", a.mine.name)) + "</div></div>";
+    }
+    html += '<div class="list">' + arr(a.factions).map(function (f) {
+      return '<button type="button" class="row" data-apply-fac="' + AUI.esc(f.slug) + '" aria-selected="' + (st.apply_slug === f.slug) + '">' +
+        '<div class="row-media" style="color:' + AUI.esc(f.color) + '">' + AUI.icon(TYPE_ICON[f.ftype] || "shield") + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(f.name) + "</span></div>" +
+        '<div class="row-value faint">' + AUI.esc(AUI.trf("apply_on_duty", "%s on duty", f.duty)) + "</div></button>";
+    }).join("") + "</div>" +
+      '<div class="apply-lab"><label for="applyText">' + AUI.esc(AUI.tr("apply_label", "Why do you want to join?")) + '</label><span class="faint" id="applyCount"></span></div>' +
+      '<div class="field apply-in"><textarea id="applyText" maxlength="' + a.max + '" placeholder="' +
+        AUI.esc(AUI.tr("apply_ph", "Who is your character, and when do you usually play?")) + '">' + AUI.esc(st.apply_text) + "</textarea></div>";
+    return html;
+  }
+  /** Counter and Send button, without repainting the text field. */
+  function syncApply() {
+    var a = st.apply, b = $("btnApply"), c = $("applyCount");
+    if (!a || !b || !c) return;
+    var n = Array.from(st.apply_text.trim()).length;
+    c.textContent = AUI.trf("apply_count", "%s / %s", n, a.max);
+    b.disabled = st.busy || !st.apply_slug || n < a.min || n > a.max;
+  }
+
+  function paintApps() {
+    var a = st.apps, html = '<div class="pad">';
+    if (!a) html += '<div class="skel" style="height:6rem"></div>';
+    else if (!a.apps || !a.apps.length) {
+      html += '<div class="empty"><div class="empty-icon">' + AUI.icon("id-card", "i--lg") + '</div><p class="empty-text">' +
+        AUI.esc(AUI.tr("apps_none", "No open applications.")) + "</p></div>";
+    } else {
+      html += a.apps.map(function (p) {
+        return '<div class="card app"><div class="row-title">' + AUI.esc(p.name) + "</div>" +
+          '<div class="row-meta"><span>' + AUI.esc(AUI.trf("apps_hours", "%s h played", p.hours)) + "</span>" +
+          "<span>" + AUI.esc(p.online ? AUI.tr("online", "Online") : AUI.tr("offline", "Offline")) + "</span><span>" + rel(p.at) + "</span></div>" +
+          '<p class="app-text">' + AUI.esc(p.text) + '</p><div class="app-foot">' +
+          '<button type="button" class="btn" data-app-no="' + p.id + '">' + AUI.esc(AUI.tr("decline", "Decline")) + "</button>" +
+          '<button type="button" class="btn btn--primary" data-app-yes="' + p.id + '">' + AUI.esc(AUI.tr("accept", "Accept")) + "</button></div></div>";
+      }).join("");
+      var more = a.total - a.apps.length;
+      if (more > 0) html += '<p class="card-sub">' + AUI.esc(AUI.trf("apps_more", "%s more after these.", more)) + "</p>";
+    }
+    $("content").innerHTML = html + "</div>";
+  }
+
+  /** Duty of the last 7 / 30 days (i = 0 / 1); "" until management has the hours. */
+  function dutyIn(m, i) {
+    return st.hours ? dur(Math.round(((st.hours[m.id] || [0, 0])[i]) / 60)) : "";
+  }
+
+  function paintOverview() {
+    var m = me(), r = rankOf(m.rank), compact = AUI.compact();
+    var shiftFig, shiftSub;
+    if (m.online && m.duty && m.duty_at) {
+      shiftFig = AUI.tr("duty_on", "On duty");
+      shiftSub = AUI.trf("shift_since", "Since %s · %s", fmtTime(m.duty_at), dutyLen(m.duty_at));
+    } else {
+      shiftFig = AUI.tr("duty_off", "Off duty");
+      shiftSub = AUI.tr("shift_off", "Clock on at the locker when you start a shift.");
+    }
+    var fleet = st.fleet;
+    var fleetClasses = (fleet && fleet.classes) || [];
+    var fleetOut = 0, fleetCap = 0;
+    fleetClasses.forEach(function (c) { fleetOut += c.out; fleetCap += c.cap; });
+    var weekCut = Date.now() - 7 * 24 * 3600 * 1000, joinedWeek = 0;
+    st.members.forEach(function (x) {
+      var d = asDate(x.joined_at);
+      if (d && d.getTime() >= weekCut) joinedWeek++;
+    });
+    var invHtml;
+    if (!st.invites.length) {
+      invHtml = '<p class="card-sub">' + AUI.esc(AUI.tr("pending_none", "No pending invites.")) + "</p>";
+    } else if (compact) {
+      invHtml = st.invites.map(function (inv) {
+        return '<p class="card-sub">' + AUI.esc(inv.to_name) + " · " +
+          AUI.esc(firstName(inv.from_name || nameOf(inv.from_id))) + " · " + rel(inv.expires_at, true) + "</p>";
+      }).join("");
+    } else {
+      invHtml = st.invites.map(function (inv) {
+        return '<div class="row"><div class="avatar">' + AUI.esc(initials(inv.to_name)) + "</div>" +
+          '<div class="row-body"><span class="row-title">' + AUI.esc(inv.to_name) + '</span>' +
+          '<div class="row-meta"><span>' + AUI.esc(AUI.trf("pending_by", "Invited by %s", firstName(inv.from_name || nameOf(inv.from_id)))) + "</span>" +
+          "<span>" + AUI.esc(AUI.trf("expires", "expires %s", rel(inv.expires_at, true))) + "</span></div></div></div>";
+      }).join("");
+    }
+    var recent = st.audit.slice(0, 3).map(function (a) {
+      var line = auditLine(a);
+      return '<div class="row"><div class="row-media">' + AUI.icon(line.icon) + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(line.text) + "</span></div>" +
+        '<div class="row-value faint">' + rel(a.at) + "</div></div>";
+    }).join("");
+    var shiftLine = compact
+      ? AUI.esc(shiftSub) + " · " + AUI.money(r.stipend) + AUI.tr("hr", "/hr")
+      : AUI.esc(shiftSub);
+    var fleetSub = fleetClasses.map(function (c) {
+      var n = c.out + "/" + c.cap;
+      return (c.label || c.key) + " " + (compact ? n : AUI.trf("units_out", "%s out", n));
+    }).join(" · ");
+    var fleetCard = fleet
+      ? '<div class="card"><p class="card-label">' + AUI.icon("car", "i--sm") + AUI.esc(AUI.tr("view_fleet", "Fleet")) + "</p>" +
+        '<div class="card-figure pay">' + fleetOut + "<small>/" + fleetCap + "</small></div>" +
+        '<p class="card-sub">' + AUI.esc(fleetSub) + "</p></div>"
+      : "";
+    $("content").innerHTML =
+      '<div class="pad"><div class="ov-grid ov-cards">' +
+        '<div class="card"><p class="card-label">' + AUI.icon("clock", "i--sm") + AUI.esc(AUI.tr("shift", "Your shift")) + "</p>" +
+          '<div class="card-figure">' + AUI.esc(shiftFig) + "</div>" +
+          '<p class="card-sub">' + shiftLine + "</p>" +
+          (compact ? "" : '<p class="card-sub">' + AUI.trf("city_levy", "%s/hr · city keeps %s%%. Clock on and off at the locker.", '<span class="cash">' + AUI.money(r.stipend) + '</span>', levyPct()) + "</p>") +
+          "</div>" +
+        '<div class="card"><p class="card-label">' + AUI.icon("users", "i--sm") + AUI.esc(AUI.tr("joined_label", "Joined this week")) + "</p>" +
+          '<div class="card-figure">' + joinedWeek + " <small>" + AUI.esc(AUI.tr("joined", "joined")) + "</small></div>" +
+          '<p class="card-sub">' + AUI.esc(inviteCountLabel(st.invites.length)) + " · " + AUI.esc(unitsOutLabel(fleetOut)) + "</p></div>" +
+        fleetCard +
+        '<div class="card"><p class="card-label">' + AUI.icon("user-plus", "i--sm") + AUI.esc(AUI.tr("pending_invite", "Pending invite")) + "</p>" +
+          invHtml + "</div>" +
+        '<div class="card ov-span"><p class="card-label">' + AUI.icon("history", "i--sm") + AUI.esc(AUI.tr("recent", "Recent activity")) + "</p>" +
+          '<div class="list">' + recent + "</div></div>" +
+        '<div class="ov-span">' +
+          '<button class="btn btn--danger btn--hold btn--block" id="btnQuit" type="button"><span>' + AUI.esc(AUI.tr("quit_block", "Quit faction")) + "</span></button>" +
+          '<p class="card-sub">' + AUI.esc(AUI.tr("quit_cd", "48 h before you can join another faction.")) + "</p></div>" +
+      "</div></div>";
+    AUI.hold($("btnQuit"), "long", function () {
+      if (st.busy) return;
+      st.busy = true;
+      AUI.rpc("rp.factions.quit", { confirm: true });
+    });
+  }
+
+  function memberRow(m) {
+    var s = statusOf(m), r = rankOf(m.rank);
+    var badge = '<span class="badge ' + s.badge + '">' + AUI.esc(s.label) + "</span>";
+    return '<button type="button" class="row" data-pick="' + m.id + '" aria-selected="' + (st.sel === m.id) + '">' +
+      '<div class="avatar">' + AUI.esc(initials(m.name)) + '<span class="dot ' + s.dot + '"></span></div>' +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(m.name) + '</span>' +
+      '<div class="row-meta"><span>' + AUI.esc(AUI.trf("rank_n", "Rank %s", m.rank)) + "</span><span>" + AUI.esc(r.name) + "</span>" +
+      (m.callsign ? '<span class="badge">' + AUI.esc(m.callsign) + "</span>" : "") +
+      "<span>" + AUI.esc(st.hours ? AUI.trf("hours_week", "%s in 7 days", dutyIn(m, 0)) : AUI.trf("joined_month", "joined %s", fmtMonth(m.joined_at))) + "</span></div></div>" +
+      '<div class="row-action">' + badge + "</div></button>";
+  }
+
+  function paintMembers() {
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 8; i++) {
+        sk += '<div class="row"><div class="skel" style="width:2.75rem;height:2.75rem;border-radius:50%"></div>' +
+          '<div class="row-body"><div class="skel" style="height:.9rem;width:' + (40 + i * 6 % 28) + '%"></div>' +
+          '<div class="skel" style="height:.7rem;width:30%;margin-top:.4rem"></div></div>' +
+          '<div class="skel" style="width:4.5rem;height:1.25rem"></div></div>';
+      }
+      $("content").innerHTML = '<div class="list">' + sk + "</div>";
+      return;
+    }
+    var rows = roster();
+    if (!rows.length) {
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("search", "i--lg") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.trf("no_match_title", "No one called “%s”", st.find)) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("no_match_text", "Try a first name or a rank.")) + "</p>" +
+        '<button class="btn" type="button" data-clear>' + AUI.esc(AUI.tr("clear_search", "Clear search")) + "</button></div>";
+      return;
+    }
+    $("content").innerHTML = '<div class="list">' + rows.map(memberRow).join("") + "</div>";
+  }
+
+  function paintRanks() {
+    var maxN = 1;
+    st.ranks.forEach(function (r) {
+      var n = st.members.filter(function (m) { return m.rank === r.rank; }).length;
+      if (n > maxN) maxN = n;
+    });
+    var html = "";
+    if (isLeader() && !AUI.compact()) {
+      html += '<div class="pad" style="padding-bottom:0"><div class="notice">' + AUI.icon("lock") +
+        "<div>" + AUI.esc(AUI.tr("ranks_locked", "Rank names are set by the city. They can't be renamed from here.")) + "</div></div></div>";
+    }
+    html += '<div class="list">';
+    for (var i = st.ranks.length - 1; i >= 0; i--) {
+      var r = st.ranks[i];
+      var n = st.members.filter(function (m) { return m.rank === r.rank; }).length;
+      var pct = Math.round(n / maxN * 100);
+      html += '<div class="row"><div class="row-media">' + r.rank + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(r.name) + '</span>' +
+        '<div class="row-meta"><span>' + n + " " + AUI.esc(n === 1 ? AUI.tr("member", "member") : AUI.tr("members", "members")) + "</span></div></div>" +
+        '<div class="row-value pay">' + AUI.money(r.stipend) + AUI.tr("hr", "/hr") + "</div>" +
+        '<div class="bar" style="width:4.5rem"><i style="--v:' + pct + '%"></i></div></div>';
+    }
+    $("content").innerHTML = html + "</div>";
+  }
+
+  function pipsHtml(out, cap) {
+    var s = '<div class="pips" aria-hidden="true">';
+    for (var i = 0; i < cap; i++) s += "<i" + (i < out ? ' class="on"' : "") + "></i>";
+    return s + "</div>";
+  }
+
+  function paintFleet() {
+    var fleet = st.fleet;
+    if (!fleet) { $("content").innerHTML = ""; return; }
+    var html = '<div class="pad">';
+    if (fleet.paid_until) {
+      html += '<div class="notice notice--ok">' + AUI.icon("circle-check") +
+        "<div>" + AUI.trf("paid_until", "Paid until %s · %s/day from the city treasury.",
+          "<b>" + AUI.esc(fmtDay(fleet.paid_until)) + "</b>", AUI.money(fleet.daily)) + "</div></div>";
+    }
+    html += '<div class="ov-grid" style="margin-top:var(--s-3)">';
+    (fleet.classes || []).forEach(function (cl) {
+      var clName = cl.label || cl.key;
+      html += '<div class="card"><p class="card-label">' + AUI.esc(clName) + "</p>" +
+        '<div class="fleet-top"><div class="card-figure">' + cl.out + " <small>/ " + cl.cap + "</small></div>" +
+        pipsHtml(cl.out, cl.cap);
+      if (isLeader()) {
+        html += '<div class="stepper" role="group" aria-label="' + AUI.esc(AUI.trf("cap_group", "%s cap", clName)) + '">' +
+          '<button type="button" class="btn-icon dec" data-cap-dec="' + AUI.esc(cl.key) + '" aria-label="' + AUI.esc(AUI.tr("cap_lower", "Lower cap")) + '"' +
+            (cl.cap <= Math.max(cl.min || 1, cl.out) ? " disabled" : "") + ">" + AUI.icon("minus") + "</button>" +
+          '<span class="stepper-n">' + cl.cap + "</span>" +
+          '<button type="button" class="btn-icon inc" data-cap-inc="' + AUI.esc(cl.key) + '" aria-label="' + AUI.esc(AUI.tr("cap_raise", "Raise cap")) + '"' +
+            (cl.cap >= cl.max ? " disabled" : "") + ">" + AUI.icon("plus") + "</button></div>";
+      }
+      html += "</div>" +
+        '<p class="card-sub">' + AUI.esc((cl.models || []).join(" · ")) + "</p>" +
+        '<p class="card-sub">' + AUI.esc(AUI.trf("per_day", "%s/day", AUI.money(cl.daily))) + "</p></div>";
+    });
+    html += "</div>";
+    html += '<p class="section-title">' + AUI.esc(AUI.tr("out_now", "Out now")) + "</p>";
+    if (!fleet.units || !fleet.units.length) {
+      html += '<div class="empty" style="min-height:0;padding:var(--s-4) 0"><p class="empty-text">' +
+        AUI.esc(AUI.tr("no_units_text", "Spawn from the garage pad while on duty.")) + "</p></div>";
+    } else {
+      html += '<div class="list">';
+      fleet.units.forEach(function (u) {
+        var driver = nameOf(u.owner);
+        var mine = u.owner === me().id;
+        html += '<div class="row"><div class="row-media">' + AUI.icon(u.cls === "heli" ? "helicopter" : "car") + "</div>" +
+          '<div class="row-body"><span class="row-title">' + AUI.esc(u.name) + '</span>' +
+          '<div class="row-meta"><span>' + AUI.esc(driver) + "</span></div></div>" +
+          (mine ? '<div class="row-action"><button type="button" class="btn btn--sm" data-return="' + u.vid + '">' +
+            AUI.icon("rotate-ccw", "i--sm") + AUI.esc(AUI.tr("return", "Return")) + "</button></div>" : "") +
+          "</div>";
+      });
+      html += "</div>";
+    }
+    $("content").innerHTML = html + "</div>";
+  }
+
+  function paintActivity() {
+    var html = '<div class="list act">';
+    st.audit.forEach(function (a) {
+      var line = auditLine(a);
+      html += '<div class="row"><div class="row-media">' + AUI.icon(line.icon) + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(line.text) + "</span></div>" +
+        '<div class="row-value faint">' + rel(a.at) + "</div></div>";
+    });
+    html += "</div>";
+    if (st.audit.length < st.audit_total) {
+      html += '<div class="pad"><button type="button" class="btn btn--block" id="btnOlder"' + (st.audit_busy ? " disabled" : "") + ">" +
+        AUI.esc(AUI.tr("show_older", "Show older")) + "</button></div>";
+    }
+    $("content").innerHTML = html;
+  }
+
+  /* ---------- faction bank account ---------- */
+  // Whole dollars typed, or 0 when it is not an amount the account can cover.
+  function acctTyped() {
+    var t = st.account_draft;
+    var v = /^\d{1,7}$/.test(t) ? Number(t) : 0;
+    return v * 100 <= (Number(st.account && st.account.balance) || 0) ? v : 0;
+  }
+  function syncAccount() {
+    var btn = $("btnWithdraw");
+    if (btn) btn.disabled = st.busy || !acctTyped();
+  }
+  function paintAccount() {
+    var ac = st.account;
+    if (!ac || !ac.ok) {
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("wallet") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(ac ? ac.error : AUI.tr("account_loading", "Asking the bank…")) + "</p></div>";
+      return;
+    }
+    var html = '<div class="pad"><div class="ov-grid ov-cards"><div class="card ov-span">' +
+      '<p class="card-label">' + AUI.icon("banknote", "i--sm") + AUI.esc(AUI.tr("account_balance", "Faction account")) + "</p>" +
+      '<div class="card-figure cash">' + AUI.money(ac.balance) + "</div>" +
+      '<p class="card-sub">' + AUI.esc(AUI.trf("account_no", "Fleeca account %s. A bank transfer to it puts money back.", ac.account_no)) + "</p>";
+    if (ac.can_withdraw) {
+      html += '<div class="acct-form"><label class="field"><span>$</span><input type="text" inputmode="numeric" maxlength="7" autocomplete="off" id="acctAmount" aria-label="' +
+        AUI.esc(AUI.tr("account_amount", "Amount to withdraw")) + '" placeholder="0" value="' + AUI.esc(st.account_draft) + '"></label>' +
+        '<button type="button" class="btn btn--hold" id="btnWithdraw"><span>' + AUI.esc(AUI.tr("account_withdraw", "Withdraw")) + "</span></button></div>" +
+        '<p class="card-sub">' + AUI.esc(AUI.tr("account_hint", "Whole dollars, to your own bank account. Every member can see it in Activity.")) + "</p>";
+    } else {
+      html += '<p class="card-sub">' + AUI.esc(AUI.tr("account_leader", "Only the faction leader can withdraw.")) + "</p>";
+    }
+    html += '</div><div class="card ov-span"><p class="card-label">' + AUI.icon("history", "i--sm") + AUI.esc(AUI.tr("account_moves", "Last movements")) + "</p>";
+    if (!ac.rows || !ac.rows.length) {
+      html += '<p class="card-sub">' + AUI.esc(AUI.tr("account_empty", "Nothing yet. Tickets, bills and invoices show up here once they are paid.")) + "</p>";
+    } else {
+      html += '<div class="list">' + ac.rows.map(function (r) {
+        return '<div class="row"><div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("mv_" + r.kind, r.kind)) + "</span>" +
+          '<div class="row-meta"><span>' + rel(r.t) + "</span></div></div>" +
+          '<div class="row-value' + (r.out ? "" : " cash") + '">' + (r.out ? "-" : "+") + AUI.money(r.cents) + "</div></div>";
+      }).join("") + "</div>";
+    }
+    $("content").innerHTML = html + "</div></div></div>";
+    syncAccount();
+    AUI.hold($("btnWithdraw"), "quick", function () {
+      var v = acctTyped();
+      if (st.busy || !v) return;
+      st.busy = true;
+      syncAccount();
+      AUI.rpc("rp.factions.withdraw", { amount: v });
+    });
+  }
+
+  /* ---------- duty pay (Treasury) ---------- */
+  function payFaction() {
+    var list = (st.treasury && st.treasury.pay) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].slug === st.pay_slug) return list[i];
+    return list[0] || null;
+  }
+  // Dollars typed for a rank, or -1 when it is not a whole amount in range.
+  function payTyped(r) {
+    var t = st.pay_draft[r.rank];
+    if (t == null) return r.pay / 100;
+    if (!/^\d{1,5}$/.test(t)) return -1;
+    var c = Number(t) * 100;
+    return c < (Number(st.treasury.pay_min) || 0) || c > (Number(st.treasury.pay_max) || 0) ? -1 : Number(t);
+  }
+  function payChanges(fac) {
+    var out = [], bad = false;
+    fac.ranks.forEach(function (r) {
+      var v = payTyped(r);
+      if (v < 0) bad = true;
+      else if (v * 100 !== r.pay) out.push({ rank: r.rank, pay: v });
+    });
+    return { list: out, bad: bad };
+  }
+  function payCardHtml() {
+    var tr = st.treasury, fac = payFaction();
+    if (!fac) return "";
+    var html = '<div class="card ov-span"><p class="card-label">' + AUI.icon("banknote", "i--sm") + AUI.esc(AUI.tr("duty_pay", "Duty pay")) + "</p>";
+    html += '<div class="seg pay-fac" role="group" aria-label="' + AUI.esc(AUI.tr("duty_pay", "Duty pay")) + '">' +
+      tr.pay.map(function (f) {
+        return '<button type="button" data-pay-fac="' + AUI.esc(f.slug) + '" aria-pressed="' + (f.slug === fac.slug) + '">' +
+          AUI.esc(f.slug.toUpperCase()) + "</button>";
+      }).join("") + "</div>";
+    html += '<p class="card-sub">' + AUI.esc(fac.name) + " · " +
+      AUI.esc(AUI.trf("duty_pay_on", "%s on duty · %s/hr", fac.on_duty, AUI.money(fac.cost))) + "</p>";
+    html += '<div class="list">';
+    fac.ranks.forEach(function (r) {
+      html += '<div class="row pay-row" data-pay-row="' + r.rank + '"><div class="row-media">' + r.rank + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(r.name) + "</span>" +
+        '<div class="row-meta"><span>' + AUI.esc(AUI.trf("duty_pay_was", "Now %s", AUI.money(r.pay))) + AUI.esc(AUI.tr("hr", "/hr")) + "</span></div></div>";
+      if (tr.can_set_levy) {
+        var cur = st.pay_draft[r.rank] != null ? st.pay_draft[r.rank] : String(r.pay / 100);
+        html += '<div class="stepper">' +
+          '<button type="button" class="btn-icon dec" data-pay-step="-5" data-pay-rank="' + r.rank + '" aria-label="' + AUI.esc(AUI.tr("duty_pay_lower", "Lower pay")) + '">' + AUI.icon("minus") + "</button>" +
+          '<label class="field pay-in"><input type="text" inputmode="numeric" maxlength="5" autocomplete="off" data-pay-input="' + r.rank +
+            '" aria-label="' + AUI.esc(AUI.trf("duty_pay_input", "Pay per hour for %s", r.name)) + '" value="' + AUI.esc(cur) + '"></label>' +
+          '<button type="button" class="btn-icon inc" data-pay-step="5" data-pay-rank="' + r.rank + '" aria-label="' + AUI.esc(AUI.tr("duty_pay_raise", "Raise pay")) + '">' + AUI.icon("plus") + "</button></div>";
+      }
+      html += "</div>";
+    });
+    html += "</div>";
+    if (tr.can_set_levy) {
+      html += '<p class="card-sub">' + AUI.esc(AUI.trf("duty_pay_range", "Whole amounts from %s to %s.",
+        AUI.money(tr.pay_min, { short: true }), AUI.money(tr.pay_max, { short: true }))) + "</p>" +
+        '<button type="button" class="btn btn--hold btn--block" id="btnSetPay" style="margin-top:var(--s-2)"><span>' +
+        AUI.esc(AUI.tr("duty_pay_save", "Save duty pay")) + "</span></button>";
+    }
+    return html + '<p class="card-sub">' + AUI.esc(AUI.tr("duty_pay_hint", "Per duty hour, before the city levy, paid from the City Treasury. A change counts from the next paid hour.")) + "</p></div>";
+  }
+  // Row marks and the save button, without a repaint: that would take the
+  // keyboard away from the field being typed in.
+  function syncPay() {
+    var fac = payFaction(), btn = $("btnSetPay");
+    if (!fac || !btn) return;
+    fac.ranks.forEach(function (r) {
+      var row = document.querySelector('[data-pay-row="' + r.rank + '"]');
+      var v = payTyped(r);
+      if (!row) return;
+      row.classList.toggle("is-bad", v < 0);
+      row.classList.toggle("is-changed", v >= 0 && v * 100 !== r.pay);
+    });
+    var ch = payChanges(fac);
+    btn.disabled = ch.bad || !ch.list.length || st.busy;
+  }
+  function stepPay(rank, d) {
+    var fac = payFaction(), inp = document.querySelector('[data-pay-input="' + rank + '"]');
+    if (!fac || !inp) return;
+    fac.ranks.forEach(function (r) {
+      if (r.rank !== rank) return;
+      var v = payTyped(r);
+      if (v < 0) v = r.pay / 100;
+      v = Math.max((Number(st.treasury.pay_min) || 0) / 100, Math.min((Number(st.treasury.pay_max) || 0) / 100, v + d));
+      st.pay_draft[rank] = String(v);
+      inp.value = st.pay_draft[rank];
+    });
+    syncPay();
+  }
+
+  function paintTreasury() {
+    if (st.treasury_loading) {
+      $("content").innerHTML = '<div class="pad">' +
+        '<div class="skel" style="height:1.2rem;width:40%;margin-bottom:var(--s-3)"></div>' +
+        '<div class="skel" style="height:4rem;margin-bottom:var(--s-3)"></div>' +
+        '<div class="skel" style="height:3.5rem"></div></div>';
+      return;
+    }
+    var tr = st.treasury;
+    if (!tr || !tr.ok) {
+      var msg = (tr && tr.error) ? tr.error : AUI.tr("treasury_off_duty", "Clock on duty to read the city books.");
+      $("content").innerHTML = '<div class="pad"><div class="empty"><div class="empty-icon">' +
+        AUI.icon("wallet") + "</div>" +
+        '<p class="empty-text">' + AUI.esc(msg) + "</p></div></div>";
+      return;
+    }
+    var levyPctCur = Math.round((Number(tr.levy_bps) || 0) / 100);
+    var levyMaxPct = Math.round((Number(tr.levy_max_bps) || 1500) / 100);
+    var pendingPct = st.levy_pending >= 0 ? st.levy_pending : levyPctCur;
+    var balVal = Number(tr.balance) || 0;
+    var isDeficit = balVal < 0;
+    var html = '<div class="pad"><div class="ov-grid ov-cards">';
+    html += '<div class="card ov-span">' +
+      '<p class="card-label">' + AUI.icon("banknote", "i--sm") + AUI.esc(AUI.tr("treasury_balance", "City balance")) + "</p>" +
+      '<div class="card-figure cash"' + (isDeficit ? ' style="color:var(--danger,#e05252)"' : '') + '>' + AUI.money(balVal) + "</div>" +
+      (isDeficit ? '<p class="card-sub" style="color:var(--danger,#e05252)">' + AUI.esc(AUI.tr("treasury_deficit", "Treasury is in deficit — faction stipends are paused until balance is positive.")) + "</p>" : "") +
+      "</div>";
+    html += '<div class="card ov-span">' +
+      '<p class="card-label">' + AUI.icon("hand-coins", "i--sm") + AUI.esc(AUI.tr("treasury_levy", "Tax levy")) + "</p>";
+    if (tr.can_set_levy) {
+      html += '<div class="fleet-top">' +
+        '<div class="card-figure">' + pendingPct + "<small>%</small></div>" +
+        '<div class="stepper" role="group" aria-label="' + AUI.esc(AUI.tr("treasury_levy_aria", "Set levy percent")) + '">' +
+        '<button type="button" class="btn-icon dec" id="levyDec" aria-label="' + AUI.esc(AUI.tr("levy_lower", "Lower levy")) + '"' +
+          (pendingPct <= 0 ? " disabled" : "") + ">" + AUI.icon("minus") + "</button>" +
+        '<span class="stepper-n">' + pendingPct + "</span>" +
+        '<button type="button" class="btn-icon inc" id="levyInc" aria-label="' + AUI.esc(AUI.tr("levy_raise", "Raise levy")) + '"' +
+          (pendingPct >= levyMaxPct ? " disabled" : "") + ">" + AUI.icon("plus") + "</button>" +
+        "</div></div>";
+      html += '<button type="button" class="btn btn--hold btn--block" id="btnSetLevy" style="margin-top:var(--s-2)"' +
+        (pendingPct === levyPctCur || st.busy ? " disabled" : "") + ">" +
+        "<span>" + AUI.esc(AUI.trf("treasury_levy_set", "Set levy to %s%%", pendingPct)) + "</span></button>";
+    } else {
+      html += '<div class="card-figure">' + levyPctCur + "<small>%</small></div>";
+    }
+    html += '<p class="card-sub">' + AUI.esc(AUI.tr("treasury_levy_hint", "Raising the levy shrinks every faction's duty stipend; the city keeps the difference.")) + "</p>";
+    html += "</div>";
+    // Citizen tax card
+    var ctaxBpsCur = Math.round(Number(tr.citizen_tax_bps) || 0);
+    var ctaxMaxPct = Math.round((Number(tr.citizen_tax_max_bps) || 3000) / 100);
+    var ctaxPctCur = Math.round(ctaxBpsCur / 100);
+    var ctaxPending = st.ctax_pending >= 0 ? st.ctax_pending : ctaxPctCur;
+    var ctaxIncome = Number(tr.citizen_income_hourly) || 0;
+    html += '<div class="card ov-span">' +
+      '<p class="card-label">' + AUI.icon("hand-coins", "i--sm") + AUI.esc(AUI.tr("treasury_ctax", "Citizen tax")) + "</p>";
+    if (tr.can_set_levy) {
+      html += '<div class="fleet-top">' +
+        '<div class="card-figure">' + ctaxPending + "<small>%</small></div>" +
+        '<div class="stepper" role="group" aria-label="' + AUI.esc(AUI.tr("treasury_ctax_aria", "Set citizen tax percent")) + '">' +
+        '<button type="button" class="btn-icon dec" id="ctaxDec" aria-label="' + AUI.esc(AUI.tr("treasury_ctax_lower", "Lower citizen tax")) + '"' +
+          (ctaxPending <= 0 ? " disabled" : "") + ">" + AUI.icon("minus") + "</button>" +
+        '<span class="stepper-n">' + ctaxPending + "</span>" +
+        '<button type="button" class="btn-icon inc" id="ctaxInc" aria-label="' + AUI.esc(AUI.tr("treasury_ctax_raise", "Raise citizen tax")) + '"' +
+          (ctaxPending >= ctaxMaxPct ? " disabled" : "") + ">" + AUI.icon("plus") + "</button>" +
+        "</div></div>";
+      html += '<button type="button" class="btn btn--hold btn--block" id="btnSetCtax" style="margin-top:var(--s-2)"' +
+        (ctaxPending === ctaxPctCur || st.busy ? " disabled" : "") + ">" +
+        "<span>" + AUI.esc(AUI.trf("treasury_ctax_set", "Set citizen tax to %s%%", ctaxPending)) + "</span></button>";
+    } else {
+      html += '<div class="card-figure">' + ctaxPctCur + "<small>%</small></div>";
+    }
+    if (ctaxIncome > 0) {
+      html += '<p class="card-sub">' + AUI.esc(AUI.tr("treasury_income", "Est. income")) + " " + AUI.money(ctaxIncome) + AUI.esc(AUI.tr("hr", "/hr")) + "</p>";
+    }
+    html += '<p class="card-sub">' + AUI.esc(AUI.tr("treasury_ctax_hint", "Taxes Los Santos residents. Higher rates bring in more — until people start avoiding them.")) + "</p>";
+    html += "</div>";
+    html += payCardHtml();
+    if (tr.fleets && tr.fleets.length) {
+      html += '<div class="card ov-span">' +
+        '<p class="card-label">' + AUI.icon("car", "i--sm") + AUI.esc(AUI.tr("treasury_fleets", "Fleet budgets")) + "</p>" +
+        '<div class="list">';
+      tr.fleets.forEach(function (fl) {
+        var dueLabel = fl.due_cents > 0 ? AUI.money(fl.due_cents) : AUI.tr("treasury_fleet_paid", "Paid");
+        var paidLabel;
+        if (!fl.paid_until) {
+          paidLabel = AUI.tr("treasury_fleet_overdue", "Overdue");
+        } else {
+          var pd = asDate(fl.paid_until);
+          paidLabel = (pd && pd.getTime() > Date.now()) ? rel(fl.paid_until, true) : AUI.tr("treasury_fleet_overdue", "Overdue");
+        }
+        html += '<div class="row">' +
+          '<div class="row-media">' + AUI.icon("car") + "</div>" +
+          '<div class="row-body"><span class="row-title">' + AUI.esc(fl.name) + "</span>" +
+          '<div class="row-meta"><span>' + AUI.trf("per_day", "%s/day", AUI.money(fl.daily_cents)) + "</span>" +
+          "<span>" + AUI.esc(paidLabel) + "</span></div></div>" +
+          '<div class="row-value">' + AUI.esc(dueLabel) + "</div>";
+        if (tr.can_pay_fleet && fl.due_cents > 0) {
+          html += '<div class="row-action"><button type="button" class="btn btn--sm btn--hold" data-pay-fleet="' +
+            AUI.esc(fl.slug) + '"><span>' + AUI.icon("banknote", "i--sm") +
+            AUI.esc(AUI.tr("treasury_pay", "Pay")) + "</span></button></div>";
+        }
+        html += "</div>";
+      });
+      html += "</div></div>";
+    }
+    html += "</div></div>";
+    $("content").innerHTML = html;
+    syncPay();
+    AUI.hold($("btnSetPay"), "quick", function () {
+      var fac = payFaction(), ch = fac && payChanges(fac);
+      if (st.busy || !ch || ch.bad || !ch.list.length) return;
+      st.busy = true;
+      syncPay();
+      AUI.rpc("rp.factions.setpay", { slug: fac.slug, pay: ch.list });
+    });
+    var setLevyBtn = $("btnSetLevy");
+    if (setLevyBtn && !setLevyBtn.disabled) {
+      AUI.hold(setLevyBtn, "quick", function () {
+        if (st.busy) return;
+        st.busy = true;
+        AUI.rpc("rp.factions.setlevy", { pct: st.levy_pending >= 0 ? st.levy_pending : levyPctCur });
+      });
+    }
+    var setCtaxBtn = $("btnSetCtax");
+    if (setCtaxBtn && !setCtaxBtn.disabled) {
+      AUI.hold(setCtaxBtn, "quick", function () {
+        if (st.busy) return;
+        st.busy = true;
+        AUI.rpc("rp.factions.setcitizentax", { pct: st.ctax_pending >= 0 ? st.ctax_pending : ctaxPctCur });
+      });
+    }
+    var payBtns = $("content").querySelectorAll("[data-pay-fleet]");
+    for (var pi = 0; pi < payBtns.length; pi++) {
+      (function (btn) {
+        AUI.hold(btn, "quick", function () {
+          if (st.busy) return;
+          st.busy = true;
+          AUI.rpc("rp.factions.payfleet", { slug: btn.getAttribute("data-pay-fleet") });
+        });
+      })(payBtns[pi]);
+    }
+  }
+
+  function paintContent() {
+    var panelEl = document.querySelector(".panel");
+    if (panelEl) {
+      var invitee = !st.loading && !st.member;
+      panelEl.classList.toggle("is-invitee", invitee);
+      panelEl.classList.toggle("panel--sheet", invitee);
+      panelEl.classList.toggle("panel--board", !invitee);
+    }
+    if (st.loading) {
+      $("tbMembers").hidden = true;
+      $("tbOther").hidden = true;
+      $("findWrap").hidden = true;
+      $("btnInvite").hidden = true;
+      paintMembers();
+      return;
+    }
+    if (!st.member) { paintInvitee(); return; }
+    $("tbMembers").hidden = st.view !== "members";
+    $("tbOther").hidden = st.view === "members" || st.view === "overview" || st.view === "treasury" || st.view === "account";
+    $("findWrap").hidden = st.view !== "members";
+    $("btnInvite").hidden = !(st.view === "members" && canInvite());
+    $("btnInvite").disabled = !!st.loading;
+    $("findClear").hidden = !st.find;
+    if ($("find").value !== st.find) $("find").value = st.find;
+    paintSeg();
+    $("tbExtra").innerHTML = "";
+    if (st.view === "ranks") {
+      $("secTitle").textContent = AUI.tr("view_ranks", "Ranks");
+      $("secCount").textContent = (isLeader() && AUI.compact())
+        ? AUI.tr("ranks_city", "City-set — can't rename")
+        : st.ranks.length + " " + AUI.tr("view_ranks", "Ranks").toLowerCase();
+    } else if (st.view === "fleet") {
+      $("secTitle").textContent = AUI.tr("view_fleet", "Fleet");
+      $("secCount").textContent = AUI.trf("units_out", "%s out", (st.fleet && st.fleet.units ? st.fleet.units.length : 0));
+    } else if (st.view === "apps") {
+      $("secTitle").textContent = AUI.tr("view_apps", "Applications");
+      $("secCount").textContent = st.apps ? String(st.apps.total) : "";
+    } else if (st.view === "activity") {
+      $("secTitle").textContent = AUI.tr("view_activity", "Activity");
+      $("secCount").textContent = st.audit_total + " " + AUI.tr("events", "events");
+    }
+    if (st.view === "overview") paintOverview();
+    else if (st.view === "members") paintMembers();
+    else if (st.view === "apps") paintApps();
+    else if (st.view === "ranks") paintRanks();
+    else if (st.view === "fleet") paintFleet();
+    else if (st.view === "activity") paintActivity();
+    else if (st.view === "treasury") paintTreasury();
+    else if (st.view === "account") paintAccount();
+  }
+
+  function whyFor(m) {
+    if (m.id === me().id) return AUI.tr("why_you", "That's you");
+    if (m.rank >= me().rank) return AUI.tr("why_rank", "You can't manage someone at or above your rank");
+    return "";
+  }
+
+  function paintInspector() {
+    var el = $("insp");
+    var m = st.member && st.view === "members" && !st.loading ? byId[st.sel] : null;
+    if (!m) { el.classList.add("is-empty"); return; }
+    el.classList.remove("is-empty");
+    var r = rankOf(m.rank), s = statusOf(m);
+    $("inspTitle").textContent = m.name;
+    $("inspSub").innerHTML = AUI.esc(r.name) +
+      (m.callsign ? ' <span class="badge">' + AUI.esc(m.callsign) + '</span>' : '') +
+      ' <span class="badge ' + s.badge + '">' + AUI.esc(s.label) + "</span>";
+    var dutyVal = (m.online && m.duty && m.duty_at)
+      ? AUI.trf("shift_since", "Since %s · %s", fmtTime(m.duty_at), dutyLen(m.duty_at))
+      : AUI.tr("duty_off", "Off duty");
+    var body =
+      '<dl class="kv">' +
+      '<dt>' + AUI.esc(AUI.tr("stipend", "Stipend")) + '</dt><dd class="cash">' + AUI.money(r.stipend) + AUI.tr("hr", "/hr") + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("joined_dt", "Joined")) + "</dt><dd>" + fmtDate(m.joined_at) + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("duty", "Duty")) + "</dt><dd>" + AUI.esc(dutyVal) + "</dd>" +
+      (st.hours
+        ? "<dt>" + AUI.esc(AUI.tr("hours_week_dt", "Duty, 7 days")) + "</dt><dd>" + AUI.esc(dutyIn(m, 0)) + "</dd>" +
+          "<dt>" + AUI.esc(AUI.tr("hours_month_dt", "Duty, 30 days")) + "</dt><dd>" + AUI.esc(dutyIn(m, 1)) + "</dd>"
+        : "") + "</dl>";
+    var foot = $("inspFoot");
+    if (!canManage()) {
+      $("inspBody").innerHTML = body;
+      foot.innerHTML = "";
+      return;
+    }
+    var compact = AUI.compact();
+    var next = rankOf(m.rank + 1), prev = rankOf(m.rank - 1);
+    var gate = whyFor(m);
+    var promoOn = canPromote(m), demoOn = canDemote(m), kickOn = canKick(m);
+    var promoWhy = gate || (m.rank >= st.max_rank ? AUI.trf("why_max", "%s is already %s", firstName(m.name), r.name) : (!promoOn ? AUI.tr("why_above", "You can't promote above your own rank") : ""));
+    var demoWhy = gate || (m.rank <= 1 ? AUI.trf("why_min", "%s is already %s", firstName(m.name), r.name) : "");
+    var kickWhy = gate || (!kickOn ? AUI.tr("why_far", "They are online: stand within 5 m to remove") : "");
+    var block = compact ? "" : " btn--block";
+    var actions = "";
+    var promoLabel = next.name && m.rank < st.max_rank
+      ? AUI.trf("promote_to", "Promote to %s", compact ? next.name.replace(/^Police /, "") : next.name)
+      : AUI.tr("promote", "Promote");
+    var demoLabel = compact ? AUI.tr("demote", "Demote")
+      : (m.rank > 1 ? AUI.trf("demote_to", "Demote to %s", prev.name) : AUI.tr("demote", "Demote"));
+    actions += '<button type="button" class="btn' + block + '" data-promote' + (promoOn ? "" : " disabled") + ">" +
+      AUI.icon("chevrons-up") + AUI.esc(promoLabel) + "</button>";
+    actions += '<button type="button" class="btn' + block + '" data-demote' + (demoOn ? "" : " disabled") + ">" +
+      AUI.icon("chevrons-down") + AUI.esc(demoLabel) + "</button>";
+    var extra = "";
+    if (!promoOn && promoWhy) extra += '<p class="faint">' + AUI.esc(promoWhy) + "</p>";
+    if (!demoOn && demoWhy && demoWhy !== promoWhy) extra += '<p class="faint">' + AUI.esc(demoWhy) + "</p>";
+    extra += '<button type="button" class="btn btn--danger btn--block" id="btnKick" data-kick' + (kickOn ? "" : " disabled") + ">" +
+      AUI.icon("user-minus") + AUI.esc(AUI.tr("remove", "Remove from faction")) + "</button>";
+    if (!kickOn && kickWhy) extra += '<p class="faint">' + AUI.esc(kickWhy) + "</p>";
+    if (compact) {
+      $("inspBody").innerHTML = body + extra;
+      foot.innerHTML = actions;
+    } else {
+      $("inspBody").innerHTML = body;
+      foot.innerHTML = actions + extra;
+    }
+    var kick = $("btnKick");
+    if (kick && kickOn) {
+      AUI.hold(kick, "quick", function () { doKick(m); });
+    }
+  }
+
+  function paintFooter() {
+    if (!st.member && !st.loading) return;
+    var info = $("pfInfo"), actions = $("pfActions");
+    actions.innerHTML = "";
+    var line = "", keys = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("pf_loading", "Loading roster…")) + "</span>" + keys;
+      return;
+    }
+    if (st.view === "members") {
+      keys = '<span class="keys"><span><kbd>/</kbd> ' + AUI.esc(AUI.tr("key_search", "search")) + "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      if (st.loading) line = AUI.tr("pf_loading", "Loading roster…");
+      else if (st.sel && byId[st.sel]) line = canManage() ? AUI.tr("pf_manage", "Rank changes work from anywhere. Removing someone online needs you within 5 m.") : byId[st.sel].name + " · " + rankOf(byId[st.sel].rank).name;
+      else if (canManage()) line = AUI.tr("pf_pick", "Pick a member to promote, demote or remove.");
+      else line = AUI.trf("pf_view", "%s members · you view the roster.", counts().total);
+    } else if (st.view === "overview") {
+      line = "";
+    } else if (st.view === "apps") {
+      line = AUI.tr("pf_apps", "Accepted people join at rank 1, also while they are offline.");
+    } else if (st.view === "ranks") {
+      line = AUI.tr("pf_ranks", "Stipends are paid from the city treasury while you're on duty.");
+    } else if (st.view === "fleet") {
+      line = AUI.tr("pf_fleet", "Spawn and return at the garage pad.");
+    } else if (st.view === "activity") {
+      line = AUI.tr("pf_activity", "What the department did.");
+    } else if (st.view === "treasury") {
+      line = AUI.tr("pf_treasury", "City finances. On-duty Gov members only.");
+    } else if (st.view === "account") {
+      line = AUI.tr("pf_account", "What tickets, bills and invoices bring in. Management only.");
+    }
+    info.innerHTML = (line ? '<span class="pf-line">' + AUI.esc(line) + "</span>" : "") + keys;
+  }
+
+  function paintDialog() {
+    var host = $("dialogHost");
+    if (st.dialog !== "invite") { host.innerHTML = ""; return; }
+    var body;
+    if (!st.nearby.length) {
+      body = '<div class="empty" style="min-height:0;padding:var(--s-4) 0"><div class="empty-icon">' + AUI.icon("users") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("invite_none_title", "No one within 5 m")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("invite_none_text", "Stand closer to the person you want to invite.")) + "</p></div>";
+    } else {
+      body = '<div class="list">' + st.nearby.map(function (p) {
+        return '<div class="row"><div class="avatar">' + AUI.esc(initials(p.name)) + "</div>" +
+          '<div class="row-body"><span class="row-title">' + AUI.esc(p.name) + '</span>' +
+          '<div class="row-meta"><span>' + AUI.esc(AUI.tr("invite_near", "Within 5 m")) + "</span></div></div>" +
+          '<div class="row-action"><button type="button" class="btn btn--sm" data-invite="' + (p.char_id || p.id) + '">' +
+            AUI.icon("user-plus", "i--sm") + AUI.esc(AUI.tr("invite", "Invite")) + "</button></div></div>";
+      }).join("") + "</div>";
+    }
+    host.innerHTML = '<div class="dialog-scrim" data-dclose><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgT">' +
+      '<div class="dialog-head"><h2 class="dialog-title" id="dlgT">' + AUI.esc(AUI.tr("invite_title", "Invite nearby")) + "</h2>" +
+      '<button type="button" class="btn-icon" data-dclose aria-label="' + AUI.esc(AUI.tr("aria_close", "Close")) + '">' + AUI.icon("x") + "</button></div>" +
+      '<div class="dialog-body">' + body + "</div></div></div>";
+  }
+
+  function paint() {
+    paintStatic();
+    paintMeters();
+    paintYou();
+    paintRail();
+    paintContent();
+    paintInspector();
+    paintFooter();
+    paintDialog();
+    var cur = $("rail").querySelector('[aria-current="true"]');
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+  }
+
+  function setView(v) {
+    st.view = v;
+    st.sel = 0;
+    st.dialog = "";
+    if (v === "activity") {
+      st.audit_busy = true;
+      AUI.rpc("rp.factions.audit", { page: 0 });
+    }
+    if (v === "apps") AUI.rpc("rp.factions.apps", {});
+    if (v === "treasury") {
+      st.treasury = null;
+      st.treasury_loading = true;
+      st.levy_pending = -1;
+      st.pay_draft = {};
+      AUI.rpc("rp.factions.treasury", {});
+    }
+    if (v === "account") {
+      st.account = null;
+      st.account_draft = "";
+      AUI.rpc("rp.factions.account", {});
+    }
+    paint();
+    $("content").scrollTop = 0;
+  }
+
+  function closePanel() {
+    AUI.rpc("rp.factions.close", {});
+  }
+
+  function doPromote() {
+    var m = byId[st.sel];
+    if (!m || !canPromote(m) || st.busy) return;
+    st.busy = true;
+    AUI.rpc("rp.factions.setrank", { char_id: m.id, rank: m.rank + 1 });
+  }
+  function doDemote() {
+    var m = byId[st.sel];
+    if (!m || !canDemote(m) || st.busy) return;
+    st.busy = true;
+    AUI.rpc("rp.factions.setrank", { char_id: m.id, rank: m.rank - 1 });
+  }
+  function doKick(m) {
+    if (!m || !canKick(m) || st.busy) return;
+    st.busy = true;
+    AUI.rpc("rp.factions.kick", { char_id: m.id });
+  }
+  function doInvite(id) {
+    if (st.busy) return;
+    st.busy = true;
+    st.dialog = "";
+    AUI.rpc("rp.factions.invite", { char_id: id });
+  }
+  function classBy(key) {
+    var list = st.fleet && st.fleet.classes || [];
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+  function bumpCap(key, d) {
+    var cl = classBy(key);
+    if (!cl || !isLeader() || st.busy) return;
+    var n = cl.cap + d;
+    if (n < Math.max(cl.min || 1, cl.out) || n > cl.max) return;
+    st.busy = true;
+    AUI.rpc("rp.factions.fleet.setcap", { key: key, n: n });
+  }
+
+  /** A list from the server: Lua sends an empty one as {}. */
+  function arr(v) { return Array.isArray(v) ? v : []; }
+
+  function normMember(m) {
+    return {
+      id: m.char_id || m.id,
+      name: m.name || "",
+      rank: Number(m.rank) || 0,
+      rank_name: m.rank_name,
+      callsign: m.callsign ? String(m.callsign) : "",
+      duty: !!m.duty,
+      online: !!m.online,
+      near: !!m.near,
+      joined_at: m.joined_at,
+      last_seen: m.last_seen,
+      duty_at: m.duty_at
+    };
+  }
+
+  function applyOpen(d) {
+    st.busy = false;
+    if (d.loc && (d.loc.lang === "en" || d.loc.lang === "id")) st.lang = d.loc.lang;
+    st.member = !!d.member;
+    st.meId = d.me_id || 0;
+    st.meName = d.me_name || st.meName;
+    st.org = d.org || "";
+    st.slug = d.slug || "";
+    st.faction_type = d.faction_type || "";
+    st.color_hex = d.color_hex || st.color_hex;
+    st.max_rank = Number(d.max_rank) || st.max_rank;
+    st.rank = Number(d.rank) || 0;
+    st.rank_name = d.rank_name || "";
+    st.duty = !!d.duty;
+    st.duty_at = d.duty_at;
+    st.can_manage = !!d.can_manage;
+    st.can_invite = d.can_invite != null ? !!d.can_invite : !!d.can_manage;
+    st.is_leader = !!d.is_leader;
+    st.has_account = !!d.has_account;
+    if (st.view === "account" && !st.has_account) st.view = "overview";
+    if (st.view === "apps" && !canInvite()) st.view = "overview";
+    if (!st.member) { if (!d.invite) AUI.rpc("rp.factions.apply", {}); }
+    if (st.member && canInvite() && !st.apps_asked) { st.apps_asked = true; AUI.rpc("rp.factions.apps", {}); }
+    if (st.member && canManage() && !st.hours_asked) { st.hours_asked = true; AUI.rpc("rp.factions.hours", {}); }
+    st.levy_bps = d.levy_bps != null ? d.levy_bps : st.levy_bps;
+    st.ranks = arr(d.ranks);
+    st.fleet = d.fleet || null;
+    // A push carries only the newest few: on the Activity view reload the first
+    // page instead, and leave older pages on screen alone.
+    if (st.opened && st.view === "activity") {
+      if (!st.audit_page && !st.audit_busy) AUI.rpc("rp.factions.audit", { page: 0 });
+    } else if (d.audit) {
+      st.audit = arr(d.audit);
+      st.audit_total = Math.max(d.audit_total || 0, st.audit.length);
+    }
+    st.invites = arr(d.invites);
+    if (d.nearby) st.nearby = arr(d.nearby);
+    st.invite = d.invite || null;
+    if (d.members) {
+      st.members = arr(d.members).map(normMember);
+      rebuildIndex();
+    }
+    st.loading = d.loading != null ? !!d.loading : (!!d.members_of && !(d.members && d.members.length));
+    if (!st.loading && !st.view_set) {
+      st.view = st.can_manage ? "members" : "overview";
+      st.view_set = true;
+    }
+    if (st.sel && !byId[st.sel]) st.sel = 0;
+    st.opened = true;
+    if (d.toast && !recentToast(d.toast)) AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+    paint();
+  }
+
+  AUI.onMessage("rp_faction", function (d) {
+    if (d.op === "close") { st.apps_asked = st.hours_asked = false; return; }
+    if (d.op === "apply") {
+      st.busy = false;
+      if (d.error) AUI.toast($("toasts"), d.error, "warn");
+      st.apply = d;
+      if (applyMine()) st.apply_text = "";
+      if (!st.member) paint();
+      return;
+    }
+    if (d.op === "apps") {
+      st.busy = false;
+      if (d.error) AUI.toast($("toasts"), d.error, "warn");
+      st.apps = d;
+      paint();
+      return;
+    }
+    if (d.op === "hours") {
+      st.hours = {};
+      arr(d.hours).forEach(function (h) { st.hours[h[0]] = [h[1], h[2]]; });
+      if (st.view === "members") paint();
+      return;
+    }
+    if (d.op === "nearby") {
+      st.nearby = arr(d.nearby);
+      paintDialog();
+      return;
+    }
+    if (d.op === "audit") {
+      if (d.page && d.page > 0) {
+        st.audit = st.audit.concat(arr(d.audit));
+      } else {
+        st.audit = arr(d.audit);
+      }
+      st.audit_page = d.page || 0;
+      st.audit_total = d.total || st.audit.length;
+      st.audit_busy = false;
+      if (st.view === "activity" || st.view === "overview") paint();
+      return;
+    }
+    if (d.op === "members") return;
+    if (d.op === "account") {
+      st.busy = false;
+      if (d.ok) {
+        st.account = d;
+        st.account_draft = "";
+      } else if (st.account && st.account.ok) {
+        if (!recentToast(d.error)) AUI.toast($("toasts"), d.error, "warn");
+        syncAccount();
+        return;
+      } else {
+        st.account = d;
+      }
+      if (st.view === "account") paint();
+      return;
+    }
+    if (d.op === "treasury") {
+      st.treasury_loading = false;
+      st.busy = false;
+      if (d.ok) {
+        st.treasury = d;
+        st.levy_pending = -1;
+        st.ctax_pending = -1;
+        st.pay_draft = {};
+        if (d.levy_bps != null) st.levy_bps = d.levy_bps;
+      } else if (st.treasury && st.treasury.ok) {
+        st.levy_pending = -1;
+        st.ctax_pending = -1;
+        var errMsg = d.error || "";
+        if (errMsg && !recentToast(errMsg)) AUI.toast($("toasts"), errMsg, "warn");
+      } else {
+        st.treasury = d;
+        st.levy_pending = -1;
+        st.ctax_pending = -1;
+      }
+      if (st.view === "treasury") paint();
+      return;
+    }
+    applyOpen(d);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button, [data-dclose]");
+    if (!b) return;
+    if (b.disabled) return;
+    if (b.hasAttribute("data-dclose") && (e.target === b || b.tagName === "BUTTON")) { st.dialog = ""; paintDialog(); return; }
+    if (b.dataset.view) { setView(b.dataset.view); return; }
+    if (b.dataset.filter) { st.filter = b.dataset.filter; paint(); return; }
+    if (b.dataset.pick) { st.sel = +b.dataset.pick; paint(); return; }
+    if (b.id === "inspBack") { st.sel = 0; paint(); return; }
+    if (b.id === "btnOlder") {
+      st.audit_busy = true;
+      b.disabled = true;
+      AUI.rpc("rp.factions.audit", { page: st.audit_page + 1 });
+      return;
+    }
+    if (b.id === "btnInvite") { st.dialog = "invite"; AUI.rpc("rp.factions.nearby", {}); paintDialog(); return; }
+    if (b.hasAttribute("data-promote")) { doPromote(); return; }
+    if (b.hasAttribute("data-demote")) { doDemote(); return; }
+    if (b.dataset.invite) { doInvite(+b.dataset.invite); return; }
+    if (b.dataset["return"]) { AUI.rpc("rp.factions.fleet.return", { vid: +b.dataset["return"] }); return; }
+    if (b.dataset.capInc) { bumpCap(b.dataset.capInc, 1); return; }
+    if (b.dataset.capDec) { bumpCap(b.dataset.capDec, -1); return; }
+    if (b.dataset.payFac) { st.pay_slug = b.dataset.payFac; st.pay_draft = {}; paint(); return; }
+    if (b.dataset.payStep) { stepPay(+b.dataset.payRank, +b.dataset.payStep); return; }
+    if (b.id === "levyDec" || b.id === "levyInc") {
+      var trv = st.treasury;
+      if (!trv || !trv.ok) return;
+      var levPct = Math.round((Number(trv.levy_bps) || 0) / 100);
+      var levMaxPct = Math.round((Number(trv.levy_max_bps) || 1500) / 100);
+      var cur = st.levy_pending >= 0 ? st.levy_pending : levPct;
+      cur = b.id === "levyInc" ? Math.min(cur + 1, levMaxPct) : Math.max(cur - 1, 0);
+      st.levy_pending = cur;
+      paint();
+      return;
+    }
+    if (b.id === "ctaxDec" || b.id === "ctaxInc") {
+      var trvc = st.treasury;
+      if (!trvc || !trvc.ok) return;
+      var ctxPct = Math.round((Number(trvc.citizen_tax_bps) || 0) / 100);
+      var ctxMax = Math.round((Number(trvc.citizen_tax_max_bps) || 3000) / 100);
+      var ctxCur = st.ctax_pending >= 0 ? st.ctax_pending : ctxPct;
+      ctxCur = b.id === "ctaxInc" ? Math.min(ctxCur + 1, ctxMax) : Math.max(ctxCur - 1, 0);
+      st.ctax_pending = ctxCur;
+      paint();
+      return;
+    }
+    if (b.hasAttribute("data-clear") || b.id === "findClear") { st.find = ""; paint(); return; }
+    if (b.id === "btnClose") { closePanel(); return; }
+    if (b.dataset.applyFac) { st.apply_slug = b.dataset.applyFac; paint(); return; }
+    if (b.id === "btnApply" || b.id === "btnApplyBack") {
+      if (st.busy) return;
+      st.busy = true;
+      b.disabled = true;
+      AUI.rpc("rp.factions.apply", b.id === "btnApply"
+        ? { op: "send", slug: st.apply_slug, text: st.apply_text.trim() } : { op: "withdraw" });
+      return;
+    }
+    if (b.dataset.appYes || b.dataset.appNo) {
+      if (st.busy) return;
+      st.busy = true;
+      AUI.rpc("rp.factions.apps", { op: b.dataset.appYes ? "accept" : "decline", id: +(b.dataset.appYes || b.dataset.appNo) });
+      return;
+    }
+    if (b.id === "btnAccept") { AUI.rpc("rp.factions.accept", {}); return; }
+    if (b.id === "btnDecline") { AUI.rpc("rp.factions.decline", {}); return; }
+  });
+
+  document.addEventListener("input", function (e) {
+    if (e.target.id === "applyText") {
+      st.apply_text = e.target.value;
+      syncApply();
+      return;
+    }
+    if (e.target.id === "acctAmount") {
+      st.account_draft = e.target.value.trim();
+      syncAccount();
+      return;
+    }
+    var rank = e.target.dataset && e.target.dataset.payInput;
+    if (!rank) return;
+    st.pay_draft[rank] = e.target.value.trim();
+    syncPay();
+  });
+  $("find").addEventListener("input", function () { st.find = this.value; paint(); });
+  $("find").addEventListener("focus", function () { AUI.typing(); });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (st.dialog) { st.dialog = ""; paintDialog(); return; }
+      if (st.sel) { st.sel = 0; paint(); return; }
+      if (st.find) { st.find = ""; paint(); $("find").blur(); return; }
+      closePanel();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "/") { e.preventDefault(); if (st.view !== "members") setView("members"); $("find").focus(); }
+  }, true);
+
+  paintStatic();
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

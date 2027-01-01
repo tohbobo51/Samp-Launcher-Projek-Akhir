@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.courier.board.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LS Parcel Service</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  #panel { --owner: #ff9b21; }
+  .row { align-items: flex-start; }
+  .row .pay { margin-left: auto; font-weight: 600; text-align: right; display: flex; flex-direction: column; }
+  .row .pay small { font-weight: 400; color: var(--text-3); }
+  .row kbd { margin-left: var(--s-2); }
+  .row-meta .sep { color: var(--text-3); }
+  .row-desc { color: var(--text-2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 0.78em; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.18)); }
+  .chip.fragile { border-color: #6fc3ff; }
+  .chip.heavy { border-color: #c8862a; }
+  .chip.express { border-color: #ff5d5d; }
+  .chip.signature { border-color: #b48cff; }
+  .chip.pickup { border-color: #3ddc84; }
+  .row[aria-disabled="true"] { opacity: 0.55; }
+  .need { color: var(--warn, #ffb020); font-size: 0.85em; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" id="panel" role="dialog" aria-modal="true" aria-labelledby="bTitle" data-hit>
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Dispatch</p>
+        <h1 class="ph-title" id="bTitle">LS Parcel Service</h1>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div class="scroll" id="body"></div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--primary btn--lg" id="btnTake">Take contract</button>
+      </div>
+    </footer>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // offers: [{ id, tpl, crew, count, areas, km, kinds:[{k,n}], pay, bonus, veh, size, need }]
+  var st = { offers: [], sel: "", rank: "", rating: "", note: "", payRate: null, busy: false };
+
+  function offerOf(id) {
+    for (var i = 0; i < st.offers.length; i++) if (st.offers[i].id === id) return st.offers[i];
+    return null;
+  }
+  function usable(o) { return o && !o.need; }
+
+  function chips(o) {
+    var h = '<div class="chips">';
+    for (var i = 0; i < o.kinds.length; i++) {
+      var k = o.kinds[i];
+      h += '<span class="chip ' + AUI.esc(k.k) + '">' + AUI.esc(String(k.n)) + "\u00d7 " +
+        AUI.esc(AUI.tr("kind." + k.k, k.k)) + "</span>";
+    }
+    return h + "</div>";
+  }
+
+  function rowHtml(o, n) {
+    var meta = [AUI.esc(String(o.count)) + " " + AUI.esc(AUI.tr("stops", "stops")),
+      AUI.esc(String(o.km)) + " " + AUI.esc(AUI.tr("km", "km"))];
+    if (o.veh) meta.push(AUI.esc(o.veh));
+    if (o.crew && o.size) meta.push(AUI.esc(String(o.size)) + " " + AUI.esc(AUI.tr("crew", "crew")));
+    if (o.areas) meta.push(AUI.esc(o.areas));
+    return '<button type="button" class="row" role="option" data-offer="' + AUI.esc(o.id) + '"' +
+      ' aria-selected="' + (o.id === st.sel ? "true" : "false") + '"' +
+      ' aria-disabled="' + (o.need ? "true" : "false") + '">' +
+      '<div class="row-media">' + AUI.icon(o.crew ? "users" : (o.veh ? "truck" : "package")) + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("tpl." + o.tpl, o.tpl)) + "</span>" +
+      '<div class="row-desc">' + AUI.esc(AUI.tr("desc." + o.tpl, "")) + "</div>" +
+      '<div class="row-meta"><span>' + meta.join(' <span class="sep">\u00b7</span> ') + "</span></div>" +
+      chips(o) +
+      (o.need ? '<div class="need">' + AUI.esc(o.need) + "</div>" : "") +
+      "</div>" +
+      '<span class="pay num cash">' + AUI.esc(AUI.tr("est", "est.")) + " " + AUI.esc(AUI.money(o.pay)) +
+      "<small>+" + AUI.esc(AUI.money(o.bonus)) + " " + AUI.esc(AUI.tr("bonus", "bonus")) + "</small></span>" +
+      (AUI.touch || n > 9 ? "" : "<kbd>" + n + "</kbd>") +
+      "</button>";
+  }
+
+  function paintBody() {
+    var el = $("body");
+    if (!st.offers.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("package") +
+        '</div><p class="empty-title">' + AUI.esc(AUI.tr("empty", "No contracts posted right now.")) + "</p></div>";
+      return;
+    }
+    var html = '<div class="list" role="listbox" aria-label="' + AUI.esc(AUI.tr("title", "LS Parcel Service")) + '">';
+    for (var i = 0; i < st.offers.length; i++) html += rowHtml(st.offers[i], i + 1);
+    el.innerHTML = html + "</div>";
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    var btn = $("btnTake");
+    btn.textContent = AUI.tr("take", "Take contract");
+    btn.disabled = !usable(offerOf(st.sel)) || st.busy;
+    var line = st.rank + " \u00b7 " + AUI.tr("rating", "Rating") + " " + st.rating + " \u2605";
+    var keys = AUI.touch ? "" :
+      '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("keys_pick", "take")) +
+      "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("keys_close", "close")) + "</span></span>";
+    info.innerHTML = AUI.payRateHtml(st.payRate) + '<span class="pf-line">' + AUI.esc(line) + "</span>" +
+      (st.note ? '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(st.note) + "</span>"
+        : '<span class="pf-line">' + AUI.esc(AUI.tr("foot", "")) + "</span>") + keys;
+  }
+
+  function paint() {
+    $("mark").innerHTML = AUI.icon("package");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("close", "Close"));
+    $("bTitle").textContent = AUI.tr("title", "LS Parcel Service");
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Dispatch");
+    document.title = AUI.tr("title", "LS Parcel Service");
+    paintBody();
+    paintFooter();
+  }
+
+  function select(id) {
+    if (!offerOf(id)) return;
+    st.sel = id;
+    paint();
+  }
+
+  function take() {
+    if (st.busy || !usable(offerOf(st.sel))) return;
+    st.busy = true;
+    paintFooter();
+    AUI.rpc("rp.courier.board.take", { offer: st.sel });
+    // The server closes the panel when the route starts; a refusal answers in chat.
+    setTimeout(function () { st.busy = false; paintFooter(); }, 1500);
+  }
+
+  function close() { AUI.rpc("rp.courier.board.close", {}); }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "btnTake") { take(); return; }
+    if (b.dataset && b.dataset.offer) select(b.dataset.offer);
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key === "Enter") { e.preventDefault(); take(); return; }
+    if (e.key >= "1" && e.key <= "9") {
+      var o = st.offers[parseInt(e.key, 10) - 1];
+      if (o) { e.preventDefault(); select(o.id); }
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      var idx = 0;
+      for (var i = 0; i < st.offers.length; i++) if (st.offers[i].id === st.sel) idx = i;
+      idx += e.key === "ArrowDown" ? 1 : -1;
+      if (idx >= 0 && idx < st.offers.length) { e.preventDefault(); select(st.offers[idx].id); }
+    }
+  }, true);
+
+  AUI.onMessage("rp_courier_board", function (d) {
+    if (d.op !== "open") return;
+    st.offers = Array.isArray(d.offers) ? d.offers : [];
+    st.rank = String(d.rank || "");
+    st.rating = String(d.rating || "");
+    st.note = d.note ? String(d.note) : "";
+    st.payRate = d.pay_rate && typeof d.pay_rate === "object" ? d.pay_rate : null;
+    st.busy = false;
+    if (!usable(offerOf(st.sel))) {
+      st.sel = "";
+      for (var i = 0; i < st.offers.length; i++) if (usable(st.offers[i])) { st.sel = st.offers[i].id; break; }
+    }
+    paint();
+  });
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

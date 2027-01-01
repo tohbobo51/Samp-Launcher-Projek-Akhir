@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.factions.fleet.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--sheet { --owner: #2864AA; }
+  .panel--sheet .pbody { flex-direction: column; }
+  .fleet-body { flex: 1; min-height: 0; overflow-y: auto; }
+  .class-head {
+    display: flex; align-items: center; gap: var(--s-3); min-width: 0;
+    margin: var(--s-4) var(--s-4) var(--s-2);
+  }
+  .class-head:first-child { margin-top: var(--s-3); }
+  .class-head .section-title { margin: 0; flex: 1; min-width: 0; }
+  .class-n { font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; flex: none; }
+  .class-head .pips { flex: none; }
+  .fleet-body .list { padding-top: 0; }
+  html[data-compact] .class-head { margin: var(--s-1) var(--s-3); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" role="dialog" aria-modal="true" aria-labelledby="flTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Fleet</p>
+        <h1 class="ph-title" id="flTitle">Garage</h1>
+      </div>
+      <div class="ph-meters">
+        <div class="meter">
+          <span class="meter-label" id="lblBudget">Budget</span>
+          <span class="meter-value num" id="mPaid"></span>
+        </div>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <div class="fleet-body" id="body"></div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--primary btn--lg" id="btnTake">Take</button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = {
+    title: "",
+    slug: "",
+    color_hex: "#2864AA",
+    paid: true,
+    paid_left: "",
+    duty: true,
+    on_foot: true,
+    selected: null,
+    classes: [],
+    units: [],
+    loading: true,
+    busy: false,
+    opened: false,
+    lastToast: "",
+    lastToastAt: 0
+  };
+
+  function classOf(name) {
+    for (var i = 0; i < st.classes.length; i++) {
+      var cl = st.classes[i];
+      for (var m = 0; m < (cl.models || []).length; m++) {
+        if (cl.models[m].name === name) return cl;
+      }
+    }
+    return null;
+  }
+  function modelOf(name) {
+    for (var i = 0; i < st.classes.length; i++) {
+      for (var m = 0; m < (st.classes[i].models || []).length; m++) {
+        if (st.classes[i].models[m].name === name) return st.classes[i].models[m];
+      }
+    }
+    return null;
+  }
+  function pipsHtml(used, cap) {
+    var s = '<div class="pips" aria-hidden="true">';
+    var n = Math.max(cap, used);
+    for (var i = 0; i < n; i++) s += "<i" + (i < used ? ' class="on"' : "") + "></i>";
+    return s + "</div>";
+  }
+  function classLabel(cl) {
+    if (!cl) return "";
+    return String(cl.label || cl.key || "");
+  }
+  function takeWhy() {
+    if (st.loading) return AUI.tr("loading", "Loading garage…");
+    if (!st.duty) return AUI.tr("clock_first", "Clock on at the locker first.");
+    if (!st.on_foot) return AUI.tr("get_out", "Get out of the vehicle first.");
+    if (!st.paid) {
+      return AUI.compact()
+        ? AUI.tr("budget_unpaid_short", "Budget unpaid. Government has to /payfleet before units can roll.")
+        : AUI.tr("budget_unpaid", "The fleet budget is unpaid — the Government must /payfleet.");
+    }
+    if (!st.selected) return AUI.tr("pick", "Pick a vehicle.");
+    var cl = classOf(st.selected);
+    var used = cl ? cl.used : 0;
+    var cap = cl ? (cl.usable != null ? cl.usable : cl.cap) : 0;
+    if (cl && used >= cap) {
+      var other = null;
+      for (var i = 0; i < st.classes.length; i++) {
+        var o = st.classes[i];
+        var oCap = o.usable != null ? o.usable : o.cap;
+        if (o.key !== cl.key && o.used < oCap) { other = classLabel(o); break; }
+      }
+      var word = classLabel(cl);
+      if (other) return AUI.trf("all_full_other", "%s: all %s slots are out — pick %s or wait.", word, cap, other);
+      return AUI.trf("all_full", "%s: all %s slots are out — wait.", word, cap);
+    }
+    return "";
+  }
+  function canTake() { return !takeWhy() && !st.busy; }
+
+  function paintStatic() {
+    var pad = st.classes[0] && st.classes[0].key;
+    $("mark").innerHTML = AUI.icon(pad === "heli" ? "helicopter" : pad === "van" ? "car-front" : "siren");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("lblBudget").textContent = AUI.tr("budget", "Budget");
+    $("eyebrow").textContent = (st.slug ? st.slug.toUpperCase() + " · " : "") + AUI.tr("fleet_pad", "Fleet pad");
+    $("flTitle").textContent = st.title || AUI.tr("eyebrow", "Fleet");
+    document.title = st.title || AUI.tr("eyebrow", "Fleet");
+    var panel = document.querySelector(".panel--sheet");
+    if (panel && st.color_hex) panel.style.setProperty("--owner", st.color_hex);
+  }
+
+  function modelRow(md, cl) {
+    var on = st.selected === md.name;
+    var cap = cl.usable != null ? cl.usable : cl.cap;
+    var full = cl.used >= cap;
+    var locked = !st.paid || !st.duty || full;
+    var seats = Number(md.seats) || 0;
+    var seatTxt = seats === 1
+      ? AUI.trf("seat", "%s seat", seats)
+      : AUI.trf("seats", "%s seats", seats);
+    return '<button type="button" class="row' + (locked ? " is-off" : "") + '" data-model="' + AUI.esc(md.name) +
+      '" data-id="' + md.model + '" role="option" aria-selected="' + on + '">' +
+      '<div class="row-media">' + AUI.icon(cl.key === "heli" ? "helicopter" : "car-front") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(md.name) + "</span>" +
+      '<div class="row-meta"><span>' + AUI.esc(seatTxt) + "</span></div></div>" +
+      "</button>";
+  }
+
+  function paintBody() {
+    var el = $("body");
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 6; i++) {
+        sk += '<div class="row"><div class="row-media skel"></div><div class="row-body">' +
+          '<div class="skel" style="height:.9rem;width:' + (44 + i * 6) + '%"></div></div></div>';
+      }
+      el.innerHTML = '<div class="list">' + sk + "</div>";
+      return;
+    }
+    var html = "";
+    if (!st.duty && !AUI.compact()) {
+      html += '<div class="pad" style="padding-bottom:0"><div class="notice notice--warn">' +
+        AUI.icon("triangle-alert") +
+        "<div><b>" + AUI.esc(AUI.tr("off_duty_title", "You’re off duty.")) + "</b> " +
+        AUI.esc(AUI.tr("off_duty_body", "Clock on at the locker, then take a unit.")) + "</div></div></div>";
+    } else if (!st.paid && !AUI.compact()) {
+      html += '<div class="pad" style="padding-bottom:0"><div class="notice notice--danger">' +
+        AUI.icon("triangle-alert") +
+        "<div><b>" + AUI.esc(AUI.tr("unpaid_title", "Budget unpaid.")) + "</b> " +
+        AUI.esc(AUI.tr("unpaid_body", "Government has to cover the fleet before units can roll (/payfleet).")) + "</div></div></div>";
+    }
+    var skipYours = AUI.compact() && !st.units.length && (!st.paid || !st.duty);
+    if (!skipYours) {
+      html += '<div class="class-head"><p class="section-title">' + AUI.esc(AUI.tr("units", "Your units")) + "</p>";
+      if (!st.units.length) {
+        html += '<span class="class-n">' + AUI.esc(AUI.tr("none_out", "None out")) + "</span></div>";
+      } else {
+        html += "</div>";
+        html += '<div class="list">';
+        st.units.forEach(function (u) {
+          html += '<div class="row"><div class="row-media">' + AUI.icon(u.cls === "heli" ? "helicopter" : "car") + "</div>" +
+            '<div class="row-body"><span class="row-title">' + AUI.esc(u.name) + "</span>" +
+            '<div class="row-meta"><span>' + AUI.esc(u.wrecked ? AUI.tr("wrecked", "Wrecked") : AUI.tr("out", "Out")) +
+            "</span></div></div>" +
+            '<div class="row-action"><button type="button" class="btn btn--sm" data-return="' + u.vid + '"' +
+            (u.wrecked ? " disabled" : "") + ">" +
+            AUI.esc(AUI.tr("return", "Return")) + "</button></div></div>";
+        });
+        html += "</div>";
+      }
+    }
+    st.classes.forEach(function (cl) {
+      var avail = cl.usable != null ? cl.usable : cl.cap;
+      html += '<div class="class-head"><p class="section-title">' + AUI.esc(classLabel(cl)) + "</p>";
+      if (st.paid) {
+        html += pipsHtml(cl.used, avail);
+        html += '<span class="class-n num">' + cl.used + "/" + avail + "</span>";
+      }
+      html += "</div>";
+      html += '<div class="list" role="listbox" aria-label="' + AUI.esc(classLabel(cl)) + '">';
+      (cl.models || []).forEach(function (md) { html += modelRow(md, cl); });
+      html += "</div>";
+    });
+    el.innerHTML = html;
+  }
+
+  function paintMeters() {
+    if (st.loading) { $("mPaid").textContent = "—"; return; }
+    $("mPaid").textContent = st.paid ? (st.paid_left || "") : AUI.tr("unpaid", "Unpaid");
+  }
+
+  function paintFooter() {
+    var btn = $("btnTake");
+    var why = takeWhy();
+    var md = st.selected ? modelOf(st.selected) : null;
+    if (st.loading) {
+      $("pfInfo").innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading garage…")) + "</span>";
+      btn.textContent = AUI.tr("take", "Take");
+      btn.disabled = true;
+      return;
+    }
+    btn.hidden = false;
+    if (md) btn.textContent = AUI.trf("take_named", "Take %s", md.name);
+    else btn.textContent = AUI.tr("take", "Take");
+    btn.disabled = !canTake();
+    btn.classList.toggle("is-busy", st.busy);
+    if (why === AUI.tr("pick", "Pick a vehicle.")) {
+      $("pfInfo").innerHTML = '<span class="pf-line">' + AUI.esc(why) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      return;
+    }
+    if (why) {
+      if (!AUI.compact() && (!st.duty || !st.paid)) {
+        $("pfInfo").innerHTML = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+        return;
+      }
+      $("pfInfo").innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+      return;
+    }
+    $("pfInfo").innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("seated", "You’ll be seated at the pad.")) + "</span>" +
+      '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_take", "take")) + "</span><span><kbd>Esc</kbd> " +
+      AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+  }
+
+  function paint() {
+    paintStatic();
+    paintBody();
+    paintMeters();
+    paintFooter();
+  }
+
+  function doTake() {
+    if (!canTake()) return;
+    var md = modelOf(st.selected);
+    if (!md) return;
+    st.busy = true;
+    paintFooter();
+    AUI.rpc("rp.factions.fleet.spawn", { model: md.model });
+  }
+
+  function applyOpen(d) {
+    st.busy = false;
+    st.title = d.title || "";
+    st.slug = d.slug || "";
+    st.color_hex = d.color_hex || st.color_hex;
+    st.paid = !!d.paid;
+    st.paid_left = d.paid_left || "";
+    st.duty = d.duty !== false;
+    st.on_foot = d.on_foot !== false;
+    st.classes = Array.isArray(d.classes) ? d.classes : [];
+    st.units = Array.isArray(d.units) ? d.units : [];
+    st.loading = d.loading != null ? !!d.loading : false;
+    st.opened = true;
+    if (st.selected && !modelOf(st.selected)) st.selected = null;
+    paint();
+    if (d.toast && !recentToast(d.toast)) AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+  }
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  AUI.onMessage("rp_fleet", function (d) {
+    if (d.op === "close") return;
+    applyOpen(d);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { AUI.rpc("rp.factions.fleet.close", {}); return; }
+    if (b.id === "btnTake") { doTake(); return; }
+    if (b.dataset.model) {
+      if (st.loading) return;
+      st.selected = b.dataset.model;
+      paint();
+      return;
+    }
+    if (b.dataset["return"]) {
+      AUI.rpc("rp.factions.fleet.return", { vid: Number(b.dataset["return"]) });
+    }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (st.selected) { st.selected = null; paint(); return; }
+      AUI.rpc("rp.factions.fleet.close", {});
+      return;
+    }
+    if (e.key === "Enter") doTake();
+  }, true);
+
+  paintStatic();
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.cars.interact_close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vehicle</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--sheet.veh-sheet { --owner: #5a6570; width: min(22rem, 100%); }
+  .panel--sheet .pbody { flex-direction: column; }
+  .veh-acts { display: flex; flex-direction: column; padding: var(--s-2); }
+  .veh-acts .row { min-height: 3.75rem; }
+  .veh-ins { padding: 0 var(--s-3) var(--s-3); }
+  .veh-sheet .pf-line { white-space: normal; }
+  html[data-compact] .veh-acts .row { min-height: 3.25rem; }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--sheet veh-sheet" id="panelVeh" role="dialog" aria-modal="true" aria-labelledby="vTitle">
+  <header class="ph">
+    <div class="ph-mark" id="vMark"></div>
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="vEyebrow"></p>
+      <h1 class="ph-title" id="vTitle"></h1>
+    </div>
+    <div class="ph-meters">
+      <div class="meter">
+        <span class="meter-label" id="vFuelLbl"></span>
+        <span class="meter-value num" id="vFuel"></span>
+      </div>
+    </div>
+    <button type="button" class="btn-icon ph-close" id="vClose" aria-label="Close"></button>
+  </header>
+  <div class="pbody">
+    <div class="scroll" id="vBody"></div>
+  </div>
+  <footer class="pf">
+    <div class="pf-info" id="vInfo"></div>
+    <div class="pf-actions">
+      <button type="button" class="btn btn--primary" id="btnInsure" hidden></button>
+    </div>
+  </footer>
+  <div class="toasts" id="vToasts" aria-live="polite"></div>
+  <div id="vDialog"></div>
+</section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var st = {
+    target_id: 0,
+    name: "",
+    role: "on_foot",
+    owner: true,
+    rental: false,
+    canLock: false,
+    canStart: true,
+    engine: false,
+    lights: false,
+    locked: true,
+    seatbelt: false,
+    hasSeatbelt: true,
+    fuel: 0,
+    insured: false,
+    insDays: 0,
+    insTerm: 7,
+    premium: 0,
+    state: "ok",
+    claimOk: false,
+    claimWhy: "",
+    claimCents: 0,
+    recoverCents: 0,
+    loading: true
+  };
+
+  /* ui_message drops the slot locally at once. Clients up to 0.2.28 have a
+     shell that never relays ui_message from a panel, so also ask the server:
+     its close echo (rp.cars.interact_ui op close) closes the card there. */
+  function close() {
+    try {
+      parent.postMessage({ event: "ui_message", name: "rp.cars.veh_close", payload: "{}" }, "*");
+    } catch (e) {}
+    AUI.rpc("rp.cars.interact_close", {});
+  }
+  function runAct(id) {
+    if (!id) return;
+    AUI.rpc("rp.cars.interact_act", { target: st.target_id, act: id });
+  }
+  function isDriver() { return st.role === "driver"; }
+  function isPassenger() { return st.role === "passenger"; }
+
+  function switchRow(id, icon, title, on, kbd, disabled, why) {
+    return '<div class="row' + (disabled ? " is-off" : "") + '">' +
+      '<div class="row-media">' + AUI.icon(icon) + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(title) + "</span>" +
+      '<div class="row-meta' + (why ? " row-meta--wrap" : "") + '">' +
+      (why ? "<span>" + AUI.esc(why) + "</span>" : "") + "</div></div>" +
+      (kbd ? '<span class="keys"><span><kbd>' + AUI.esc(kbd) + "</kbd></span></span>" : "") +
+      '<label class="switch"><input type="checkbox" data-tog="' + id + '"' + (on ? " checked" : "") +
+      (disabled ? " disabled" : "") + '><span></span></label></div>';
+  }
+
+  function wreckRow(kind, title, meta, why, showPlain) {
+    var off = !showPlain && why;
+    var html = '<div class="row' + (off ? " is-off" : "") + '">' +
+      '<div class="row-media">' + AUI.icon("wrench") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(title) + "</span>" +
+      '<div class="row-meta row-meta--wrap"><span>' + AUI.esc(why || meta) + "</span></div></div>";
+    if (showPlain) {
+      html += '<button type="button" class="btn btn--sm" data-act="' + kind + '">' +
+        AUI.esc(title) + "</button>";
+    }
+    html += "</div>";
+    return html;
+  }
+
+  function eyebrow() {
+    if (st.role === "passenger") return AUI.tr("veh_passenger", "Passenger");
+    if (st.role === "on_foot") return AUI.tr("veh_on_foot", "On foot");
+    return AUI.tr("veh_driver", "Driver");
+  }
+
+  function skelActs() {
+    var out = '<div class="veh-acts" aria-busy="true">';
+    for (var i = 0; i < 3; i++) {
+      out += '<div class="row">' +
+        '<div class="row-media"><span class="skel" style="width:100%;height:100%"></span></div>' +
+        '<div class="row-body"><span class="skel" style="display:block;width:50%;height:0.8rem"></span></div>' +
+        "</div>";
+    }
+    return out + "</div>";
+  }
+
+  function paint() {
+    $("vMark").innerHTML = AUI.icon("car-front");
+    $("vClose").innerHTML = AUI.icon("x");
+    $("vClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    if (st.loading) {
+      $("vEyebrow").textContent = "";
+      $("vTitle").textContent = "";
+      $("vFuelLbl").textContent = AUI.tr("fuel", "Fuel");
+      $("vFuel").textContent = "—";
+      $("vBody").innerHTML = skelActs();
+      $("btnInsure").hidden = true;
+      $("vInfo").innerHTML = "";
+      document.title = "";
+      return;
+    }
+    $("vEyebrow").textContent = eyebrow();
+    $("vTitle").textContent = st.name || AUI.tr("veh_eyebrow", "Vehicle");
+    $("vFuelLbl").textContent = AUI.tr("fuel", "Fuel");
+    $("vFuel").textContent = (st.fuel || 0) + "%";
+    document.title = $("vTitle").textContent;
+    var empty = st.fuel <= 0;
+    var engOff = !isDriver() || empty || !st.canStart;
+    var engWhy = !isDriver() ? AUI.tr("why_eng_pass", "Only the driver can start the engine.")
+      : (!st.canStart ? AUI.tr("why_no_key", "You don't have the keys.")
+      : (empty ? AUI.tr("why_eng_empty", "The tank is empty. Fill up at a gas station.") : ""));
+    var lightOff = !isDriver();
+    var lightWhy = lightOff ? AUI.tr("why_light_pass", "Only the driver can switch the lights.") : "";
+    var lockOff = !st.canLock;
+    var lockWhy = lockOff ? AUI.tr("why_no_key", "You don't have the keys.") : "";
+    var seated = isDriver() || isPassenger();
+    var beltOff = !seated || !st.hasSeatbelt;
+    var beltWhy = !seated
+      ? AUI.tr("why_belt_foot", "Sit inside the vehicle to use the seatbelt.")
+      : (!st.hasSeatbelt ? AUI.tr("why_no_belt", "This vehicle has no seatbelts.") : "");
+    var html = '<div class="veh-acts">';
+    html += switchRow("engine", "gauge", AUI.tr("engine", "Engine"), st.engine, "Y", engOff, engWhy);
+    html += switchRow("lights", "lightbulb", AUI.tr("lights", "Lights"), st.lights, "L", lightOff, lightWhy);
+    html += switchRow("lock", "lock", AUI.tr("lock", "Lock"), st.locked, "U", lockOff, lockWhy);
+    html += switchRow("seatbelt", "shield", AUI.tr("seatbelt", "Seatbelt"), st.seatbelt, "B", beltOff, beltWhy);
+    var claimTitle = AUI.tr("claim_verb", "Claim");
+    var recTitle = AUI.tr("recover_verb", "Recover");
+    var claimMeta = AUI.trf("claim_meta", "Deductible %s", AUI.money(st.claimCents));
+    var recMeta = AUI.trf("recover_meta", "%s", AUI.money(st.recoverCents));
+    if (st.owner && st.state === "wrecked") {
+      html += wreckRow("claim", claimTitle, claimMeta, st.claimWhy, false);
+      html += wreckRow("recover", recTitle, recMeta, "", st.claimOk);
+    }
+    html += "</div>";
+    $("vBody").innerHTML = html;
+    var ins = $("btnInsure");
+    if (isPassenger()) {
+      ins.hidden = true;
+      $("vInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("passenger_foot", "You're a passenger.")) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    } else if (st.role === "on_foot" && !st.owner) {
+      ins.hidden = true;
+      $("vInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("on_foot_foot", "Sit in the driver seat to start it.")) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    } else if (st.owner && st.state === "wrecked") {
+      var primary = st.claimOk ? "claim" : "recover";
+      ins.hidden = false;
+      ins.textContent = st.claimOk
+        ? (claimTitle + " · " + AUI.money(st.claimCents))
+        : (recTitle + " · " + AUI.money(st.recoverCents));
+      AUI.hold(ins, "quick", function () { runAct(primary); });
+      var foot = st.claimOk
+        ? AUI.tr("wrecked_foot_claim", "Insurance drops it at a garage with a deductible.")
+        : AUI.tr("wrecked_foot_recover", "A truck takes it to TransFender. It still needs repair.");
+      $("vInfo").innerHTML = '<span class="pf-line">' + AUI.esc(foot) + "</span>" +
+        '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_hold", "hold to confirm")) +
+        "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      var plain = $("vBody").querySelector("[data-act]");
+      if (plain) {
+        /* Recover charges the recovery fee, so it needs the same hold as the
+           footer primary (ui-guide §0). */
+        AUI.hold(plain, "quick", function () { runAct(plain.getAttribute("data-act")); });
+      }
+    } else if (st.owner) {
+      ins.hidden = false;
+      ins.textContent = st.insured
+        ? AUI.trf("extend_btn", "Extend cover · %s", AUI.money(st.premium))
+        : AUI.trf("insure_btn", "Insure %d days · %s", st.insTerm, AUI.money(st.premium));
+      AUI.hold(ins, "quick", function () { runAct("insure"); });
+      if (st.insured) {
+        $("vInfo").innerHTML = '<span class="pf-line">' +
+          AUI.esc(AUI.trf("ins_days", "%d days left on insurance.", st.insDays)) + "</span>" +
+          '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      } else {
+        $("vInfo").innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") +
+          AUI.esc(AUI.tr("no_insurance", "No insurance.")) + "</span>";
+      }
+    } else {
+      ins.hidden = true;
+      var foot = st.rental
+        ? (st.canLock
+          ? AUI.tr("rental_owner_foot", "Rental vehicle. Lock it when parked (U).")
+          : AUI.tr("rental_other_foot", "Rental vehicle. Only the renter can lock it."))
+        : (st.canLock
+          ? AUI.tr("key_holder_foot", "You have a key. Only the owner can insure it.")
+          : (st.canStart
+            ? AUI.tr("not_owner_foot", "Only the owner can lock or insure it.")
+            : AUI.tr("no_key_foot", "Only a key holder can start or lock it.")));
+      $("vInfo").innerHTML = '<span class="pf-line">' + AUI.esc(foot) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    }
+  }
+
+  function setTog(id) {
+    if (id === "engine") {
+      if (!isDriver() || st.fuel <= 0 || !st.canStart) return;
+      runAct("engine");
+      return;
+    }
+    if (id === "lights") {
+      if (!isDriver()) return;
+      runAct("lights");
+      return;
+    }
+    if (id === "lock") {
+      if (!st.canLock) return;
+      runAct(st.locked ? "unlock" : "lock");
+      return;
+    }
+    if (id === "seatbelt") {
+      if ((!isDriver() && !isPassenger()) || !st.hasSeatbelt) return;
+      runAct("seatbelt");
+    }
+  }
+
+  AUI.onMessage("rp_cars_veh", function (d) {
+    if (d.op === "close") return;
+    st.loading = false;
+    if (d.target_id != null) st.target_id = d.target_id;
+    if (d.target_name) st.name = d.target_name;
+    st.role = (d.role === "driver" || d.role === "passenger") ? d.role : "on_foot";
+    st.owner = d.owner !== false;
+    st.rental = d.rental === true;
+    st.canLock = d.can_lock === true;
+    st.canStart = d.can_start !== false;
+    st.engine = !!d.engine;
+    st.lights = !!d.lights;
+    st.locked = !!d.locked;
+    st.seatbelt = !!d.seatbelt;
+    st.hasSeatbelt = d.has_seatbelt !== false;
+    if (d.fuel != null) st.fuel = Math.floor(Number(d.fuel) || 0);
+    st.insured = !!d.insured;
+    st.insDays = Math.floor(Number(d.ins_days) || 0);
+    if (d.ins_term != null) st.insTerm = Math.max(1, Math.floor(Number(d.ins_term) || 0));
+    st.premium = Math.floor(Number(d.premium) || 0);
+    st.state = d.state || "ok";
+    st.claimOk = !!d.claim_ok;
+    st.claimWhy = d.claim_why || "";
+    st.claimCents = Math.floor(Number(d.claim_cents) || 0);
+    st.recoverCents = Math.floor(Number(d.recover_cents) || 0);
+    paint();
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "vClose") { close(); return; }
+  });
+
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t || !t.dataset.tog) return;
+    setTog(t.dataset.tog);
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" || e.key === "Esc" || e.key === "c" || e.key === "C") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      return;
+    }
+    var k = e.key.toLowerCase();
+    if (k === "y") { e.preventDefault(); setTog("engine"); }
+    if (k === "l") { e.preventDefault(); setTog("lights"); }
+    if (k === "u") { e.preventDefault(); setTog("lock"); }
+    if (k === "b") { e.preventDefault(); setTog("seatbelt"); }
+  }, true);
+
+  AUI.holdKey("Enter", function () {
+    var b = $("btnInsure");
+    if (b && !b.hidden) return b;
+    return null;
+  });
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

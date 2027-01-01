@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img">
+  <title>My Cars</title>
+  <defs>
+    <linearGradient id="garageBg" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2f6fed"/>
+      <stop offset="1" stop-color="#12306e"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" ry="114" fill="url(#garageBg)"/>
+  <g fill="#ffffff">
+    <path fill-rule="evenodd" d="M114 274 L106 264 Q102 254 108 244 Q116 230 148 226 L172 226 Q186 226 200 200 Q214 166 248 164 Q286 162 314 168 Q338 174 348 226 L386 230 Q404 234 410 246 Q414 258 410 268 Q406 274 392 274 Z M196 250 L216 196 L290 194 L326 250 Z"/>
+    <path fill-rule="evenodd" d="M117 302 A46 46 0 1 1 209 302 A46 46 0 1 1 117 302 Z M145 302 A18 18 0 1 1 181 302 A18 18 0 1 1 145 302 Z"/>
+    <path fill-rule="evenodd" d="M293 302 A46 46 0 1 1 385 302 A46 46 0 1 1 293 302 Z M321 302 A18 18 0 1 1 357 302 A18 18 0 1 1 321 302 Z"/>
+  </g>
+</svg>

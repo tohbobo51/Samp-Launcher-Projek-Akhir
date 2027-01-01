@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.prop.cmd","payload":{"op":"close"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Furnish</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--board { --owner: #7A5C3A; }
+  .furn-row {
+    display: flex; align-items: center; gap: var(--s-2);
+    width: 100%; text-align: left; padding: var(--s-2) var(--s-3);
+    min-height: 2.75rem;
+    border: 0; background: none; color: inherit; font: inherit;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .furn-row:last-child { border-bottom: 0; }
+  .furn-row.is-on { background: var(--accent-soft); }
+  .furn-row .fr-body { flex: 1; min-width: 0; }
+  .furn-row .fr-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .furn-row .fr-meta { font-size: var(--fs-meta); color: var(--text-2); }
+  .furn-row .fr-paid { font-variant-numeric: tabular-nums; color: var(--cash); margin-left: auto; }
+  .furn-group {
+    font-size: var(--fs-cap); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--text-3); padding: var(--s-3) var(--s-3) var(--s-1);
+  }
+  .insp-kv { margin: 0; }
+  .insp-kv dt { color: var(--text-3); font-size: var(--fs-cap); }
+  .insp-kv dd { margin: 0 0 var(--s-2); }
+  html[data-compact] .inspector { display: none; }
+  .btn--armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .pf-actions { display: flex; align-items: center; gap: var(--s-3); }
+  #btnSell { min-width: 7.5rem; }
+  #btnPlace { min-width: 8rem; }
+  #btnBuy { min-width: 8rem; }
+  .build-hint { padding: var(--s-2) var(--s-3); font-size: var(--fs-meta); color: var(--text-2); }
+  .var-row { display: flex; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-3); border-bottom: 1px solid var(--line); }
+  .var-row .btn { min-height: 44px; min-width: 44px; }
+  .chip { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 4px; border: 1px solid var(--line); background: rgba(255,255,255,.08); }
+  .chip--tex { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.22) 0 4px, transparent 4px 8px); }
+  .fin-list { margin-left: var(--s-4); border-left: 2px solid var(--accent-soft); }
+  .fr-cur { color: var(--accent); }
+  .tint-box { padding: var(--s-2) var(--s-3) var(--s-3); border-bottom: 1px solid var(--line); }
+  .tint-grid { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+  .tint-sw { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; font: inherit; color: inherit; }
+  .tint-sw.is-cur { outline: 2px dashed var(--text-3); outline-offset: 2px; }
+  .tint-sw.is-on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .tint-sw--orig { width: auto; padding: 0 var(--s-3); border-radius: 22px; background: none; color: var(--text-2); font-size: var(--fs-meta); }
+  #btnPaint { min-width: 8rem; }
+  @media (hover: none), (pointer: coarse) {
+    .furn-row, .rail-item, .btn, .btn--lg, .btn-icon {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    .pf-actions { gap: 16px; }
+    #btnSell { margin-right: 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--board" role="dialog" aria-modal="true" aria-labelledby="fuTitle">
+  <header class="ph">
+    <div class="ph-mark" id="mark"></div>
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="eyebrow"></p>
+      <h1 class="ph-title" id="fuTitle"></h1>
+    </div>
+    <div class="ph-meters" id="meters">
+      <div class="meter">
+        <span class="meter-label" id="lblStored">Stored</span>
+        <span class="meter-value num" id="mStored">—</span>
+      </div>
+      <div class="meter">
+        <span class="meter-label" id="lblPlaced">Placed</span>
+        <span class="meter-value num" id="mPlaced">—</span>
+      </div>
+    </div>
+    <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+  </header>
+
+  <div class="pbody">
+    <nav class="rail" aria-label="Tabs">
+      <div class="rail-list" id="rail"></div>
+    </nav>
+    <main class="pmain">
+      <div class="toolbar">
+        <h2 class="toolbar-title" id="secTitle"></h2>
+        <span class="toolbar-count" id="secCount"></span>
+        <span class="toolbar-spacer"></span>
+        <button type="button" class="btn" id="btnClearAll" hidden></button>
+      </div>
+      <div class="scroll" id="list"></div>
+    </main>
+    <aside class="inspector" id="insp">
+      <div class="inspector-head">
+        <h2 class="inspector-title" id="inspTitle"></h2>
+        <p class="inspector-sub" id="inspSub"></p>
+      </div>
+      <div class="inspector-body" id="inspBody"></div>
+    </aside>
+  </div>
+
+  <footer class="pf">
+    <div class="pf-info" id="pfInfo"></div>
+    <div class="pf-actions">
+      <button type="button" class="btn" id="btnSell" hidden></button>
+      <button type="button" class="btn" id="btnUse" hidden></button>
+      <button type="button" class="btn btn--primary btn--lg" id="btnPaint" hidden></button>
+      <button type="button" class="btn" id="btnStore" hidden></button>
+      <button type="button" class="btn btn--primary btn--lg" id="btnPlace" hidden></button>
+      <button type="button" class="btn btn--primary btn--lg" id="btnBuy" hidden></button>
+    </div>
+  </footer>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div id="dialogHost"></div>
+</section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = {
+    id: 0,
+    title: "",
+    owner: false,
+    tab: "stored",
+    stored: [],
+    placed: [],
+    stored_n: 0,
+    placed_n: 0,
+    stored_cap: 300,
+    placed_cap: 120,
+    sel: 0,
+    loading: true,
+    build: null,
+    decor: null,
+    tint: null,
+    panel_n: 0,
+    dSlot: "",
+    dFin: "",
+    tintPick: -1,
+    shop: "",
+    shopVar: 0,
+    busy: false,
+    sellArmed: false
+  };
+  var sellTimer = null;
+
+  function buildRows() {
+    var out = [];
+    var i;
+    for (i = 0; i < st.stored.length; i++) { if (st.stored[i].bk) out.push(st.stored[i]); }
+    for (i = 0; i < st.placed.length; i++) { if (st.placed[i].bk) out.push(st.placed[i]); }
+    return out;
+  }
+  function rows() {
+    if (st.tab === "build") return buildRows();
+    if (st.tab === "decor") return [];
+    return st.tab === "placed" ? st.placed : st.stored;
+  }
+  function shopItem() {
+    var items = (st.build && st.build.items) || [];
+    if (!st.shop) return null;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].sku === st.shop) return items[i];
+    }
+    return null;
+  }
+  function selected() {
+    var list = rows();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === st.sel) return list[i];
+    }
+    return null;
+  }
+  function disarmSell() {
+    st.sellArmed = false;
+    if (sellTimer) { clearTimeout(sellTimer); sellTimer = null; }
+  }
+  function sendCmd(op, extra) {
+    if (st.busy && op !== "close") return;
+    var body = op === "close" ? { op: op } : { op: op, id: st.id };
+    if (extra) {
+      for (var k in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
+      }
+    }
+    AUI.rpc("rp.prop.cmd", body);
+    if (op !== "close" && op !== "furnish_refresh") st.busy = true;
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("store");
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Home · Furnish");
+    $("lblStored").textContent = AUI.tr("meter_stored", "Stored");
+    $("lblPlaced").textContent = AUI.tr("meter_placed", "Placed");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("btnClose").innerHTML = AUI.icon("x");
+    document.title = AUI.tr("doc_title", "Furnish");
+  }
+
+  function paintHeader() {
+    $("fuTitle").textContent = st.title || AUI.tr("title", "Furnish");
+    $("mStored").textContent = st.stored_n + "/" + st.stored_cap;
+    $("mPlaced").textContent = usedN() + "/" + st.placed_cap;
+  }
+
+  function tabBtn(id, label, n) {   // which tab opens is known with the first data, not before
+    return '<button type="button" class="rail-item" data-tab="' + id + '" aria-current="' + (!st.loading && st.tab === id) + '">' +
+      AUI.esc(label) + '<span class="rail-count">' + n + "</span></button>";
+  }
+  function paintRail() {
+    $("rail").innerHTML =
+      tabBtn("stored", AUI.tr("tab_storage", "Storage"), st.stored_n) +
+      tabBtn("placed", AUI.tr("tab_placed", "Placed"), st.placed_n) +
+      (st.build ? tabBtn("build", AUI.tr("tab_build", "Build"), buildRows().length) : "") +
+      (st.decor ? tabBtn("decor", AUI.tr("tab_decor", "Decor"), decorSlots().length) : "");
+  }
+
+  function buildRowHtml(r) {
+    return '<button type="button" class="furn-row' + (r.id === st.sel ? " is-on" : "") + '" data-row="' + r.id + '">' +
+      '<div class="fr-body"><div class="fr-name">' + AUI.esc(r.name || r.sku) + "</div>" +
+      '<div class="fr-meta">' + AUI.esc(r.plate || ((r.bk_label || r.cat_label || "") + " · " + (r.dff || ("#" + (r.variant + 1))))) +
+      "</div></div></button>";
+  }
+
+  function paintBuildList() {
+    var el = $("list");
+    var items = (st.build && st.build.items) || [];
+    var all = buildRows();
+    var i;
+    $("secTitle").textContent = AUI.tr("tab_build", "Build");
+    $("secCount").textContent = String(all.length);
+    var html = '<p class="build-hint">' + AUI.esc(AUI.tr("build_hint", "Pieces snap to a 0.5 m grid.")) + "</p>";
+    if (items.length) {
+      html += '<div class="furn-group">' + AUI.esc(AUI.tr("build_shop", "Build pieces")) + "</div>";
+      for (i = 0; i < items.length; i++) {
+        var it = items[i];
+        html += '<button type="button" class="furn-row' + (it.sku === st.shop ? " is-on" : "") + '" data-shop="' + AUI.esc(it.sku) + '">' +
+          '<div class="fr-body"><div class="fr-name">' + AUI.esc(it.name) + "</div>" +
+          '<div class="fr-meta">' + AUI.esc(it.kind_label || it.kind || "") + "</div></div>" +
+          '<span class="fr-paid">' + AUI.money(it.price) + "</span></button>";
+        if (it.sku === st.shop && it.variants && it.variants.length > 1) {
+          html += '<div class="var-row">';
+          for (var j = 0; j < it.variants.length; j++) {
+            var v = it.variants[j];
+            html += '<button type="button" class="btn' + (v.idx === st.shopVar ? " btn--primary" : "") +
+              '" data-vi="' + v.idx + '" aria-pressed="' + (v.idx === st.shopVar ? "true" : "false") + '">' +
+              AUI.esc(v.label || v.dff || ("#" + (v.idx + 1))) + "</button>";
+          }
+          html += "</div>";
+        }
+      }
+    } else {
+      html += '<p class="muted" style="padding:var(--s-3)">' + AUI.esc(AUI.tr("empty_build", "No build pieces on sale.")) + "</p>";
+    }
+    var hdr = { stored: AUI.tr("build_stored", "In storage"), placed: AUI.tr("build_placed", "Placed") };
+    var states = ["stored", "placed"];
+    for (var s = 0; s < states.length; s++) {
+      var part = [];
+      for (i = 0; i < all.length; i++) { if (all[i].state === states[s]) part.push(all[i]); }
+      if (!part.length) continue;
+      html += '<div class="furn-group">' + AUI.esc(hdr[states[s]]) + "</div>";
+      for (i = 0; i < part.length; i++) html += buildRowHtml(part[i]);
+    }
+    el.innerHTML = html;
+  }
+
+  function usedN() { return st.placed_n + st.panel_n; }
+  function decorSlots() { return st.decor && Array.isArray(st.decor.slots) ? st.decor.slots : []; }
+  function decorSlot() {
+    var s = decorSlots();
+    for (var i = 0; i < s.length; i++) { if (s[i] && s[i].key === st.dSlot) return s[i]; }
+    return null;
+  }
+  function palFor(slot) {
+    var p = slot && st.decor && st.decor.palette ? st.decor.palette[slot.kind] : null;
+    return Array.isArray(p) ? p : [];
+  }
+  function pickedFinish() {
+    var pal = palFor(decorSlot());
+    for (var i = 0; i < pal.length; i++) { if (pal[i] && pal[i].key === st.dFin) return pal[i]; }
+    return null;
+  }
+  function chipHtml(sw, textured) {
+    var css = typeof sw === "string" && /^#[0-9a-fA-F]{6}$/.test(sw) ? sw : "";
+    return '<span class="chip' + (!css && textured ? " chip--tex" : "") + '"' +
+      (css ? ' style="background:' + css + '"' : "") + "></span>";
+  }
+  function finPrice(f) {
+    var p = Math.floor(Number(f && f.price) || 0);
+    return p > 0 ? AUI.money(p) : AUI.tr("decor_free", "Free");
+  }
+
+  function paintDecorList() {
+    var el = $("list");
+    var slots = decorSlots();
+    $("secTitle").textContent = AUI.tr("decor_title", "Walls & floors");
+    $("secCount").textContent = usedN() + "/" + st.placed_cap;
+    if (!slots.length) {
+      el.innerHTML = '<p class="muted" style="padding:var(--s-3)">' +
+        AUI.esc(AUI.tr("decor_empty", "This home has no paintable surfaces.")) + "</p>";
+      return;
+    }
+    var html = '<p class="build-hint">' + AUI.esc(AUI.tr("decor_cap_note", "Decor panels count toward the placed limit.")) + "</p>";
+    for (var i = 0; i < slots.length; i++) {
+      var s = slots[i] || {};
+      var on = s.key === st.dSlot;
+      html += '<button type="button" class="furn-row' + (on ? " is-on" : "") + '" data-slot="' + AUI.esc(String(s.key)) + '"' +
+        ' aria-expanded="' + (on ? "true" : "false") + '">' +
+        chipHtml(s.swatch, !!s.current) +
+        '<div class="fr-body"><div class="fr-name">' + AUI.esc(String(s.name || s.key)) + "</div>" +
+        '<div class="fr-meta">' + AUI.esc(String(s.current_name || AUI.tr("decor_none", "Unpainted")) + " · " +
+          AUI.trf("decor_panels", "%d panels", Math.floor(Number(s.panels) || 0))) + "</div></div></button>";
+      if (!on) continue;
+      var pal = palFor(s);
+      html += '<div class="fin-list">';
+      for (var j = 0; j < pal.length; j++) {
+        var f = pal[j] || {};
+        var pick = f.key === st.dFin;
+        html += '<button type="button" class="furn-row' + (pick ? " is-on" : "") + '" data-fin="' + AUI.esc(String(f.key)) + '"' +
+          ' aria-pressed="' + (pick ? "true" : "false") + '">' +
+          chipHtml(f.swatch, !!f.textured) +
+          '<div class="fr-body"><div class="fr-name">' + AUI.esc(String(f.name || f.key)) +
+          (f.key === s.current ? ' <span class="fr-cur">&#10003;</span>' : "") + "</div></div>" +
+          '<span class="fr-paid">' + AUI.esc(finPrice(f)) + "</span></button>";
+      }
+      html += "</div>";
+    }
+    el.innerHTML = html;
+  }
+
+  function paintDecorInsp() {
+    var s = decorSlot();
+    if (!s) {
+      $("inspTitle").textContent = AUI.tr("decor_title", "Walls & floors");
+      $("inspSub").textContent = "";
+      $("inspBody").innerHTML = '<p class="muted">' + AUI.esc(AUI.tr("decor_pick", "Pick a surface, then a finish.")) + "</p>";
+      return;
+    }
+    var f = pickedFinish();
+    $("inspTitle").textContent = String(s.name || s.key);
+    $("inspSub").textContent = String(s.current_name || AUI.tr("decor_none", "Unpainted"));
+    $("inspBody").innerHTML =
+      '<dl class="insp-kv kv">' +
+        "<dt>" + AUI.esc(AUI.tr("decor_title", "Walls & floors")) + "</dt><dd>" +
+          AUI.esc(AUI.trf("decor_panels", "%d panels", Math.floor(Number(s.panels) || 0))) + "</dd>" +
+        (f ? "<dt>" + AUI.esc(AUI.tr("btn_apply", "Apply")) + "</dt><dd>" + AUI.esc(String(f.name || f.key)) +
+          " · " + AUI.esc(finPrice(f)) + "</dd>" : "") +
+      "</dl>";
+  }
+
+  function tintBox(r) {
+    if (!st.tint || !r || r.state !== "placed" || !r.tintable) return "";
+    var pal = st.tint.palette;
+    var html = '<div class="tint-box"><div class="fr-meta">' + AUI.esc(AUI.tr("tint_title", "Paint colour")) + " · " +
+      AUI.esc(AUI.trf("tint_fee", "Paint fee %s", AUI.money(Math.floor(Number(st.tint.fee) || 0)))) +
+      '</div><div class="tint-grid">';
+    html += '<button type="button" class="tint-sw tint-sw--orig' + (st.tintPick === 0 ? " is-on" : "") + '" data-tint="0"' +
+      ' aria-pressed="' + (st.tintPick === 0 ? "true" : "false") + '">' + AUI.esc(AUI.tr("tint_original", "Original")) + "</button>";
+    for (var i = 0; i < pal.length; i++) {
+      var css = /^#[0-9a-fA-F]{6}$/.test(String(pal[i])) ? String(pal[i]) : "#888888";
+      var on = st.tintPick === i + 1;
+      html += '<button type="button" class="tint-sw' + (on ? " is-on" : "") + (r.tint && r.tint === pal[i] ? " is-cur" : "") +
+        '" data-tint="' + (i + 1) + '" style="background:' + css + '" aria-pressed="' + (on ? "true" : "false") +
+        '" aria-label="' + AUI.esc(AUI.trf("tint_colour", "Colour %d", i + 1)) + '"></button>';
+    }
+    return html + "</div></div>";
+  }
+
+  function paintList() {
+    var el = $("list");
+    if (st.loading) {
+      el.innerHTML =
+        '<div class="skel" style="height:1rem;width:60%"></div>' +
+        '<div class="skel" style="height:1rem;width:45%;margin-top:.6rem"></div>';
+      return;
+    }
+    $("secTitle").textContent = st.tab === "placed"
+      ? AUI.tr("tab_placed", "Placed")
+      : AUI.tr("tab_storage", "Storage");
+    $("secCount").textContent = st.tab === "placed"
+      ? (usedN() + "/" + st.placed_cap)
+      : (st.stored_n + "/" + st.stored_cap);
+    if (st.tab === "build") { paintBuildList(); return; }
+    if (st.tab === "decor") { paintDecorList(); return; }
+    var list = rows();
+    if (!list.length) {
+      el.innerHTML = '<p class="muted" style="padding:var(--s-3)">' + AUI.esc(st.tab === "placed"
+        ? AUI.tr("empty_placed", "Nothing placed yet.")
+        : AUI.tr("empty_storage", "Storage is empty.")) + "</p>";
+      return;
+    }
+    var html = "";
+    var lastCat = null;
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (r.cat !== lastCat) {
+        lastCat = r.cat;
+        html += '<div class="furn-group">' + AUI.esc(r.cat_label || r.cat || "") + "</div>";
+      }
+      html += '<button type="button" class="furn-row' + (r.id === st.sel ? " is-on" : "") + '" data-row="' + r.id + '">' +
+        '<div class="fr-body"><div class="fr-name">' + AUI.esc(r.name || r.sku) + "</div>" +
+        '<div class="fr-meta">' + AUI.esc(r.plate || ((r.dff || ("#" + (r.variant + 1))) + " · " + AUI.tr("paid", "Paid") + " " + AUI.money(r.paid))) +
+        "</div></div>" +
+        '<span class="fr-paid">' + AUI.money(r.sell) + "</span></button>";
+      if (r.id === st.sel) html += tintBox(r);
+    }
+    el.innerHTML = html;
+  }
+
+  function paintInsp() {
+    var r = selected();
+    var it = shopItem();
+    if (st.tab === "decor") { paintDecorInsp(); return; }
+    if (it) {
+      $("inspTitle").textContent = it.name;
+      $("inspSub").textContent = it.kind_label || "";
+      $("inspBody").innerHTML =
+        '<dl class="insp-kv kv">' +
+          "<dt>" + AUI.esc(AUI.tr("paid", "Paid")) + "</dt><dd>" + AUI.money(it.price) + "</dd>" +
+        "</dl>";
+      return;
+    }
+    if (!r) {
+      $("inspTitle").textContent = AUI.tr("title", "Furnish");
+      $("inspSub").textContent = "";
+      $("inspBody").innerHTML = '<p class="muted">' + AUI.esc(AUI.tr("pick_line", "Pick a piece.")) + "</p>";
+      return;
+    }
+    $("inspTitle").textContent = r.name || r.sku;
+    $("inspSub").textContent = r.plate || r.cat_label || r.cat || "";
+    $("inspBody").innerHTML =
+      '<dl class="insp-kv kv">' +
+        "<dt>" + AUI.esc(AUI.tr("variant", "Variant")) + "</dt><dd>" + AUI.esc(r.dff || ("#" + (r.variant + 1))) + "</dd>" +
+        "<dt>" + AUI.esc(AUI.tr("paid", "Paid")) + "</dt><dd>" + AUI.money(r.paid) + "</dd>" +
+        (r.tint ? "<dt>" + AUI.esc(AUI.tr("tint_title", "Paint colour")) + "</dt><dd>" + chipHtml(r.tint, false) + " " + AUI.esc(String(r.tint)) + "</dd>" : "") +
+      "</dl>";
+  }
+
+  function paintFooter() {
+    var r = selected();
+    var sell = $("btnSell");
+    var store = $("btnStore");
+    var place = $("btnPlace");
+    var use = $("btnUse");
+    var info = $("pfInfo");
+    sell.hidden = !st.owner || !r;
+    store.hidden = !(r && r.state === "placed");
+    place.hidden = !r;
+    place.disabled = st.busy || st.loading;
+    store.disabled = st.busy || st.loading;
+    use.hidden = !(r && r.state === "placed" && r.use);
+    use.disabled = st.busy || st.loading;
+    if (r && r.use) {
+      use.textContent = r.use === "bed"
+        ? AUI.tr("btn_use_bed", "Set as spawn")
+        : AUI.tr("btn_use_open", "Open");
+    }
+    sell.disabled = st.busy || st.loading;
+    var buy = $("btnBuy");
+    var shop = shopItem();
+    buy.hidden = !shop;
+    buy.disabled = st.busy || st.loading;
+    buy.classList.toggle("is-busy", st.busy);
+    if (shop) buy.textContent = AUI.tr("btn_buy", "Buy") + " · " + AUI.money(shop.price);
+    place.classList.toggle("is-busy", st.busy);
+    if (r && r.state === "placed") {
+      place.textContent = AUI.tr("btn_move", "Move");
+      store.textContent = AUI.tr("btn_store", "Store");
+    } else {
+      place.textContent = AUI.tr("btn_place", "Place");
+    }
+    if (st.sellArmed && r) {
+      sell.textContent = AUI.trf("btn_sell_arm", "Sell back %s?", AUI.money(r.sell));
+      sell.classList.add("btn--armed");
+    } else {
+      sell.textContent = r
+        ? (AUI.tr("btn_sell", "Sell back") + " · " + AUI.money(r.sell))
+        : AUI.tr("btn_sell", "Sell back");
+      sell.classList.remove("btn--armed");
+    }
+    var clear = $("btnClearAll");
+    clear.hidden = !(st.tab === "placed" && !st.loading && st.placed.some(function (p) { return !p.bk; }));
+    clear.disabled = st.busy;
+    clear.textContent = AUI.tr("btn_clear_all", "Clear all");
+    AUI.hold(clear, "long", function () { sendCmd("furnish_store_all"); paintFooter(); });
+    var paintBtn = $("btnPaint");
+    paintBtn.hidden = true;
+    if (st.tab === "decor") {
+      var dslot = decorSlot();
+      var dfin = pickedFinish();
+      sell.hidden = true;
+      use.hidden = true;
+      buy.hidden = true;
+      place.hidden = !(dslot && dfin && dfin.key !== dslot.current);
+      place.disabled = st.busy || st.loading;
+      place.textContent = AUI.tr("btn_apply", "Apply") + (dfin ? " · " + finPrice(dfin) : "");
+      store.hidden = !(dslot && dslot.current);
+      store.textContent = AUI.tr("btn_clear_finish", "Clear finish");
+    } else if (r && r.state === "placed" && r.tintable && st.tint && st.tintPick >= 0 && !st.loading) {
+      paintBtn.hidden = false;
+      paintBtn.disabled = st.busy;
+      paintBtn.textContent = st.tintPick === 0
+        ? AUI.tr("tint_original", "Original")
+        : AUI.tr("btn_paint", "Paint") + " · " + AUI.money(Math.floor(Number(st.tint.fee) || 0));
+    }
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+      return;
+    }
+    info.innerHTML = '<span class="pf-line">' + AUI.esc(st.panel_n > 0
+      ? AUI.trf("caps_used_fmt", "Stored %d/%d · placed %d + %d decor / %d",
+          st.stored_n, st.stored_cap, st.placed_n, st.panel_n, st.placed_cap)
+      : AUI.trf("caps_fmt", "Stored %d/%d · placed %d/%d",
+          st.stored_n, st.stored_cap, st.placed_n, st.placed_cap)) + "</span>";
+  }
+
+  function paint() {
+    paintStatic();
+    paintHeader();
+    paintRail();
+    paintList();
+    paintInsp();
+    paintFooter();
+  }
+
+  function applyOpen(d) {
+    st.id = d.id || 0;
+    st.title = d.title || AUI.tr("title", "Furnish");
+    st.owner = !!d.owner;
+    st.stored = Array.isArray(d.stored) ? d.stored : [];   // an empty Lua list arrives as {}
+    st.placed = Array.isArray(d.placed) ? d.placed : [];
+    st.stored_n = d.stored_n != null ? Math.floor(Number(d.stored_n) || 0) : st.stored.length;
+    st.placed_n = d.placed_n != null ? Math.floor(Number(d.placed_n) || 0) : st.placed.length;
+    st.stored_cap = Math.floor(Number(d.stored_cap) || 300);
+    st.placed_cap = Math.floor(Number(d.placed_cap) || 120);
+    st.build = d.build || null;
+    st.decor = d.decor && Array.isArray(d.decor.slots) ? d.decor : null;
+    st.tint = d.tint && Array.isArray(d.tint.palette) ? d.tint : null;
+    st.panel_n = Math.floor(Number(d.panel_n) || 0);
+    // used = placed_n (already part-weighted by build mode) + decor panels
+    st.tintPick = -1;
+    if (d.tab) st.tab = d.tab;
+    st.loading = d.loading === true;
+    st.busy = false;
+    if (!st.loading) keepPlace(d.tab);   // the loading message knows no tabs and no pieces
+    paint();
+    if (d.err) AUI.toast($("toasts"), String(d.err), "warn");
+    else if (d.ok) AUI.toast($("toasts"), String(d.ok), "ok");
+  }
+
+  // Stay on the tab and piece the player was at while they still exist.
+  function keepPlace(tab) {
+    if (st.tab === "decor" && !st.decor || st.tab === "build" && !st.build) st.tab = "stored";
+    if (st.tab === "decor" && !decorSlot() && decorSlots().length) st.dSlot = decorSlots()[0].key;
+    if (!decorSlot() || decorSlot().current === st.dFin) st.dFin = "";
+    if (tab === "build" && st.tab === "build" && st.build.items.length) {
+      st.shop = st.build.items[0].sku;
+      st.shopVar = 0;
+    }
+    var list = rows();
+    if (!selected() && !(st.tab === "build" && shopItem())) {
+      st.sel = list.length ? list[0].id : 0;
+      disarmSell();
+    }
+  }
+
+  var inbox = null;   // an `open` whose pieces are still coming in (`rows` pages)
+  AUI.onMessage("rp_furnish", function (d) {
+    if (d.op === "close") {
+      inbox = null;
+      st.busy = false;
+    } else if (d.op === "open") {
+      inbox = d.more ? d : null;
+      if (d.more) { d.stored = []; d.placed = []; }
+      else if (d.loading && !st.loading && d.id === st.id) { st.busy = true; paintFooter(); }   // a refresh: keep the old list until the new one is in
+      else applyOpen(d);
+    } else if (d.op === "rows" && inbox) {
+      (Array.isArray(d.list) ? d.list : []).forEach(function (r) {
+        (r.state === "placed" ? inbox.placed : inbox.stored).push(r);
+      });
+      if (d.done) {
+        applyOpen(inbox);
+        inbox = null;
+      }
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "btnClose") { sendCmd("close"); return; }
+    if (b.dataset.tab) {
+      st.tab = b.dataset.tab;
+      if (st.tab === "decor") {
+        st.shop = "";
+        st.sel = 0;
+        st.dFin = "";
+        if (!decorSlot() && decorSlots().length) st.dSlot = decorSlots()[0].key;
+        disarmSell();
+        paint();
+        return;
+      }
+      if (st.tab === "build" && st.build && st.build.items && st.build.items.length) {
+        st.shop = st.build.items[0].sku;
+        st.shopVar = 0;
+        st.sel = 0;
+        disarmSell();
+        paint();
+        return;
+      }
+      st.shop = "";
+      var list = rows();
+      st.sel = list.length ? list[0].id : 0;
+      disarmSell();
+      paint();
+      return;
+    }
+    if (b.dataset.shop) {
+      st.shop = b.dataset.shop;
+      st.shopVar = 0;
+      st.sel = 0;
+      disarmSell();
+      paint();
+      return;
+    }
+    if (b.dataset.vi != null) {
+      st.shopVar = Number(b.dataset.vi) || 0;
+      paint();
+      return;
+    }
+    if (b.dataset.slot != null) { st.dSlot = b.dataset.slot; st.dFin = ""; paint(); return; }
+    if (b.dataset.fin != null) { st.dFin = b.dataset.fin; paint(); return; }
+    if (b.dataset.tint != null) { st.tintPick = Math.floor(Number(b.dataset.tint)); paint(); return; }
+    if (b.dataset.row) {
+      st.shop = "";
+      st.sel = Number(b.dataset.row) || 0;
+      st.tintPick = -1;
+      disarmSell();
+      paint();
+      return;
+    }
+    if (b.id === "btnBuy") {
+      var buyIt = shopItem();
+      if (!buyIt) return;
+      sendCmd("build_buy", { sku: buyIt.sku, variant: st.shopVar });
+      paintFooter();
+      return;
+    }
+    if (st.tab === "decor") {
+      var dsl = decorSlot();
+      if (!dsl) return;
+      if (b.id === "btnPlace" && st.dFin) {
+        sendCmd("decor_set", { slot: dsl.key, key: st.dFin });
+        paintFooter();
+      } else if (b.id === "btnStore") {
+        sendCmd("decor_clear", { slot: dsl.key });
+        paintFooter();
+      }
+      return;
+    }
+    var r = selected();
+    if (!r) return;
+    if (b.id === "btnPaint") {
+      if (st.tintPick < 0) return;
+      sendCmd("furnish_tint", { row_id: r.id, color: st.tintPick });
+      paintFooter();
+      return;
+    }
+    if (b.id === "btnPlace") {
+      sendCmd(r.state === "placed" ? "furnish_move" : "furnish_place", { row_id: r.id });
+      paintFooter();
+      return;
+    }
+    if (b.id === "btnUse") {
+      sendCmd("furnish_use", { row_id: r.id });
+      paintFooter();
+      return;
+    }
+    if (b.id === "btnStore") {
+      sendCmd("furnish_store", { row_id: r.id });
+      paintFooter();
+      return;
+    }
+    if (b.id === "btnSell") {
+      if (!st.owner) return;
+      if (!st.sellArmed) {
+        st.sellArmed = true;
+        if (sellTimer) clearTimeout(sellTimer);
+        sellTimer = setTimeout(function () { disarmSell(); paintFooter(); }, 3000);
+        paintFooter();
+        return;
+      }
+      disarmSell();
+      sendCmd("furnish_sell", { row_id: r.id });
+      paintFooter();
+    }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      sendCmd("close");
+    }
+  }, true);
+
+  paintStatic();
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

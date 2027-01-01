@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.harbour.bay.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bay Terminal</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--bay { --owner: #5b6f8a; width: min(44rem, 92vw); max-height: 86vh; }
+  .bay-body { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); overflow: auto; }
+  .bay-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
+  .bay-h { font-size: var(--fs-cap); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3); margin: 0; }
+  .bay-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-sm); background: var(--surface-1); border: 1px solid var(--line); }
+  .bay-meta { font-size: var(--fs-meta); color: var(--text-2); }
+  .bay-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .bay-empty { color: var(--text-3); font-size: var(--fs-meta); padding: var(--s-1) 0; }
+  .bay-bar { height: 0.55rem; border-radius: 99px; background: var(--surface-1); border: 1px solid var(--line); overflow: hidden; }
+  .bay-bar > i { display: block; height: 100%; background: var(--accent); width: 0%; transition: width 0.2s ease; }
+  .bay-bar.is-full > i { background: #4ade80; }
+  .bay-toast { margin: 0 var(--s-3) var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); font-size: var(--fs-meta); display: none; }
+  .bay-toast.is-show { display: block; }
+  .bay-toast.is-ok { background: rgba(70, 180, 110, 0.16); border: 1px solid rgba(70, 180, 110, 0.45); color: var(--text-1); }
+  .bay-toast.is-err { background: rgba(220, 80, 70, 0.18); border: 1px solid rgba(220, 80, 70, 0.5); color: var(--text-1); }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--bay" id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+  <header class="ph">
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="eyebrow">Ocean Docks</p>
+      <h1 class="ph-title" id="title">Bay Terminal</h1>
+    </div>
+    <div style="display:flex;align-items:center;gap:var(--s-2);margin-left:auto;">
+      <span class="badge" id="yardBadge">Lane B</span>
+      <button class="btn btn--ghost btn--sm" id="btnClose" title="Close">✕</button>
+    </div>
+  </header>
+
+  <div class="bay-toast" id="toastBox"></div>
+
+  <div class="bay-body">
+    <section class="bay-card" id="statusCard">
+      <h2 class="bay-h" id="statusHead">Bay Container</h2>
+      <div id="statusBox"></div>
+    </section>
+
+    <section class="bay-card" id="ordersCard">
+      <h2 class="bay-h" id="ordersHead">Open Orders</h2>
+      <div id="ordersBox"></div>
+    </section>
+  </div>
+</section>
+</div>
+
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var st = { bay: 1, row: null, claimed_by: null, mine: false, shift: null, port: { call_id: 0, phase: "", seconds_left: 0, bookings: [], yard_out: {} }, tr: {} };
+  function $(id) { return document.getElementById(id); }
+  function rpc(name, data) { AUI.rpc("rp.harbour.bay." + name, data || {}); }
+  function clearToast() {
+    var tb = $("toastBox");
+    if (!tb) return;
+    tb.textContent = "";
+    tb.className = "bay-toast";
+  }
+  function close() { clearToast(); rpc("close", {}); }
+  function prettyGood(g) { return String(g || "crate").replace(/_/g, " "); }
+  function T(k, fb) { return (st.tr && st.tr[k]) ? String(st.tr[k]) : fb; }
+  function F(k, fb) {
+    var args = Array.prototype.slice.call(arguments, 2), i = 0;
+    return T(k, fb).replace(/%%|%[sd]/g, function (m) {
+      if (m === "%%") return "%";
+      var v = args[i++];
+      return v === undefined || v === null ? "" : String(v);
+    });
+  }
+
+  function paint() {
+    var p = st.port || {};
+    var mins = Math.max(0, Math.ceil((p.seconds_left || 0) / 60));
+    var phaseTxt = T("ui.phase_" + (p.phase || ""), p.phase || "");
+    $("title").textContent = F("bay.title", "Bay %d Terminal", st.bay);
+    $("eyebrow").textContent = F("bay.call_head", "Call #%s · %s", p.call_id || "-", phaseTxt) + (mins > 0 ? " (" + mins + "m)" : "");
+    $("statusHead").textContent = T("bay.status_head", "Bay Container");
+
+    var yo = p.yard_out || {};
+    $("yardBadge").textContent = yo.slots ? ("Lane B " + (yo.filled || 0) + "/" + yo.slots + (yo.full ? " FULL" : "")) : "Lane B";
+
+    var row = st.row;
+    var sh = st.shift;
+    var html = "";
+    if (!row || row.flow !== "out") {
+      html = '<div class="bay-empty">' + AUI.esc(F("bay.empty", "No container in bay %d. Stage an empty one from the stack with a dock handler.", st.bay)) + '</div>';
+    } else if (row.state === "sealed" || row.sealed) {
+      html = '<div class="bay-row"><div><strong>' + AUI.esc(row.id) + ' · ' + AUI.esc(T("bay.sealed", "Sealed")) + '</strong>' +
+        '<div class="bay-meta">' + AUI.esc(F("bay.sealed_sub", "For %s. Ready for dock handler -> lane B.", row.consignee_name || "Export")) +
+        '</div></div><span class="badge">' + AUI.esc(T("bay.sealed", "Sealed")) + '</span></div>';
+    } else if (row.bound) {
+      var stuffed = Number(row.stuffed) || 0;
+      var total = Number(row.total) || 0;
+      var pct = total > 0 ? Math.min(100, Math.round((stuffed / total) * 100)) : 0;
+      var full = total > 0 && stuffed >= total;
+      html = '<div class="bay-row"><div><strong>' + AUI.esc(row.id) + ' · ' + AUI.esc(row.consignee_name || "Export") + '</strong>' +
+        '<div class="bay-meta">' + AUI.esc(prettyGood(row.next_good)) + ' · <span class="bay-mono">' + stuffed + '/' + total + '</span>' +
+        (st.claimed_by ? ' · ' + AUI.esc(st.claimed_by) : '') + '</div></div>' +
+        (full && sh && (!st.claimed_by || st.mine)
+          ? '<button class="btn btn--primary" data-act="seal">' + AUI.esc(T("bay.seal_btn", "Seal Container")) + '</button>'
+          : '<span class="badge">' + AUI.esc(full ? T("bay.ready_seal", "Ready to Seal") : T("bay.stuffing", "Stuffing")) + '</span>') +
+        '</div>' +
+        '<div class="bay-bar' + (full ? ' is-full' : '') + '"><i style="width:' + pct + '%"></i></div>';
+      if (!sh) {
+        html += '<div class="bay-empty">' + AUI.esc(T("bay.need_clockin", "Clock in at the timeclock [E] to work this bay.")) + '</div>';
+      } else if (st.claimed_by && !st.mine) {
+        html += '<div class="bay-empty">' + AUI.esc(F("bay.other_crew", "Claimed by %s's crew.", st.claimed_by)) + '</div>';
+      } else if (full) {
+        html += '<div class="bay-empty">' + AUI.esc(T("bay.full_hint", "Container is full. Seal it to clear leftover pallets.")) + '</div>';
+      } else {
+        html += '<div class="bay-empty">' + AUI.esc(F("bay.stuff_hint", "Forklift pallets from the rack, then stuff crates from station %d.", st.bay)) + '</div>';
+      }
+    } else {
+      html = '<div class="bay-row"><div><strong>' + AUI.esc(row.id) + ' · ' + AUI.esc(T("bay.ready_title", "Empty Container Ready")) + '</strong>' +
+        '<div class="bay-meta">' + AUI.esc(F("bay.ready_sub", "Pick an order below to bind to bay %d and stock the rack.", st.bay)) + '</div></div>' +
+        '<span class="badge">' + AUI.esc(T("bay.ready_badge", "Ready")) + '</span></div>';
+    }
+    $("statusBox").innerHTML = html;
+
+    var bookings = p.bookings || [];
+    var canBindHere = row && row.flow === "out" && !row.bound && row.state !== "sealed" && !row.sealed;
+    var canClaim = canBindHere && sh && sh.leader && !sh.active_order && !yo.full;
+    $("ordersHead").textContent = F("bay.orders_head", "Call #%s · Open Orders (%d)", p.call_id || "-", bookings.length);
+
+    if (yo.full) {
+      $("ordersBox").innerHTML = '<div class="bay-empty">' +
+        AUI.esc(yo.ship_berthed
+          ? T("shift.yard_b_full_ship", "Lane B is full. Load boxes onto the ship with the gantry crane first.")
+          : T("shift.yard_b_full_away", "Lane B is full and no ship is berthed. Move boxes lane B -> lane A with the crane.")) +
+        '</div>';
+    } else if (!bookings.length) {
+      $("ordersBox").innerHTML = '<div class="bay-empty">' + AUI.esc(T("bay.no_orders", "All orders for this ship are taken. Wait for the next vessel.")) + '</div>';
+    } else {
+      var kh = "";
+      for (var k = 0; k < bookings.length; k++) {
+        var bk = bookings[k];
+        var first = (bk.contents && bk.contents[0]) || {};
+        kh += '<div class="bay-row"><div><strong>#' + bk.seq + ' · ' + AUI.esc(bk.consignee_name || "Export") +
+          '</strong><div class="bay-meta">' + (bk.total || first.n || 0) + '× ' + AUI.esc(prettyGood(first.good)) + '</div></div>' +
+          (canClaim
+            ? '<button class="btn btn--primary btn--sm" data-act="claim" data-seq="' + bk.seq + '">' + AUI.esc(F("bay.claim_btn", "Claim · Bay %d", st.bay)) + '</button>'
+            : '<span class="badge">' + AUI.esc(T("bay.avail", "Open")) + '</span>') +
+          '</div>';
+      }
+      if (canBindHere && !sh) {
+        kh += '<div class="bay-empty">' + AUI.esc(T("bay.need_clockin_claim", "Clock in at the timeclock [E] before claiming.")) + '</div>';
+      } else if (canBindHere && sh && !sh.leader) {
+        kh += '<div class="bay-empty">' + AUI.esc(T("bay.leader_claim", "Only the crew leader can claim orders.")) + '</div>';
+      } else if (canBindHere && sh && sh.active_order) {
+        kh += '<div class="bay-empty">' + AUI.esc(F("bay.finish_active", "Finish bay %d before claiming another order.", sh.active_order.bay)) + '</div>';
+      }
+      $("ordersBox").innerHTML = kh;
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    var act = btn.getAttribute("data-act");
+    if (act === "claim") rpc("claim", { bay: st.bay, booking_seq: Number(btn.getAttribute("data-seq")) });
+    else if (act === "seal") rpc("seal", { bay: st.bay });
+  });
+
+  $("btnClose").addEventListener("click", close);
+  window.addEventListener("pagehide", clearToast);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+  }, true);
+
+  AUI.onMessage("rp_harbour_bay", function (d) {
+    if (!d || typeof d !== "object") return;
+    if (d.op === "close") {
+      clearToast();
+      return;
+    }
+    if (d.op === "toast") {
+      var tb = $("toastBox");
+      tb.textContent = String(d.msg || "");
+      tb.className = "bay-toast is-show " + (d.ok ? "is-ok" : "is-err");
+      return;
+    }
+    if (d.op === "open" || d.op === "state") {
+      if (d.op === "open") clearToast();
+      st.bay = Number(d.bay) || st.bay;
+      st.row = d.row || null;
+      st.claimed_by = d.claimed_by || null;
+      st.mine = d.mine === true;
+      st.shift = d.shift || null;
+      st.port = d.port || st.port;
+      if (d.tr) st.tr = d.tr;
+      paint();
+    }
+  });
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

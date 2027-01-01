@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.ranch.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tierra Robada Ranch</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #8a5a38; }
+  .work-stack { display: flex; flex-direction: column; gap: var(--s-4); }
+  .hero-kicker { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+  .hero-kicker .card-label { margin: 0; }
+  .hero-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+  .ladder .row { cursor: default; }
+  .ladder .row[aria-current="true"] { background: var(--ink-3); box-shadow: inset 0.1875rem 0 0 var(--owner); }
+  .sell-row { align-items: flex-start; }
+  .sell-row .row-body { min-width: 0; }
+  .sell-row .stepper, .sell-row .stepper-add { margin-top: var(--s-2); }
+  html[data-compact] .inspector { display: none; }
+  html[data-compact] .work-stack { gap: var(--s-1); }
+  html[data-compact] .hero-acts { display: none; }
+  html[data-compact] .toolbar { flex-wrap: nowrap; min-height: var(--ctl); padding: 0 var(--s-2); }
+  html[data-compact] .career-note,
+  html[data-compact] .sell-rate,
+  html[data-compact] .sell-extra { display: none; }
+  html[data-compact] .ph { padding: var(--s-1) var(--s-2); }
+  html[data-compact] .ph-close { width: var(--ctl); height: var(--ctl); }
+  html[data-compact] #btnGrade { min-height: var(--ctl); }
+  html[data-compact] .ph-meters .meter {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s-2);
+    padding: 0 var(--s-2);
+  }
+  html[data-compact] .meter .bar { display: none; }
+  html[data-compact] .pad { padding: 0 var(--s-2); }
+  html[data-compact] .list { padding: var(--s-1) 0; }
+  html[data-compact] .row {
+    min-height: var(--ctl);
+    padding: 0 var(--s-2);
+    gap: var(--s-2);
+  }
+  html[data-compact] .row-media { width: 2.25rem; height: 2.25rem; }
+  html[data-compact] .row-value { min-width: 3rem; }
+  html[data-compact] .row-value small { display: inline; margin-left: 0.25rem; }
+  html[data-compact] .row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .pf { padding: var(--s-1) var(--s-2); gap: var(--s-2); }
+  html[data-compact] .btn--lg { height: var(--ctl); }
+  html[data-compact] .pf-line,
+  html[data-compact] .pf-why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .ladder .row-media { display: none; }
+  html[data-compact] .ladder .row-meta {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html[data-compact] .ladder .row-meta span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  html[data-compact] .sell-row { align-items: center; padding-top: 0; padding-bottom: 0; }
+  html[data-compact] .sell-row .row-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title step" "meta step";
+    column-gap: var(--s-2);
+    align-items: center;
+  }
+  html[data-compact] .sell-row .row-title { grid-area: title; }
+  html[data-compact] .sell-row .row-meta { grid-area: meta; }
+  html[data-compact] .sell-row .stepper,
+  html[data-compact] .sell-row .stepper-add { grid-area: step; margin-top: 0; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" id="panel" role="dialog" aria-modal="true" aria-labelledby="deskTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow"></p>
+        <h1 class="ph-title" id="deskTitle"></h1>
+      </div>
+      <div class="ph-meters">
+        <button class="meter" id="btnGrade" type="button">
+          <span class="meter-label" id="lblGrade"></span>
+          <span class="meter-value num" id="mGrade"></span>
+          <div class="bar" id="mGradeBar"><i></i></div>
+        </button>
+        <div class="meter" id="cashMeter" hidden>
+          <span class="meter-label" id="lblCash"></span>
+          <span class="meter-value num cash" id="mCash"></span>
+        </div>
+      </div>
+      <button class="btn-icon ph-close" id="btnClose" type="button"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div class="toolbar">
+          <div class="seg" id="segView" role="group">
+            <button type="button" data-view="work" aria-pressed="true" id="tabWork"></button>
+            <button type="button" data-view="sell" aria-pressed="false" id="tabSell"></button>
+            <button type="button" data-view="career" aria-pressed="false" id="tabCareer"></button>
+          </div>
+          <span class="toolbar-spacer"></span>
+          <span class="toolbar-count" id="tbHint"></span>
+        </div>
+        <div class="scroll pad" id="content"></div>
+      </main>
+
+      <aside class="inspector inspector--drawer is-empty" id="insp" aria-label="Sell">
+        <div class="inspector-head">
+          <button class="btn-icon inspector-back" id="inspBack" type="button"></button>
+          <div>
+            <h2 class="inspector-title" id="inspTitle"></h2>
+            <p class="inspector-sub" id="inspSub"></p>
+          </div>
+        </div>
+        <div class="inspector-body" id="inspBody"></div>
+        <div class="inspector-foot" id="inspFoot"></div>
+      </aside>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button class="btn btn--primary btn--lg" id="btnMain" type="button" hidden></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var CARTON_ID = "milk_carton";
+  var GRADES = [
+    { rank: 1, name: "Ranch Hand",   xp: 0 },
+    { rank: 2, name: "Milker",       xp: 40 },
+    { rank: 3, name: "Herder",       xp: 120 },
+    { rank: 4, name: "Dairyman",     xp: 260 },
+    { rank: 5, name: "Head Rancher", xp: 480 }
+  ];
+
+  var st = {
+    loaded: false, loading: false, hired: false, rank: 1, rn: "Ranch Hand",
+    jxp: 0, nx: null, nn: null, pct: 0, max: false,
+    tool: false, cash: null, wu: 10, wb: 20, wm: 0.5, sc: null,
+    hay_u: 10, hay_n: 6, hay_t: 60, eu: 480, cu: 600, cun: 300
+  };
+  var view = "work";
+  var busy = false;
+  var qty = {};
+
+  function gradeName(g) {
+    var rk = Number(g && g.rank) || 1;
+    return AUI.tr("rank_" + rk, (g && g.name) || ("G" + rk));
+  }
+  function img(rel, alt) {
+    return '<img alt="' + AUI.esc(alt || "") + '" src="' + AUI.asset("rp-items", "client/images/" + rel) +
+      '" onerror="this.replaceWith(document.createTextNode(\'?\'))">';
+  }
+  function mediaHtml(rel, fallbackIcon, alt) {
+    if (rel) return '<div class="row-media">' + img(rel, alt) + "</div>";
+    return '<div class="row-media">' + AUI.icon(fallbackIcon || "package") + "</div>";
+  }
+  function canAfford(cents) {
+    if (st.cash == null) return true;
+    return st.cash >= cents;
+  }
+  function buyAction() {
+    var cost = st.bc > 0 ? st.bc : 0;
+    var label = AUI.trf("act_buy_tool", "Buy new milk bucket · %s", AUI.money(cost));
+    if (!canAfford(cost)) {
+      return { id: "buy_tool", label: label, disabled: true,
+        why: AUI.trf("need_cash", "Need %s — you have %s", AUI.money(cost), AUI.money(st.cash)) };
+    }
+    return { id: "buy_tool", label: label };
+  }
+  function cartonKnown() { return !!(st.sc && st.sc.n != null && !isNaN(Number(st.sc.n))); }
+  function cartonErr() { return (st.sc && st.sc.err) ? String(st.sc.err) : ""; }
+  function cartonHave() { return cartonKnown() ? Math.max(0, Math.floor(Number(st.sc.n) || 0)) : 0; }
+  function unitCents() {
+    if (st.sc && st.sc.u != null) return Math.max(0, Math.floor(Number(st.sc.u) || 0));
+    return Math.max(0, Math.floor(Number(st.wu) || 0));
+  }
+  function clampQty(have) {
+    have = Math.max(0, Math.floor(Number(have) || 0));
+    var q = qty[CARTON_ID];
+    if (q === undefined) q = have;
+    q = Math.floor(Number(q) || 0);
+    if (q < 0) q = 0;
+    if (q > have) q = have;
+    qty[CARTON_ID] = q;
+    return q;
+  }
+  function sellPick() {
+    if (!cartonKnown()) return { n: 0, cents: 0 };
+    var have = cartonHave();
+    var q = clampQty(have);
+    return { n: q, cents: q * unitCents() };
+  }
+  function close() { AUI.rpc("rp.ranch.close", {}); }
+  function sendAction(id, extra) {
+    var body = { action: id };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
+    busy = true;
+    AUI.rpc("rp.ranch.action", body);
+    paint();
+  }
+
+  function nextAction() {
+    if (st.loading || !st.loaded) return null;
+    if (!st.hired) return { id: "gps_cityhall", label: AUI.tr("act_gps_hall", "Mark City Hall on GPS") };
+    if (!st.tool) return { id: "claim_tool", label: AUI.tr("act_claim_bucket", "Claim free milk bucket") };
+    if (st.lost) return buyAction();
+    return null;
+  }
+
+  function sellAction() {
+    if (st.loading || !st.loaded) return { info: AUI.tr("loading", "Loading…") };
+    if (!st.hired) return { why: AUI.tr("pf_career_hire", "Hire at City Hall to climb grades.") };
+    if (cartonErr()) return { why: cartonErr() };
+    if (!cartonKnown()) return { info: AUI.tr("sell_counting", "Counting your bag…") };
+    if (cartonHave() < 1) {
+      return { why: AUI.tr("sell_empty",
+        "No cartons in your bag yet. Milk a cow, pour at the packing table, then sell here.") };
+    }
+    var pick = sellPick();
+    if (pick.n < 1) {
+      return { id: "sell_carton", label: AUI.trf("act_sell", "Sell cartons · %s", AUI.money(0)), disabled: true,
+        why: AUI.tr("act_pick", "Set how many to sell") };
+    }
+    return { id: "sell_carton", label: AUI.trf("act_sell", "Sell cartons · %s", AUI.money(pick.cents)) };
+  }
+
+  function applyState(d) {
+    if (!d) return;
+    st.loaded = true;
+    st.loading = !!d.loading;
+    if (st.loading) return;
+    st.hired = !!d.hired;
+    st.rank = Number(d.rank) || 1;
+    st.rn = d.rn || gradeName({ rank: st.rank });
+    st.jxp = Number(d.jxp) || 0;
+    st.nx = d.nx != null && !isNaN(Number(d.nx)) ? Number(d.nx) : null;
+    st.nn = d.nn || null;
+    st.pct = Math.max(0, Math.min(100, Number(d.pct) || 0));
+    st.max = !!d.max;
+    st.tool = !!d.tool;
+    st.lost = !!d.lost;
+    if (d.bc != null) st.bc = Math.max(0, Math.floor(Number(d.bc) || 0));
+    if (d.cash != null && !isNaN(Number(d.cash))) st.cash = Math.max(0, Math.floor(Number(d.cash)));
+    else if (Object.prototype.hasOwnProperty.call(d, "cash") && d.cash == null) st.cash = null;
+    if (d.wu != null) st.wu = Math.max(0, Math.floor(Number(d.wu) || 0));
+    if (d.wb != null) st.wb = Math.max(0, Math.floor(Number(d.wb) || 0));
+    if (d.wm != null) st.wm = Number(d.wm);
+    if (d.hay_u != null) st.hay_u = Math.max(0, Math.floor(Number(d.hay_u) || 0));
+    if (d.hay_n != null) st.hay_n = Math.max(1, Math.floor(Number(d.hay_n) || 1));
+    if (d.hay_t != null) st.hay_t = Math.max(0, Math.floor(Number(d.hay_t) || 0));
+    if (d.eu != null) st.eu = Math.max(0, Math.floor(Number(d.eu) || 0));
+    if (d.cu != null) st.cu = Math.max(0, Math.floor(Number(d.cu) || 0));
+    if (d.cun != null) st.cun = Math.max(0, Math.floor(Number(d.cun) || 0));
+    if (d.sc) st.sc = d.sc;
+    else if (d.op === "open") st.sc = null;
+    st.payRate = d.pay_rate && typeof d.pay_rate === "object" ? d.pay_rate : null;
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("milk");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("inspBack").innerHTML = AUI.icon("chevron-left");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("inspBack").setAttribute("aria-label", AUI.tr("aria_back", "Back"));
+    $("insp").setAttribute("aria-label", AUI.tr("aria_sell", "Sell"));
+  }
+
+  function paintChrome() {
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Rancher · Tierra Robada");
+    $("deskTitle").textContent = AUI.tr("title", "Tierra Robada Ranch");
+    document.title = AUI.tr("doc_title", "Tierra Robada Ranch");
+    $("lblGrade").textContent = AUI.tr("meter_grade", "Grade");
+    $("lblCash").textContent = AUI.tr("meter_cash", "Cash");
+    $("tabWork").textContent = AUI.tr("tab_work", "Work");
+    $("tabSell").textContent = AUI.tr("tab_sell", "Sell");
+    $("tabCareer").textContent = AUI.tr("tab_career", "Career");
+    $("segView").setAttribute("aria-label", AUI.tr("desk_aria", "Desk"));
+    var gBtns = $("segView").querySelectorAll("button");
+    for (var i = 0; i < gBtns.length; i++) {
+      var v = gBtns[i].getAttribute("data-view");
+      gBtns[i].setAttribute("aria-pressed", view === v ? "true" : "false");
+    }
+    if (st.loading || !st.loaded) {
+      $("mGrade").textContent = "…";
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "0%");
+      $("cashMeter").hidden = true;
+      $("tbHint").textContent = "";
+      return;
+    }
+    if (!st.hired) {
+      $("mGrade").textContent = AUI.tr("not_hired", "Not hired");
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "0%");
+    } else if (st.max || st.nx == null) {
+      $("mGrade").innerHTML = AUI.esc(AUI.trf("grade_n", "G%d", st.rank)) + " · " + AUI.esc(st.rn) +
+        " <small>" + AUI.esc(AUI.tr("grade_top", "top")) + "</small>";
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "100%");
+    } else {
+      $("mGrade").textContent = AUI.trf("grade_n", "G%d", st.rank) + " · " + st.rn;
+      $("mGradeBar").querySelector("i").style.setProperty("--v", st.pct + "%");
+    }
+    $("btnGrade").setAttribute("aria-label", AUI.tr("tab_career", "Career"));
+    if (st.cash != null) {
+      $("cashMeter").hidden = false;
+      $("mCash").textContent = AUI.money(st.cash);
+    } else {
+      $("cashMeter").hidden = true;
+    }
+    $("tbHint").textContent = view === "career" ? AUI.tr("pay_grades", "Pay grades")
+      : (view === "sell" && sellPick().n ? AUI.trf("selected_n", "%d selected", sellPick().n) : "");
+  }
+
+  function heroHtml() {
+    var html = '<div class="card">';
+    html += '<p class="card-label">' + AUI.esc(AUI.tr("hero_kicker", "Dairy pen")) + "</p>";
+    html += '<div class="card-figure">' + AUI.esc(AUI.tr("hero_figure", "East of this house")) + "</div>";
+    html += '<p class="card-sub">' + AUI.esc(AUI.tr("hero_sub",
+      "Hold the bucket, milk a cow, pour at the packing table beside the barn.")) + "</p>";
+    html += '<div class="hero-acts"><button class="btn btn--ghost btn--sm" type="button" data-act="gps_ranch">' +
+      AUI.icon("map-pin") + AUI.esc(AUI.tr("act_gps_ranch", "Mark the ranch")) + "</button></div>";
+    html += "</div>";
+    return html;
+  }
+
+  function toolRow() {
+    var meta, value, act = "";
+    if (!st.tool) {
+      meta = "<span>" + AUI.esc(AUI.tr("tool_none", "Not claimed")) + "</span>";
+      value = AUI.tr("tool_need", "Need one");
+    } else if (st.lost) {
+      var ba = buyAction();
+      meta = "<span>" + AUI.esc(AUI.tr("tool_missing", "Not in your bag")) + "</span>";
+      value = AUI.tr("tool_missing_short", "Missing");
+      act = '<button class="btn btn--sm" type="button" data-act="buy_tool"' + (ba.disabled || busy ? " disabled" : "") +
+        ">" + AUI.esc(ba.label) + "</button>";
+    } else {
+      meta = "<span>" + AUI.esc(AUI.tr("bucket_hold", "Hold it, then milk a cow")) + "</span>";
+      value = AUI.tr("in_bag", "In bag");
+    }
+    var cls = !st.tool || st.lost ? " is-off" : "";
+    return '<div class="row' + cls + '">' +
+      mediaHtml("ranch/milk_bucket.png", "milk", AUI.tr("row_bucket", "Milk bucket")) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("row_bucket", "Milk bucket")) +
+      '</span><div class="row-meta">' + meta + "</div></div>" +
+      '<div class="row-value">' + AUI.esc(value) + "</div>" +
+      (act ? '<div class="row-action">' + act + "</div>" : "") + "</div>";
+  }
+
+  function hayRow() {
+    var short = !canAfford(st.hay_t);
+    return '<div class="row">' +
+      mediaHtml("farm/hay.png", "package", AUI.tr("row_hay", "Hay")) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("hay_pack_title", "Hay pack")) +
+      '</span><div class="row-meta"><span>×' + st.hay_n + "</span><span>" +
+      AUI.esc(AUI.trf("each", "%s each", AUI.money(st.hay_u))) + "</span></div></div>" +
+      '<div class="row-value">' + AUI.esc(AUI.money(st.hay_t)) + "</div>" +
+      '<div class="row-action"><button class="btn btn--sm" type="button" data-act="buy_hay"' +
+      (short || busy ? " disabled" : "") + ">" + AUI.esc(AUI.tr("act_buy_hay", "Buy")) + "</button></div></div>";
+  }
+
+  function compactHeroRow() {
+    return '<div class="row">' +
+      '<div class="row-media">' + AUI.icon("milk") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("hero_figure", "East of this house")) + "</span>" +
+      '<div class="row-meta"><span>' + AUI.esc(AUI.tr("hero_compact",
+        "Milk a cow, pour at the packing table")) + "</span></div></div></div>";
+  }
+
+  function stepperHtml(have, name) {
+    var q = clampQty(have);
+    if (!q) {
+      return '<button class="btn stepper-add" type="button" data-inc="' + CARTON_ID + '">' +
+        AUI.icon("plus") + AUI.esc(AUI.tr("add", "Add")) + "</button>";
+    }
+    return '<div class="stepper" role="group" aria-label="' + AUI.esc(AUI.trf("aria_amount", "Amount of %s", name)) + '">' +
+      '<button class="btn-icon dec" type="button" data-dec="' + CARTON_ID + '" aria-label="' +
+        AUI.esc(AUI.tr("qty_less", "Sell one less")) + '">' + AUI.icon("minus") + "</button>" +
+      '<span class="stepper-n">' + q + "</span>" +
+      '<button class="btn-icon inc" type="button" data-inc="' + CARTON_ID + '" aria-label="' +
+        AUI.esc(AUI.tr("qty_more", "Sell one more")) + '"' +
+      (q >= have ? " disabled" : "") + ">" + AUI.icon("plus") + "</button></div>";
+  }
+
+  function sellListHtml() {
+    if (cartonErr()) {
+      return '<div class="empty" style="min-height:0;padding:var(--s-4) 0">' +
+        '<div class="empty-icon">' + AUI.icon("triangle-alert") + "</div>" +
+        '<p class="empty-text">' + AUI.esc(cartonErr()) + "</p></div>";
+    }
+    if (!cartonKnown()) {
+      return '<div class="skel" style="height:2.5rem;margin-bottom:var(--s-2)"></div>' +
+        '<div class="skel" style="height:2.5rem;width:80%"></div>';
+    }
+    var have = cartonHave();
+    if (have < 1) {
+      return '<div class="empty" style="min-height:0;padding:var(--s-4) 0">' +
+        '<div class="empty-icon">' + AUI.icon("package") + "</div>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("sell_empty",
+          "No cartons in your bag yet. Milk a cow, pour at the packing table, then sell here.")) + "</p></div>";
+    }
+    var name = AUI.tr("item_carton", "Milk carton");
+    var q = clampQty(have);
+    var u = unitCents();
+    var meta = "<span>" + AUI.esc(AUI.trf("each", "%s each", AUI.money(u))) +
+      "</span><span>" + AUI.esc(AUI.trf("in_bag_n", "%d in bag", have)) + "</span>";
+    var html = '<div class="list"><div class="row sell-row' + (q ? " is-hot" : "") + '">' +
+      mediaHtml("ranch/milk_carton.png", "package", name) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(name) + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + meta + "</div>" +
+      stepperHtml(have, name) + "</div></div></div>";
+    html += '<p class="muted sell-extra" style="margin:var(--s-3) 0 0;font-size:var(--fs-meta)">' +
+      AUI.esc(AUI.tr("pack_line", "The packing table turns 12 cartons into a milk crate.")) + "</p>";
+    return html;
+  }
+
+  function rateLine() {
+    return AUI.tr("sell_rate_line", "Half the packing price");
+  }
+
+  function handsSellHtml() {
+    var mu = Math.max(0, Math.floor(Number(st.mu) || 0));
+    var eu = Math.max(0, Math.floor(Number(st.eu) || 0));
+    var cu = Math.max(0, Math.floor(Number(st.cu) || 0));
+    var cun = Math.max(0, Math.floor(Number(st.cun) || 0));
+    var html = '<div class="list" style="margin-top:var(--s-4)">';
+    html += '<div class="row">' +
+      mediaHtml("ranch/milk_crate.png", "package", AUI.tr("row_milk_crate", "Milk crate")) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("row_milk_crate", "Milk crate")) + "</span>" +
+      '<div class="row-meta"><span>' + AUI.esc(AUI.money(mu)) + "</span></div></div>" +
+      '<div class="row-action"><button class="btn btn--sm" type="button" data-act="sell_milk_crate"' +
+      (busy ? " disabled" : "") + ">" + AUI.esc(AUI.trf("act_sell_milk_crate", "Sell · %s", AUI.money(mu))) +
+      "</button></div></div>";
+    html += '<div class="row">' +
+      mediaHtml("farm/egg_crate.png", "package", AUI.tr("row_eggs", "Egg crate")) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("row_eggs", "Egg crate")) + "</span>" +
+      '<div class="row-meta"><span>' + AUI.esc(AUI.money(eu)) + "</span></div></div>" +
+      '<div class="row-action"><button class="btn btn--sm" type="button" data-act="sell_eggs"' +
+      (busy ? " disabled" : "") + ">" + AUI.esc(AUI.trf("act_sell_eggs", "Sell · %s", AUI.money(eu))) +
+      "</button></div></div>";
+    html += '<div class="row">' +
+      mediaHtml("ranch/cheese_wheel.png", "package", AUI.tr("row_cheese", "Cheese wheel")) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("row_cheese", "Cheese wheel")) + "</span>" +
+      '<div class="row-meta row-meta--wrap"><span>' + AUI.esc(AUI.tr("cheese_aged", "Aged — full price")) +
+      " " + AUI.esc(AUI.money(cu)) + "</span><span>" +
+      AUI.esc(AUI.tr("cheese_unaged", "Young — cheaper until aged a day")) + " " + AUI.esc(AUI.money(cun)) +
+      "</span></div></div>" +
+      '<div class="row-action"><button class="btn btn--sm" type="button" data-act="sell_cheese"' +
+      (busy ? " disabled" : "") + ">" + AUI.esc(AUI.trf("act_sell_cheese", "Sell · %s", AUI.money(cu))) +
+      "</button></div></div>";
+    html += "</div>";
+    html += '<p class="muted hands-note" style="margin:var(--s-2) 0 0;font-size:var(--fs-meta)">' +
+      AUI.esc(AUI.tr("hands_note", "Packs are sold from your hands, not from the bag.")) + "</p>";
+    return html;
+  }
+
+  function clearInsp() {
+    $("insp").classList.add("is-empty");
+    $("inspTitle").textContent = "";
+    $("inspSub").textContent = "";
+    $("inspBody").innerHTML = "";
+    $("inspFoot").innerHTML = "";
+  }
+
+  function paintWork() {
+    var html;
+    if (!st.hired) {
+      html = '<div class="card"><p class="card-label">' + AUI.esc(AUI.tr("title", "Tierra Robada Ranch")) + "</p>";
+      html += '<div class="card-figure">' + AUI.esc(AUI.tr("hero_hire", "You don't work here yet")) + "</div>";
+      html += '<p class="card-sub">' + AUI.esc(AUI.tr("hero_hire_body",
+        "Hire as Rancher at the City Hall Employment Officer, then come back for a free milk bucket.")) + "</p>";
+      html += '<div class="hero-acts"><button class="btn btn--ghost btn--sm" type="button" data-act="gps_cityhall">' +
+        AUI.icon("map-pin") + AUI.esc(AUI.tr("act_gps_hall", "Mark City Hall on GPS")) + "</button></div></div>";
+      $("content").innerHTML = html;
+      clearInsp();
+      return;
+    }
+    if (AUI.compact()) {
+      html = '<div class="list">' + compactHeroRow() + toolRow() + hayRow() + "</div>";
+    } else {
+      html = '<div class="work-stack">' + heroHtml() + '<div class="list">' + toolRow() + hayRow() + "</div>";
+      html += '<p class="muted hay-note" style="margin:var(--s-3) 0 0;font-size:var(--fs-meta)">' +
+        AUI.esc(AUI.tr("hay_trade_note",
+          "Farmers sell hay cheaper over trade. This desk is the always-open pack.")) + "</p></div>";
+    }
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+
+  function paintSell() {
+    var pr = AUI.payRateHtml(st.payRate);
+    var html = (pr ? '<div style="margin:0 0 var(--s-2)">' + pr + "</div>" : "") +
+      '<p class="muted sell-rate" style="margin:0 0 var(--s-3);font-size:var(--fs-meta)">' +
+      AUI.esc(rateLine()) + "</p>";
+    html += sellListHtml();
+    html += handsSellHtml();
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+
+  function paintCareer() {
+    var html = '<p class="muted career-note" style="margin:0 0 var(--s-3);font-size:var(--fs-meta)">' +
+      AUI.esc(AUI.tr("ranks_note", "Grades are titles only. Pay is the same at every grade.")) + " " +
+      AUI.esc(AUI.tr("xp_how", "You earn XP for milking cows.")) + "</p>";
+    html += '<div class="list ladder">';
+    for (var i = 0; i < GRADES.length; i++) {
+      var g = GRADES[i];
+      var you = st.hired && g.rank === st.rank;
+      var done = st.hired && g.rank < st.rank;
+      html += '<div class="row' + (done ? " is-off" : "") + '" ' + (you ? 'aria-current="true"' : "") + ">" +
+        '<div class="row-media">' + (you ? AUI.icon("circle-check") : '<span class="num">' + g.rank + "</span>") + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.trf("grade_n", "G%d", g.rank)) + " · " + AUI.esc(gradeName(g)) +
+        (you ? ' <span class="badge badge--quiet">' + AUI.esc(AUI.tr("you", "You")) + "</span>" : "") + "</span>" +
+        '<div class="row-meta row-meta--wrap"><span>' + AUI.esc(AUI.trf("perk_from", "from %d XP", g.xp)) +
+        "</span></div></div>" +
+        '<div class="row-value">' + g.xp + " <small>" + AUI.esc(AUI.tr("xp", "XP")) + "</small></div></div>";
+    }
+    html += "</div>";
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+
+  function paintLoading() {
+    var sk = "";
+    for (var i = 0; i < 5; i++) {
+      sk += '<div class="skel" style="height:' + (i === 0 ? "5" : "2.75") + 'rem;margin-bottom:var(--s-3);width:100%"></div>';
+    }
+    $("content").innerHTML = sk;
+    clearInsp();
+  }
+
+  function actionHolds(a) {
+    return !!(a && (a.id === "sell_carton" || a.id === "buy_tool"));
+  }
+
+  function freshMain() {
+    var old = $("btnMain");
+    var btn = document.createElement("button");
+    btn.className = "btn btn--primary btn--lg";
+    btn.id = "btnMain";
+    btn.type = "button";
+    old.parentNode.replaceChild(btn, old);
+    return btn;
+  }
+
+  function bindMain(a) {
+    var btn = $("btnMain");
+    var want = actionHolds(a);
+    if (btn.__hold && !want) btn = freshMain();
+    if (!a || !a.id) {
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = false;
+    btn.textContent = busy ? AUI.tr("working", "Working…") : a.label;
+    btn.disabled = !!a.disabled || busy;
+    btn.classList.toggle("is-busy", busy);
+    if (want) AUI.hold(btn, "quick", function () { fire(a.id); });
+  }
+
+  function bindRowHolds() {
+    var nodes = document.querySelectorAll('[data-act="buy_hay"], [data-act="sell_milk_crate"], [data-act="sell_eggs"], [data-act="sell_cheese"], [data-act="buy_tool"]');
+    for (var i = 0; i < nodes.length; i++) {
+      (function (btn) {
+        var act = btn.getAttribute("data-act");
+        AUI.hold(btn, "quick", function () { fire(act); });
+      })(nodes[i]);
+    }
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    if (st.loading || !st.loaded) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+      bindMain(null);
+      return;
+    }
+    if (view === "career") {
+      var line = !st.hired ? AUI.tr("pf_career_hire", "Hire at City Hall to climb grades.")
+        : (st.max || st.nx == null)
+          ? AUI.trf("pf_career_top", "Grade %d · %s — top of the ladder", st.rank, st.rn)
+          : AUI.trf("pf_career_xp", "%d XP to %s", st.nx - st.jxp, st.nn || "");
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(line) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      bindMain(null);
+      return;
+    }
+    var a = view === "sell" ? sellAction() : nextAction();
+    var holdVerb = "";
+    if (a && a.id === "sell_carton") holdVerb = AUI.tr("key_hold_sell", "hold to sell");
+    else if (a && a.id === "buy_tool") holdVerb = AUI.tr("key_hold_buy", "hold to buy");
+    var keys = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span>" +
+      (a && a.id && !a.disabled ? (holdVerb
+        ? "<span><kbd>Enter</kbd> " + AUI.esc(holdVerb) + "</span>"
+        : "<span><kbd>Enter</kbd> " + AUI.esc(AUI.tr("key_confirm", "confirm")) + "</span>") : "") + "</span>";
+    if (a && a.why) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(a.why) + "</span>" + keys;
+    } else if (a && a.info) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(a.info) + "</span>" + keys;
+    } else if (a && a.id === "claim_tool") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("pf_claim",
+        "One free tool. Repair it here when it wears down.")) + "</span>" + keys;
+    } else if (a && a.id === "buy_tool") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_buy",
+        "Lost it or left it somewhere? Buy a new one here.")) + "</span>" + keys;
+    } else if (a && a.id === "sell_carton") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("pf_sell",
+        "Paid from the desk. Leftover stays in your bag.")) + "</span>" + keys;
+    } else if (a && a.id === "gps_cityhall") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_hire_work",
+        "Hire at City Hall, then come back for your free tool.")) + "</span>" + keys;
+    } else {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("pf_work",
+        "Work at the site, then come back here.")) + "</span>" + keys;
+    }
+    bindMain(a);
+  }
+
+  function paint() {
+    paintStatic();
+    paintChrome();
+    if (st.loading || !st.loaded) paintLoading();
+    else if (view === "career") paintCareer();
+    else if (view === "sell") paintSell();
+    else paintWork();
+    paintFooter();
+    bindRowHolds();
+  }
+
+  function setQty(id, n) {
+    if (id !== CARTON_ID) return;
+    qty[CARTON_ID] = Math.max(0, Math.min(cartonHave(), n));
+    paint();
+  }
+
+  function fire(id) {
+    if (busy) return;
+    if (id === "buy_hay" && !canAfford(st.hay_t)) {
+      AUI.toast($("toasts"), AUI.trf("need_cash", "Need %s — you have %s",
+        AUI.money(st.hay_t), AUI.money(st.cash)), "warn");
+      return;
+    }
+    if (id === "buy_tool") {
+      var a = nextAction();
+      if (!a || a.id !== "buy_tool" || a.disabled) return;
+    }
+    if (id === "sell_carton") {
+      var pick = sellPick();
+      if (!pick.n) return;
+      sendAction("sell_carton", { n: pick.n });
+      return;
+    }
+    sendAction(id);
+  }
+
+  AUI.onMessage("rp_ranch", function (d) {
+    if (d.op === "close") return;
+    if (d.op === "open") {
+      qty = {};
+      busy = false;
+      view = "work";
+      applyState(d);
+      paint();
+      return;
+    }
+    if (d.op === "state") {
+      busy = false;
+      applyState(d);
+      paint();
+      return;
+    }
+    if (d.op === "result") {
+      busy = false;
+      applyState(d);
+      paint();
+      var body = d.detail_body != null ? d.detail_body : d.body;
+      var title = d.detail_title || "";
+      var text = String(body || title || "").trim();
+      if (text) AUI.toast($("toasts"), text, d.ok === false ? "warn" : "ok");
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "inspBack") { view = "work"; paint(); return; }
+    if (b.id === "btnGrade") { view = "career"; paint(); return; }
+    if (b.dataset.view) { view = b.dataset.view; paint(); return; }
+    if (b.id === "btnMain") {
+      // Hold actions fire from AUI.hold; plain ones (claim bucket, City Hall
+      // GPS) fire on click.
+      if (view === "career") return;
+      var act = view === "sell" ? sellAction() : nextAction();
+      if (act && act.id && !act.disabled && !actionHolds(act)) fire(act.id);
+      return;
+    }
+    if (b.dataset.inc) { setQty(b.dataset.inc, (qty[b.dataset.inc] || 0) + 1); return; }
+    if (b.dataset.dec) { setQty(b.dataset.dec, (qty[b.dataset.dec] || 0) - 1); return; }
+    if (b.dataset.act === "buy_tool") return;
+    if (b.dataset.act) { fire(b.dataset.act); return; }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (view === "career" || view === "sell") { view = "work"; paint(); return; }
+      close();
+      return;
+    }
+    if (e.key === "Enter") {
+      var active = document.activeElement;
+      if (active && active.tagName === "BUTTON" && active.id !== "btnMain") return;
+      if (view === "career") return;
+      var main = $("btnMain");
+      if (main && main.__hold && !main.hidden) return;
+      var act = view === "sell" ? sellAction() : nextAction();
+      if (act && act.id && !act.disabled && !busy) { e.preventDefault(); fire(act.id); }
+    }
+  }, true);
+
+  var wasCompact = AUI.compact();
+  addEventListener("resize", function () {
+    var now = AUI.compact();
+    if (now !== wasCompact) {
+      wasCompact = now;
+      paint();
+    }
+  });
+  document.addEventListener("aurion-asset-root", function () {
+    if (st.loaded) paint();
+  });
+
+  paint();
+  AUI.holdKey("Enter", function () { return $("btnMain"); });
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

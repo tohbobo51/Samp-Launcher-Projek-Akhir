@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.prop.cmd","payload":{"op":"close"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processing Machine</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--sheet {
+    --owner: #2F5D45;
+    width: min(64rem, 96vw);
+    max-width: min(64rem, 96vw);
+    max-height: min(44rem, 94vh);
+  }
+  .panel--sheet .pbody { flex-direction: column; min-height: 0; }
+
+  /* Two-column workbench: left = recipe catalog, right = active machine ops */
+  .mc-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: var(--s-3);
+    padding: var(--s-3) var(--s-4) var(--s-4);
+    overflow: hidden;
+  }
+  @media (max-width: 820px) {
+    .mc-grid { grid-template-columns: 1fr; overflow-y: auto; }
+  }
+  .mc-col {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    overflow: hidden;
+  }
+  .mc-col--right { overflow-y: auto; padding-right: 2px; }
+
+  /* Lane filter pills */
+  .mc-lanes {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .mc-lane-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--ink-2);
+    color: var(--text-2);
+    font-size: var(--fs-cap);
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color .12s, background .12s, color .12s;
+  }
+  .mc-lane-btn svg { width: 14px; height: 14px; flex: 0 0 auto; }
+  .mc-lane-btn:hover { border-color: var(--line-hi); color: var(--text); }
+  .mc-lane-btn.is-on {
+    border-color: var(--owner);
+    background: color-mix(in srgb, var(--owner) 28%, var(--ink-1));
+    color: var(--text);
+  }
+  .mc-lane-cnt {
+    font-size: 10px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--ink-3);
+    color: var(--text-3);
+  }
+  .mc-lane-btn.is-on .mc-lane-cnt {
+    background: color-mix(in srgb, var(--owner) 45%, var(--ink-1));
+    color: var(--text);
+  }
+
+  /* Compact icon-tile recipe grid */
+  .mc-recipe-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .mc-recipes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (min-width: 1020px) {
+    .mc-recipes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .mc-tile {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: var(--r-2);
+    border: 1px solid var(--line);
+    background: var(--ink-2);
+    color: var(--text-2);
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color .12s, background .12s;
+  }
+  .mc-tile:hover:not(:disabled) { border-color: var(--line-hi); color: var(--text); background: var(--ink-1); }
+  .mc-tile.is-active {
+    border-color: var(--owner);
+    background: color-mix(in srgb, var(--owner) 26%, var(--ink-1));
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--owner) 40%, transparent);
+  }
+  .mc-tile:disabled { opacity: .45; cursor: default; }
+  .mc-tile-ico {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--r-1, 6px);
+    background: var(--ink-3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--text-2);
+  }
+  .mc-tile.is-active .mc-tile-ico {
+    background: color-mix(in srgb, var(--owner) 42%, var(--ink-1));
+    color: var(--text);
+  }
+  .mc-tile-ico svg { width: 16px; height: 16px; }
+  .mc-tile-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .mc-tile-name {
+    font-size: var(--fs-cap);
+    font-weight: 700;
+    color: inherit;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mc-tile-sub {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mc-tile-lock {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    color: var(--text-3);
+    opacity: .75;
+  }
+  .mc-tile-lock svg { width: 11px; height: 11px; }
+
+  /* Right-side compact workbench cards */
+  .mc-box {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: var(--ink-2);
+  }
+  .mc-box--hero {
+    background: color-mix(in srgb, var(--owner) 14%, var(--ink-2));
+    border-color: color-mix(in srgb, var(--owner) 40%, var(--line));
+  }
+  .mc-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .mc-sec {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--text-3);
+  }
+  .mc-sec svg { width: 13px; height: 13px; color: var(--text-2); }
+
+  /* Visual recipe flow chips */
+  .mc-flow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .mc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--ink-1);
+    border: 1px solid var(--line);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .mc-chip svg { width: 13px; height: 13px; color: var(--text-2); }
+  .mc-chip--out {
+    border-color: color-mix(in srgb, var(--owner) 55%, var(--line));
+    background: color-mix(in srgb, var(--owner) 22%, var(--ink-1));
+  }
+  .mc-arrow { color: var(--text-3); font-weight: 700; font-size: 12px; }
+
+  .mc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mc-row + .mc-row { margin-top: 6px; }
+  .mc-big { font-size: var(--fs-row); font-weight: 700; color: var(--text); min-width: 0; }
+  .mc-meta { font-size: var(--fs-cap); color: var(--text-2); }
+  .mc-have {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--ink-3);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .mc-have svg { width: 12px; height: 12px; }
+  .mc-bar { height: 6px; border-radius: 3px; background: var(--ink-3); overflow: hidden; margin: 6px 0; }
+  .mc-bar i { display: block; height: 100%; background: var(--owner); transition: width .15s; }
+  .mc-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .mc-acts .btn svg { width: 13px; height: 13px; }
+  .mc-split { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+  .mc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--fs-cap);
+    font-weight: 700;
+    background: var(--ink-3);
+    color: var(--text-2);
+  }
+  .mc-pill.is-ok { background: color-mix(in srgb, var(--ok, #22c55e) 20%, transparent); color: var(--ok, #22c55e); }
+  .mc-pill.is-warn { background: color-mix(in srgb, var(--warn, #f59e0b) 20%, transparent); color: var(--warn, #f59e0b); }
+  .mc-timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ok, #22c55e);
+  }
+  .mc-timer svg { width: 12px; height: 12px; }
+
+  .mc-out-list { display: flex; flex-direction: column; gap: 6px; max-height: 9.5rem; overflow-y: auto; }
+  .mc-out-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: var(--r-1, 6px);
+    background: var(--ink-1);
+    border: 1px solid var(--line);
+  }
+  .mc-out-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--fs-cap);
+    font-weight: 700;
+    color: var(--text);
+    min-width: 0;
+  }
+  .mc-out-name svg { width: 14px; height: 14px; color: var(--text-2); flex: 0 0 auto; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" role="dialog" aria-modal="true" aria-labelledby="mcTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow"><span id="mcEyebrow">Warehouse · Bay</span> <span id="mStatus"></span></p>
+        <h1 class="ph-title" id="mcTitle">Processing Machine</h1>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+    <div class="pbody">
+      <div class="mc-grid" id="body"></div>
+    </div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var st = { d: null, busy: false, nextAt: 0, tick: null, lane: "all", laneInit: false };
+  var L = {};
+  function t(k, fb) { return (L && L[k]) || fb; }
+  function fmt(s) { var a = arguments, i = 1; return String(s).replace(/%[sd]/g, function () { return a[i++]; }); }
+
+  function send(op, extra) {
+    if (st.busy && op !== "close" && op !== "machine_refresh") return;
+    var body = { op: op };
+    if (extra) for (var k in extra) body[k] = extra[k];
+    AUI.rpc("rp.prop.cmd", body);
+    if (op !== "close" && op !== "machine_refresh") { st.busy = true; paint(); }
+  }
+
+  function dur(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    if (d > 0) return d + "d " + h + "h";
+    if (h > 0) return h + "h " + m + "m";
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  var STATUS = {
+    running: ["st_running", "Running", "is-ok"],
+    no_input: ["st_no_input", "Hopper empty", "is-warn"],
+    full: ["st_full", "Bin full", "is-warn"],
+    no_wage: ["st_no_wage", "No operator", "is-warn"],
+    unpowered: ["st_unpowered", "No power", "is-warn"]
+  };
+
+  var LANE_META = {
+    metal:  { icon: "anvil",  fb: "Metal" },
+    fuel:   { icon: "fuel",   fb: "Fuel" },
+    lumber: { icon: "saw",    fb: "Lumber" },
+    food:   { icon: "wheat",  fb: "Food" }
+  };
+
+  var ITEM_ICON = {
+    iron_plate: "anvil", iron_rod: "anvil", copper_plate: "anvil", copper_rod: "anvil",
+    screw: "wrench", iron_bar: "flame", copper_bar: "flame", silver_bar: "flame", gold_bar: "flame",
+    iron_ore: "anvil", copper_ore: "anvil", silver_ore: "anvil", gold_ore: "anvil", coal: "flame",
+    crude_drum: "fuel", fuel_drum: "fuel", heavy_oil_drum: "droplets",
+    naphtha: "flask-conical", lube_crate: "droplets", lube_plus_crate: "flask-conical",
+    iron_bar_crate: "package", copper_bar_crate: "package", silver_bar_crate: "package", gold_bar_crate: "package",
+    redwood_log: "axe", wood_plank: "saw", timber_beam: "saw", saw_dust: "saw", paper_sheet: "scroll-text",
+    plank_bundle: "package",
+    wheat_sack: "wheat", food_crate: "wheat", corn_sack: "wheat", potato_sack: "wheat",
+    beer_crate: "cup-soda", vodka_crate: "cup-soda", wine_crate: "cup-soda",
+    water_bottle: "glass-water", milk_crate: "milk", cheese_wheel: "milk",
+    fish_perch: "fish", canned_food_crate: "fish", grape_crate: "wheat", barrel: "package"
+  };
+
+  function iconOf(itemId, lane) {
+    var name = ITEM_ICON[itemId] || (LANE_META[lane] && LANE_META[lane].icon) || "package";
+    return AUI.icon(name);
+  }
+
+  function compactRatio(r) {
+    var s = (r.input_qty || 1) + "×";
+    if (r.input2) s += "+" + (r.input2_qty || 1) + "×";
+    s += " → " + (r.output_qty || 1);
+    return s;
+  }
+
+  function paint() {
+    var d = st.d;
+    $("mark").innerHTML = AUI.icon("settings-2");
+    $("btnClose").innerHTML = AUI.icon("x");
+    if (!d) return;
+    $("mcTitle").textContent = t("title", "Processing Machine");
+    var eyebrow = fmt(t("eyebrow", "Warehouse · Bay %d"), d.bay);
+    if (d.org_name) {
+      var orgTxt = (d.org_stars && d.org_stars > 0)
+        ? fmt(t("org_header", "%s (%d★)"), d.org_name, d.org_stars)
+        : d.org_name;
+      eyebrow = orgTxt + " · " + eyebrow;
+      if (d.org_motto) eyebrow += " — " + d.org_motto;
+    }
+    $("mcEyebrow").textContent = eyebrow;
+    var s = STATUS[d.status] || STATUS.no_input;
+    $("mStatus").innerHTML = '<span class="mc-pill ' + s[2] + '">' + AUI.esc(t(s[0], s[1])) + '</span>';
+
+    var recipes = Array.isArray(d.recipes) ? d.recipes : [];
+    var cur = null;
+    var laneCounts = { all: recipes.length };
+    var laneOrder = [];
+    recipes.forEach(function (r) {
+      if (r.id === d.recipe) cur = r;
+      var ln = r.lane || "";
+      if (ln) {
+        if (!laneCounts[ln]) laneOrder.push(ln);
+        laneCounts[ln] = (laneCounts[ln] || 0) + 1;
+      }
+    });
+    if (!st.laneInit && cur && cur.lane) {
+      st.lane = cur.lane;
+      st.laneInit = true;
+    }
+    if (st.lane !== "all" && !laneCounts[st.lane]) st.lane = "all";
+
+    var dis = st.busy ? " disabled" : "";
+
+    // A piece hopper also opens one whole pack from the hands or storage.
+    function packRow(p, slot) {
+      if (!p) return "";
+      return '<div class="mc-row">' +
+        '<span class="mc-meta" style="flex:1;min-width:0">' + AUI.esc(fmt(t("pack_has", "%s in hands / storage: %d"), p.label, p.have)) + '</span>' +
+        '<button type="button" class="btn btn--sm" data-load="0" data-pack="1" data-slot="' + slot + '"' + (p.have > 0 && !st.busy ? "" : " disabled") + '>' +
+          AUI.icon("package") + AUI.esc(fmt(t("load_pack", "Load pack (+%d)"), p.n)) +
+        '</button>' +
+      '</div>';
+    }
+
+    // ── LEFT COLUMN: Lane tabs + Compact icon recipe tiles ────────────────
+    var left = '<div class="mc-col">';
+    left += '<div class="mc-hd"><span class="mc-sec">' + AUI.icon("grid-2x2") + AUI.esc(t("recipe", "Recipe")) + '</span>' +
+      '<span class="mc-meta">' + recipes.length + '</span></div>';
+
+    if (laneOrder.length > 0) {
+      left += '<div class="mc-lanes">';
+      left += '<button type="button" class="mc-lane-btn' + (st.lane === "all" ? " is-on" : "") + '" data-lane="all">' +
+        AUI.icon("grid-2x2") + '<span>' + AUI.esc(t("lane_all", "All")) + '</span><span class="mc-lane-cnt">' + laneCounts.all + '</span></button>';
+      laneOrder.forEach(function (ln) {
+        var meta = LANE_META[ln] || { icon: "package", fb: ln };
+        var lbl = t("lane_" + ln, meta.fb);
+        left += '<button type="button" class="mc-lane-btn' + (st.lane === ln ? " is-on" : "") + '" data-lane="' + AUI.esc(ln) + '">' +
+          AUI.icon(meta.icon) + '<span>' + AUI.esc(lbl) + '</span><span class="mc-lane-cnt">' + laneCounts[ln] + '</span></button>';
+      });
+      left += '</div>';
+    }
+
+    left += '<div class="mc-recipe-scroll"><div class="mc-recipes">';
+    recipes.forEach(function (r) {
+      if (st.lane !== "all" && (r.lane || "") !== st.lane) return;
+      var locked = (d.hopper > 0 && d.hopper_item && d.hopper_item !== r.input) ||
+        (d.hopper2 > 0 && d.hopper2_item && d.hopper2_item !== r.input2);
+      var tip = r.label + " (" + (r.input_qty || 1) + " " + r.input_label +
+        (r.input2 ? " + " + (r.input2_qty || 1) + " " + r.input2_label : "") +
+        " → " + (r.output_qty || 1) + ")";
+      if (locked) tip = t("switch_locked", "Empty the hopper first");
+      left += '<button type="button" class="mc-tile' + (r.id === d.recipe ? " is-active" : "") + '" data-recipe="' + AUI.esc(r.id) + '"' +
+        ((locked || st.busy) ? " disabled" : "") + ' title="' + AUI.esc(tip) + '">' +
+        '<span class="mc-tile-ico">' + iconOf(r.output || r.id, r.lane) + '</span>' +
+        '<span class="mc-tile-txt">' +
+          '<span class="mc-tile-name">' + AUI.esc(r.label) + '</span>' +
+          '<span class="mc-tile-sub">' + AUI.esc(compactRatio(r)) + ' · ' + dur(d.piece_sec) + '</span>' +
+        '</span>' +
+        (locked ? '<span class="mc-tile-lock">' + AUI.icon("lock") + '</span>' : '') +
+      '</button>';
+    });
+    left += '</div></div></div>';
+
+    // ── RIGHT COLUMN: Active recipe, Hoppers, Out bin, Operator ───────────
+    var right = '<div class="mc-col mc-col--right">';
+
+    // Active Recipe Hero Card
+    if (cur) {
+      right += '<div class="mc-box mc-box--hero">' +
+        '<div class="mc-hd">' +
+          '<span class="mc-sec">' + iconOf(cur.output || cur.id, cur.lane) + AUI.esc(cur.label) + '</span>' +
+          (d.next_in != null
+            ? '<span class="mc-timer" id="nextLine"></span>'
+            : '<span class="mc-meta">' + AUI.icon("clock") + ' ' + dur(d.piece_sec) + '</span>') +
+        '</div>' +
+        '<div class="mc-flow">' +
+          '<span class="mc-chip">' + iconOf(cur.input, cur.lane) + (cur.input_qty || 1) + '× ' + AUI.esc(cur.input_label) + '</span>' +
+          (cur.input2 ? '<span class="mc-arrow">+</span><span class="mc-chip">' + iconOf(cur.input2, cur.lane) + (cur.input2_qty || 1) + '× ' + AUI.esc(cur.input2_label) + '</span>' : '') +
+          '<span class="mc-arrow">→</span>' +
+          '<span class="mc-chip mc-chip--out">' + iconOf(cur.output || cur.id, cur.lane) + (cur.output_qty || 1) + '× ' + AUI.esc(cur.label) + '</span>' +
+        '</div>' +
+      '</div>';
+    }
+
+    // Hopper 1 + optional Hopper 2
+    var inLabel = d.hopper_label || (cur && cur.input_label) || "";
+    var inCarry = cur && cur.input_carry;
+    var canLoad = cur && (cur.bag == null || cur.bag > 0) && d.hopper < d.hopper_cap;
+    right += '<div class="mc-box">' +
+      '<div class="mc-hd">' +
+        '<span class="mc-sec">' + AUI.icon("package") + AUI.esc(t("hopper", "Hopper")) + '</span>' +
+        (cur && cur.bag != null
+          ? '<span class="mc-have" title="' + AUI.esc(fmt(inCarry ? t("carry_has", "In hands / stash: %d") : t("bag_has", "In your bag: %d"), cur.bag)) + '">' +
+              AUI.icon(inCarry ? "hand" : "backpack") + cur.bag + '</span>'
+          : '') +
+      '</div>' +
+      '<div class="mc-row">' +
+        '<span class="mc-big">' + d.hopper + ' / ' + d.hopper_cap + ' <span class="mc-meta">' + AUI.esc(inLabel) + '</span></span>' +
+        '<span class="mc-acts">' +
+          '<button type="button" class="btn btn--sm" data-load="10" data-slot="1"' + (canLoad && !st.busy ? "" : " disabled") + '>' + AUI.icon("plus") + '10</button>' +
+          '<button type="button" class="btn btn--primary btn--sm" data-load="0" data-slot="1"' + (canLoad && !st.busy ? "" : " disabled") + '>' + AUI.esc(t("load_all", "All")) + '</button>' +
+        '</span>' +
+      '</div>' +
+      '<div class="mc-bar"><i style="width:' + Math.round(100 * d.hopper / Math.max(1, d.hopper_cap)) + '%"></i></div>' +
+      packRow(d.pack, 1);
+
+    if ((cur && cur.input2) || (d.hopper2 || 0) > 0) {
+      var h2 = d.hopper2 || 0;
+      var in2Label = d.hopper2_label || (cur && cur.input2_label) || "";
+      var in2Carry = cur && cur.input2_carry;
+      var canLoad2 = cur && cur.input2 && (cur.bag2 == null || cur.bag2 > 0) && h2 < d.hopper_cap;
+      right += '<div class="mc-split">' +
+        '<div class="mc-hd">' +
+          '<span class="mc-sec">' + AUI.icon("flame") + AUI.esc(t("hopper2", "Hopper 2")) + '</span>' +
+          (cur && cur.bag2 != null
+            ? '<span class="mc-have" title="' + AUI.esc(fmt(in2Carry ? t("carry_has", "In hands / stash: %d") : t("bag_has", "In your bag: %d"), cur.bag2)) + '">' +
+                AUI.icon(in2Carry ? "hand" : "backpack") + cur.bag2 + '</span>'
+            : '') +
+        '</div>' +
+        '<div class="mc-row">' +
+          '<span class="mc-big">' + h2 + ' / ' + d.hopper_cap + ' <span class="mc-meta">' + AUI.esc(in2Label) + '</span></span>' +
+          '<span class="mc-acts">' +
+            '<button type="button" class="btn btn--sm" data-load="10" data-slot="2"' + (canLoad2 && !st.busy ? "" : " disabled") + '>' + AUI.icon("plus") + '10</button>' +
+            '<button type="button" class="btn btn--primary btn--sm" data-load="0" data-slot="2"' + (canLoad2 && !st.busy ? "" : " disabled") + '>' + AUI.esc(t("load_all", "All")) + '</button>' +
+          '</span>' +
+        '</div>' +
+        '<div class="mc-bar"><i style="width:' + Math.round(100 * h2 / Math.max(1, d.hopper_cap)) + '%"></i></div>' +
+        packRow(d.pack2, 2) +
+      '</div>';
+    }
+    right += '</div>';
+
+    // Out bin
+    right += '<div class="mc-box">' +
+      '<div class="mc-hd">' +
+        '<span class="mc-sec">' + AUI.icon("shopping-basket") + AUI.esc(t("out_bin", "Out bin")) + '</span>' +
+        '<span class="mc-have">' + d.out_total + ' / ' + d.out_cap + '</span>' +
+      '</div>';
+    if (!d.outputs || !d.outputs.length) {
+      right += '<p class="mc-meta">' + AUI.esc(t("empty_bin", "Nothing finished yet.")) + '</p>';
+    } else {
+      right += '<div class="mc-out-list">';
+      d.outputs.forEach(function (o) {
+        right += '<div class="mc-out-row">' +
+          '<span class="mc-out-name">' + iconOf(o.id, cur && cur.lane) + '<span>' + o.n + '× ' + AUI.esc(o.label) + '</span></span>' +
+          '<span class="mc-acts">' +
+            '<button type="button" class="btn btn--sm" data-take="' + AUI.esc(o.id) + '" data-n="10"' + dis + '>' + Math.min(10, o.n) + '</button>' +
+            '<button type="button" class="btn btn--primary btn--sm" data-take="' + AUI.esc(o.id) + '" data-n="0"' + dis + '>' + AUI.esc(t("take_all", "All")) + '</button>' +
+          '</span></div>';
+      });
+      right += '</div>';
+    }
+    right += '</div>';
+
+    // Operator bar
+    right += '<div class="mc-box">' +
+      '<div class="mc-hd">' +
+        '<span class="mc-sec">' + AUI.icon("hard-hat") + AUI.esc(t("operator", "Operator")) + '</span>' +
+        '<span class="mc-meta">' + AUI.esc(d.paid_left > 0 ? fmt(t("paid_left", "Paid for %s"), dur(d.paid_left)) : t("not_hired", "Not hired")) + '</span>' +
+      '</div>' +
+      '<div class="mc-row">' +
+        '<span class="mc-meta" style="flex:1;min-width:0">' + AUI.esc(t("wage_note", "")) + '</span>' +
+        '<button type="button" class="btn btn--primary btn--sm" id="btnPay"' + (d.can_pay && !st.busy ? "" : " disabled") + '>' +
+          AUI.icon("banknote") + '<span>' + AUI.esc(fmt(t("pay", "Pay 1 week · %s"), AUI.money(d.wage_cents))) + '</span>' +
+        '</button>' +
+      '</div>' +
+    '</div>';
+
+    right += '</div>';
+
+    $("body").innerHTML = left + right;
+    paintNext();
+  }
+
+  function paintNext() {
+    var el = $("nextLine");
+    if (!el || !st.d) return;
+    var left = Math.max(0, Math.ceil((st.nextAt - Date.now()) / 1000));
+    el.innerHTML = AUI.icon("clock") + '<span>' + AUI.esc(dur(left)) + '</span>';
+  }
+
+  function arm() {
+    if (st.tick) { clearInterval(st.tick); st.tick = null; }
+    if (!st.d || st.d.next_in == null) return;
+    st.nextAt = Date.now() + st.d.next_in * 1000;
+    st.tick = setInterval(function () {
+      paintNext();
+      if (Date.now() >= st.nextAt + 500) {
+        clearInterval(st.tick); st.tick = null;
+        send("machine_refresh");
+      }
+    }, 1000);
+  }
+
+  function hasLoc(d) {
+    return !!(d && d.loc && typeof d.loc === "object" && Object.keys(d.loc).length > 0);
+  }
+
+  window.addEventListener("message", function (ev) {
+    var d = ev && ev.data;
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch (e) { return; } }
+    if (!d || d.type !== "rp_wh_machine") return;
+    if (hasLoc(d) && d.op !== "wh_dock" && d.op !== "balance" && d.op !== "close") {
+      AUI.takeLoc(d);
+      L = d.loc;
+    }
+    try {
+      if (d.op === "close") { st.busy = false; st.laneInit = false; if (st.tick) clearInterval(st.tick); return; }
+      st.d = d;
+      st.busy = false;
+      arm();
+      paint();
+      if (d.err) AUI.toast($("toasts"), String(d.err), "warn");
+      else if (d.ok) AUI.toast($("toasts"), String(d.ok), "ok");
+    } catch (e) {
+      if (window.PanelGuard && window.PanelGuard.fail) window.PanelGuard.fail(e);
+      else throw e;
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "btnClose") { send("close"); return; }
+    if (b.id === "btnPay") { send("machine_pay", { bay: st.d.bay }); return; }
+    if (b.dataset.lane) { st.lane = b.dataset.lane; st.laneInit = true; paint(); return; }
+    if (b.dataset.recipe) { send("machine_recipe", { bay: st.d.bay, recipe: b.dataset.recipe }); return; }
+    if (b.dataset.load != null) { send("machine_load", { bay: st.d.bay, n: Number(b.dataset.load), slot: Number(b.dataset.slot || 1), pack: !!b.dataset.pack }); return; }
+    if (b.dataset.take) { send("machine_take", { bay: st.d.bay, item: b.dataset.take, n: Number(b.dataset.n) }); return; }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.preventDefault(); send("close"); }
+  }, true);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

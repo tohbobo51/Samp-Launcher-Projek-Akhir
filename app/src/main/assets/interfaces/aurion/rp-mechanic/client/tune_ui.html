@@ -1,0 +1,2054 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.mechanic.tune.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom shop</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Separate-view Custom Shop layout:
+     - Top bar: title/owner, centered camera presets, close button
+     - Left panel: categories with icons
+     - Center: unobstructed draggable orbit viewport (car centered)
+     - Bottom bar: horizontal scrollable component preview strip
+     - Right panel: properties inspector + pinned quote & send footer */
+  html, body { background: transparent; overflow: hidden; }
+  .tune-stage {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    --owner: #5a4034;
+    --cat-w: 13.5rem;
+    --prop-w: 20.5rem;
+    --top-h: 3.25rem;
+    --bot-h: 10.25rem;
+    --gap: 0.75rem;
+  }
+  html[data-compact] .tune-stage {
+    --cat-w: 10.5rem;
+    --prop-w: 16.5rem;
+    --top-h: 2.75rem;
+    --bot-h: 8.25rem;
+    --gap: 0.5rem;
+  }
+
+  /* Full-screen orbit area sits BEHIND the floating glass panels so any open
+     pixel around the centered car is draggable to orbit and scrollable to zoom. */
+  .tune-view {
+    position: absolute; inset: 0;
+    pointer-events: auto; cursor: grab; touch-action: none;
+    z-index: 1;
+  }
+  .tune-view.is-drag { cursor: grabbing; }
+  .tune-view-hint {
+    position: absolute; left: 50%; top: calc(var(--top-h) + var(--gap) + 0.5rem);
+    transform: translateX(-50%);
+    margin: 0; padding: 0.25rem 0.75rem;
+    border-radius: var(--r-pill);
+    background: rgba(12, 11, 10, 0.45);
+    font-size: var(--fs-cap); color: var(--text-2);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    white-space: nowrap; pointer-events: none;
+  }
+  html[data-compact] .tune-view-hint { display: none; }
+
+  /* Shared floating glass card styling matching aurion.css tokens */
+  .dock {
+    position: absolute; z-index: 5; pointer-events: auto;
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+    background: var(--panel-bg);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-panel, 0.75rem);
+    box-shadow: 0 0.65rem 2rem rgba(0, 0, 0, 0.50);
+    backdrop-filter: blur(12px);
+    overflow: hidden;
+  }
+
+  /* 1. Top floating bar */
+  .dock--top {
+    top: var(--gap); left: var(--gap); right: var(--gap);
+    height: var(--top-h);
+    flex-direction: row; align-items: center; gap: var(--s-3);
+    padding: 0 var(--s-3);
+  }
+  .top-brand { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+  .top-brand .ph-mark { width: 1.9rem; height: 1.9rem; flex: none; }
+  .top-brand-text { display: flex; flex-direction: column; min-width: 0; }
+  .top-brand-text .ph-eyebrow { margin: 0; font-size: 0.65rem; line-height: 1.1; }
+  .top-brand-text .ph-title { margin: 0; font-size: 0.95rem; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-center {
+    flex: 1; display: flex; justify-content: center; align-items: center; min-width: 0;
+  }
+  .tune-view-bar {
+    display: flex; gap: 0.25rem; padding: 0.2rem;
+    background: var(--ink-2); border: 1px solid var(--line-1); border-radius: var(--r-pill);
+  }
+  .tune-view-bar button {
+    height: 1.85rem; padding: 0 0.75rem; border: 0; border-radius: var(--r-pill);
+    background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-meta); cursor: pointer;
+    white-space: nowrap;
+  }
+  .tune-view-bar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .tune-view-bar button:hover:not([aria-pressed="true"]) { background: var(--ink-3); color: var(--text); }
+  html[data-compact] .tune-view-bar button { height: 1.65rem; padding: 0 0.5rem; font-size: var(--fs-cap); }
+  .top-right { display: flex; align-items: center; gap: var(--s-2); flex: none; }
+  .top-right .ph-meters { margin: 0; }
+
+  /* 2. Left panel — Categories with icons */
+  .dock--left {
+    top: calc(var(--top-h) + var(--gap) * 2);
+    left: var(--gap);
+    bottom: var(--gap);
+    width: var(--cat-w);
+  }
+  .dock-head {
+    display: flex; align-items: center; gap: var(--s-2);
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--line-1);
+    font-size: var(--fs-cap); font-weight: 600; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--text-2); flex: none;
+  }
+  .dock-head svg.i { width: 0.9rem; height: 0.9rem; opacity: 0.8; }
+  .cat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0.4rem; }
+  .cat-scroll .rail-group {
+    padding: 0.5rem 0.5rem 0.2rem;
+    font-size: 0.65rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-3);
+  }
+  .cat-scroll .rail-group:first-child { padding-top: 0.15rem; }
+  .cat-btn {
+    width: 100%; display: flex; align-items: center; gap: 0.55rem;
+    padding: 0.48rem 0.55rem; margin-bottom: 0.15rem;
+    border: 1px solid transparent; border-radius: var(--r-sm, 0.45rem);
+    background: transparent; color: var(--text-2);
+    font: inherit; font-size: var(--fs-meta); text-align: left; cursor: pointer;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .cat-btn:hover { background: var(--ink-3); color: var(--text); }
+  .cat-btn[aria-current="true"] {
+    background: color-mix(in srgb, var(--accent) 16%, var(--ink-2));
+    border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+    color: var(--text); font-weight: 600;
+  }
+  .cat-ic {
+    width: 1.5rem; height: 1.5rem; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 0.35rem; background: var(--ink-3); color: var(--text-2);
+  }
+  .cat-btn[aria-current="true"] .cat-ic { background: var(--accent); color: var(--accent-ink); }
+  .cat-ic svg.i { width: 0.9rem; height: 0.9rem; }
+  .cat-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cat-meta { display: flex; align-items: center; gap: 0.3rem; flex: none; }
+  .cat-count {
+    font-size: 0.68rem; color: var(--text-3); font-variant-numeric: tabular-nums;
+    padding: 0.05rem 0.35rem; border-radius: var(--r-pill); background: var(--ink-2);
+  }
+
+  /* 3. Bottom bar — Component preview horizontal strip */
+  .dock--bottom {
+    left: calc(var(--cat-w) + var(--gap) * 2);
+    right: calc(var(--prop-w) + var(--gap) * 2);
+    bottom: var(--gap);
+    height: var(--bot-h);
+  }
+  .dock--bottom.is-slim { height: 5.5rem; }
+  html[data-compact] .dock--bottom.is-slim { height: 4.75rem; }
+  .bot-head {
+    display: flex; align-items: center; gap: var(--s-2);
+    padding: 0.38rem 0.7rem;
+    border-bottom: 1px solid var(--line-1);
+    flex: none; min-height: 2.05rem;
+  }
+  .bot-title {
+    font-size: var(--fs-cap); font-weight: 600; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-2); white-space: nowrap; flex: none;
+  }
+  .bot-filters {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.25rem;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .bot-filters::-webkit-scrollbar { display: none; }
+  .bot-chip {
+    height: 1.5rem; padding: 0 0.6rem; border: 1px solid var(--line-1); border-radius: var(--r-pill);
+    background: var(--ink-2); color: var(--text-2); font: inherit; font-size: 0.72rem;
+    white-space: nowrap; cursor: pointer; flex: none;
+  }
+  .bot-chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .bot-chip:hover:not([aria-pressed="true"]) { background: var(--ink-3); color: var(--text); }
+  .bot-chip.eng-locked { opacity: 0.55; }
+
+  .bot-strip {
+    flex: 1; min-height: 0;
+    display: flex; align-items: stretch; gap: 0.5rem;
+    padding: 0.48rem 0.65rem;
+    overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+  .comp-card {
+    position: relative;
+    flex: 0 0 8.5rem;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--line-1); border-radius: var(--r-sm, 0.5rem);
+    background: var(--ink-2); color: var(--text);
+    font: inherit; text-align: left; cursor: pointer;
+    transition: border-color 0.12s, background 0.12s, transform 0.1s;
+  }
+  html[data-compact] .comp-card { flex: 0 0 7.2rem; padding: 0.35rem 0.45rem; }
+  .comp-card:hover:not(:disabled) { background: var(--ink-3); border-color: var(--line-2); transform: translateY(-1px); }
+  .comp-card[aria-pressed="true"],
+  .comp-card[aria-selected="true"] {
+    background: color-mix(in srgb, var(--accent) 16%, var(--ink-2));
+    border-color: var(--accent);
+  }
+  .comp-card.is-locked { opacity: 0.72; }
+  .comp-card:disabled { opacity: 0.45; cursor: not-allowed; }
+  .comp-art {
+    width: 100%;
+    height: 3.4rem; display: flex; align-items: center; justify-content: center;
+    border-radius: 0.35rem; background: rgba(0, 0, 0, 0.25); overflow: hidden;
+    margin-bottom: 0.32rem;
+  }
+  html[data-compact] .comp-art { height: 2.5rem; }
+  .comp-art img { max-width: 86%; max-height: 88%; object-fit: contain; }
+  .comp-art.is-glyph svg.i { width: 1.5rem; height: 1.5rem; opacity: 0.55; color: var(--text-2); }
+  .comp-art.is-swatch { border: 1px solid rgba(255,255,255,0.16); }
+  .comp-name {
+    font-size: 0.76rem; font-weight: 600; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .comp-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.25rem;
+    margin-top: 0.2rem; font-size: 0.7rem; color: var(--text-2);
+  }
+  .comp-foot .num { font-variant-numeric: tabular-nums; color: var(--cash); font-weight: 600; }
+  .comp-check {
+    position: absolute; top: 0.3rem; right: 0.3rem;
+    width: 1.1rem; height: 1.1rem; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink);
+    display: none; align-items: center; justify-content: center;
+  }
+  .comp-check svg.i { width: 0.7rem; height: 0.7rem; }
+  .comp-card[aria-pressed="true"] .comp-check,
+  .comp-card[aria-selected="true"] .comp-check { display: inline-flex; }
+  .comp-badge {
+    font-size: 0.62rem; padding: 0.05rem 0.32rem; border-radius: var(--r-pill);
+    background: var(--ink-3); color: var(--text-2); white-space: nowrap;
+  }
+  .comp-badge--accent { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+  .comp-card--slim { flex: 0 0 auto; min-width: 5.5rem; justify-content: center; gap: 0.2rem; }
+  .comp-card--slim .comp-art { height: 1.25rem; margin-bottom: 0.15rem; }
+
+  /* 4. Right panel — Properties & pinned quote footer */
+  .dock--right {
+    top: calc(var(--top-h) + var(--gap) * 2);
+    right: var(--gap);
+    bottom: var(--gap);
+    width: var(--prop-w);
+  }
+  .prop-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0.7rem; }
+  .prop-card {
+    padding: 0.65rem 0.75rem; border-radius: var(--r-sm, 0.5rem);
+    background: var(--ink-2); border: 1px solid var(--line-1);
+    margin-bottom: var(--s-3);
+  }
+  .prop-card-eyebrow { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin: 0 0 0.2rem; }
+  .prop-card-title { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.3rem; }
+  .prop-card-row { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-meta); color: var(--text-2); margin-top: 0.25rem; }
+  .prop-card-row .num { color: var(--cash); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .prop-quick { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+
+  /* Right panel footer (Quote + Send) */
+  .prop-foot {
+    flex: none; padding: 0.65rem 0.75rem;
+    border-top: 1px solid var(--line-1);
+    background: rgba(10, 9, 8, 0.45);
+    display: flex; flex-direction: column; gap: 0.5rem;
+  }
+  .tune-quote {
+    display: grid; grid-template-columns: 1fr auto; gap: 0.18rem 0.5rem;
+    font-size: var(--fs-meta); color: var(--text-2);
+  }
+  .tune-quote .num { font-variant-numeric: tabular-nums; text-align: right; color: var(--text); }
+  .tune-quote .tot-lbl { font-weight: 600; color: var(--text); padding-top: 0.2rem; border-top: 1px solid var(--line-1); }
+  .tune-quote .tot-val { font-weight: 700; color: var(--cash); text-align: right; padding-top: 0.2rem; border-top: 1px solid var(--line-1); font-variant-numeric: tabular-nums; }
+  .prop-foot .btn--lg { width: 100%; height: 2.4rem; }
+  .prop-foot .pf-why { font-size: var(--fs-cap); display: flex; align-items: center; gap: 0.35rem; color: var(--warn); }
+
+  /* Existing look controls (sliders, swatches, segments) */
+  .swatches { display: grid; --cols: 4; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: var(--s-2); }
+  .swatch { width: 100%; align-items: stretch; cursor: pointer; }
+  .swatch-chip {
+    display: block; width: 100%; height: 2rem; aspect-ratio: auto;
+    border-radius: var(--r-2); border: 1px solid rgba(255, 255, 255, 0.22);
+    background: var(--c, var(--ink-3));
+  }
+  .swatch-name { display: block; width: 100%; }
+  #propPanel .seg--fill { flex-wrap: wrap; }
+  #propPanel .seg--fill button { flex: 1 1 30%; min-width: 3.8rem; }
+  html[data-compact] .swatches { grid-template-columns: repeat(auto-fill, minmax(3.1rem, 1fr)); }
+  html[data-compact] .swatch-name { display: block; }
+  .look-sec + .look-sec { margin-top: var(--s-3); }
+  .look-sec > .section-title { margin: var(--s-3) 0 var(--s-2); display: flex; align-items: center; gap: var(--s-2); }
+  .look-sec:first-child > .section-title { margin-top: 0; }
+  .look-actions { margin-left: auto; display: flex; align-items: center; gap: 0.25rem; flex: none; }
+  .look-ctl { display: grid; gap: 0; min-width: 0; }
+  .look-ctl + .look-ctl { margin-top: var(--s-2); }
+  .look-ctl-head { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
+  .look-ctl-name { font-size: var(--fs-meta); color: var(--text-2); }
+  .look-ctl-note { font-size: var(--fs-cap); color: var(--text-3); }
+  .look-ctl-val { margin-left: auto; font-size: var(--fs-meta); font-weight: 600; }
+  .ctl-line { display: flex; align-items: center; gap: var(--s-1); }
+  .ctl-line .btn-icon {
+    width: 1.85rem; height: 1.85rem; flex: none;
+    border: 1px solid var(--line-2); background: var(--ink-3); color: var(--text);
+  }
+  .ctl-line .btn-icon:hover:not(:disabled) { background: var(--ink-4); }
+  .range {
+    flex: 1; min-width: 0; height: 1.85rem; margin: 0;
+    background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer;
+  }
+  .range:disabled { opacity: 0.4; cursor: not-allowed; }
+  .range::-webkit-slider-runnable-track { height: 0.35rem; border-radius: var(--r-pill); background: var(--ink-4); }
+  .range::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 1.1rem; height: 1.1rem; margin-top: -0.375rem;
+    border-radius: 50%; background: var(--accent); border: 2px solid var(--accent-ink);
+  }
+  .range::-moz-range-track { height: 0.35rem; border-radius: var(--r-pill); background: var(--ink-4); }
+  .range::-moz-range-thumb {
+    width: 1.1rem; height: 1.1rem; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--accent-ink);
+  }
+  .look-sub { margin-top: var(--s-2); }
+  .look-sub:first-child { margin-top: 0; }
+  .look-sub-name { display: block; margin-bottom: var(--s-1); font-size: var(--fs-meta); color: var(--text-2); }
+  .look-hint { margin: var(--s-1) 0 0; font-size: var(--fs-cap); color: var(--text-3); }
+  .look-pane-hint { margin: 0 0 var(--s-2); }
+  .look-help { display: flex; align-items: flex-start; gap: var(--s-2); margin: var(--s-2) 0 0; font-size: var(--fs-meta); color: var(--warn); }
+  .look-help svg.i { flex: none; margin-top: 0.0625rem; }
+  .look-same { cursor: pointer; }
+  .wells--zones { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .swatch--stock .swatch-chip {
+    background: linear-gradient(135deg, transparent 44%, var(--danger) 44%, var(--danger) 56%, transparent 56%), var(--ink-3);
+  }
+
+  /* Toasts & dialog host float above everything */
+  .tune-toasts {
+    position: fixed; top: calc(var(--top-h) + var(--gap) * 2); left: 50%;
+    transform: translateX(-50%); z-index: 20; pointer-events: none;
+  }
+
+  /* ADR 043 Design BOM pills & Work Order card */
+  .tune-stage.is-workorder .dock--left,
+  .tune-stage.is-workorder .dock--bottom { display: none; }
+  .tune-stage.is-workorder .dock--right { --prop-w: 22.5rem; }
+  .bom-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.3rem;
+    margin-bottom: 0.25rem;
+  }
+  .bom-pill {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0.28rem 0.5rem; border-radius: var(--r-sm, 0.4rem);
+    background: var(--ink-2); border: 1px solid var(--line-1);
+    font-size: 0.74rem; color: var(--text); font-variant-numeric: tabular-nums;
+  }
+  .bom-pill.is-zero { opacity: 0.4; }
+  .bom-pill .num { font-weight: 700; color: var(--accent); }
+  .wo-comp-table {
+    display: grid; grid-template-columns: 1fr auto auto; gap: 0.28rem 0.6rem;
+    font-size: var(--fs-meta); align-items: center;
+  }
+  .wo-comp-head {
+    font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--text-3); padding-bottom: 0.2rem; border-bottom: 1px solid var(--line-1);
+  }
+  .wo-comp-num { text-align: right; font-variant-numeric: tabular-nums; }
+  .wo-comp-ok { color: var(--ok, #4ade80); font-weight: 700; }
+  .wo-comp-miss { color: var(--danger, #f87171); font-weight: 700; }
+  .wo-price-wrap { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.15rem; }
+  .wo-price-row { display: flex; align-items: center; gap: 0.4rem; }
+  .wo-price-prefix { font-weight: 700; color: var(--cash); font-size: 0.95rem; }
+  .wo-price-input {
+    flex: 1; min-width: 0; height: 2.15rem; padding: 0 0.6rem;
+    border: 1px solid var(--line-2); border-radius: var(--r-sm, 0.45rem);
+    background: var(--ink-2); color: var(--text); font: inherit;
+    font-size: 0.95rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .wo-price-input:focus { outline: none; border-color: var(--accent); }
+  .wo-price-input:disabled { opacity: 0.6; cursor: not-allowed; }
+  .wo-prog {
+    padding: 0.55rem 0.65rem; border-radius: var(--r-sm, 0.45rem);
+    background: var(--ink-2); border: 1px solid var(--accent);
+    display: flex; flex-direction: column; gap: 0.35rem;
+  }
+  .wo-prog-lbl { font-size: var(--fs-meta); font-weight: 600; color: var(--text); }
+  .wo-prog-bar {
+    height: 0.45rem; border-radius: var(--r-pill); background: var(--ink-4); overflow: hidden;
+  }
+  .wo-prog-fill {
+    height: 100%; background: var(--accent); transition: width 0.25s ease;
+  }
+  .paper-miss { color: var(--danger, #f87171); font-weight: 600; }
+  .paper-ok { color: var(--ok, #4ade80); }
+</style>
+</head>
+<body>
+<div class="tune-stage" id="tuneStage" role="dialog" aria-modal="true" aria-labelledby="tuneTitle">
+  <!-- Full-screen orbit area behind floating docks -->
+  <div class="tune-view" id="viewArea">
+    <p class="tune-view-hint" id="viewHint"></p>
+  </div>
+
+  <!-- Top floating bar: shop title, centered camera presets, owner + close -->
+  <header class="dock dock--top">
+    <div class="top-brand">
+      <div class="ph-mark" id="mark"></div>
+      <div class="top-brand-text">
+        <p class="ph-eyebrow" id="eyebrow"></p>
+        <h1 class="ph-title" id="tuneTitle"></h1>
+      </div>
+    </div>
+    <div class="top-center">
+      <div class="tune-view-bar" id="viewBar" role="group"></div>
+    </div>
+    <div class="top-right">
+      <div class="ph-meters" id="meters"></div>
+      <button class="btn-icon ph-close" id="btnClose" type="button" aria-label="Close"></button>
+    </div>
+  </header>
+
+  <!-- Left panel: Categories with icons -->
+  <aside class="dock dock--left" id="catPanel">
+    <div class="dock-head" id="catHead"></div>
+    <nav class="cat-scroll" id="railNav" aria-label="Sections">
+      <div id="rail"></div>
+    </nav>
+  </aside>
+
+  <!-- Bottom bar: Component preview strip -->
+  <section class="dock dock--bottom" id="bottomBar" aria-label="Component preview">
+    <div class="bot-head">
+      <span class="bot-title" id="botTitle"></span>
+      <div class="bot-filters" id="botFilters"></div>
+    </div>
+    <div class="bot-strip" id="botStrip" role="listbox" aria-live="polite"></div>
+  </section>
+
+  <!-- Right panel: Properties + pinned Quote & Send -->
+  <aside class="dock dock--right" id="propPanel">
+    <div class="dock-head" id="propHead"></div>
+    <div class="prop-scroll" id="content" aria-live="polite"></div>
+    <footer class="prop-foot">
+      <div id="pfInfo"></div>
+      <button class="btn btn--primary btn--lg" id="btnSend" type="button"></button>
+    </footer>
+  </aside>
+
+  <div class="toasts tune-toasts" id="toasts" aria-live="polite"></div>
+  <div id="dialogHost"></div>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- look model (stdlib/veh_look.lua, ADR 067) ---------- */
+
+  var GROUPS = {
+    ride: ["ride_f", "ride_r"],
+    camber: ["camber_f", "camber_r"],
+    size: ["radius_f", "radius_r", "rim_f", "rim_r", "width_f", "width_r"],
+    offset: ["offset_f", "offset_r"],
+    rimpaint: ["rim_color", "rim_finish"],
+    caliper: ["caliper"],
+    headlight: ["headlight"],
+    paint: ["paint_finish", "pearl"],
+    tint: ["tint"],
+    neon: ["neon_mode", "neon_color", "neon_intensity", "neon_zones", "neon_speed", "neon_reverse"]
+  };
+  var STOCK = {};
+  var TEXT_KEYS = { rim_finish: 1, paint_finish: 1, neon_mode: 1 };
+
+  var GROUP_LABEL = {
+    ride: ["grp_ride", "Ride height"],
+    camber: ["grp_camber", "Camber"],
+    size: ["grp_size", "Wheel and rim size"],
+    offset: ["grp_offset", "Wheel offset"],
+    rimpaint: ["grp_rimpaint", "Rim paint"],
+    caliper: ["grp_caliper", "Calipers"],
+    headlight: ["grp_headlight", "Headlights"],
+    paint: ["grp_paint", "Paint finish"],
+    tint: ["grp_tint", "Window tint"],
+    neon: ["grp_neon", "Neon"]
+  };
+  var PANE_LABEL = {
+    stance: ["pane_stance", "Stance"],
+    wheelpaint: ["pane_wheelpaint", "Wheel paint"],
+    paint: ["pane_paint", "Paint"],
+    neon: ["pane_neon", "Neon"],
+    lights: ["pane_lights", "Lights"],
+    windows: ["pane_windows", "Windows"],
+    engine: ["pane_engine", "Engine"],
+    backfire: ["pane_backfire", "Backfire"]
+  };
+
+  /* Category icon mapping using aurion_ui.js SVG sprite IDs */
+  var SLOT_ICON = {
+    front_bumper: "car-front",
+    front_bullbar: "car-front",
+    hood: "car-front",
+    vent: "car-front",
+    grille: "car-front",
+    splitter: "car-front",
+    rear_bumper: "car",
+    rear_bullbar: "car",
+    diffuser: "car",
+    spoiler: "car",
+    sideskirt: "car",
+    fenders: "car",
+    roof: "car",
+    mirrors: "car",
+    exhaust: "flame",
+    nitro: "zap",
+    hydraulics: "arrow-up-down",
+    wheels: "circle-dot",
+    lamp_housing: "lightbulb",
+    rollcage: "shield",
+    interior: "armchair"
+  };
+  var PANE_ICON = {
+    stance: "arrow-up-down",
+    wheelpaint: "palette",
+    paint: "palette",
+    neon: "sparkles",
+    lights: "lightbulb",
+    windows: "glasses",
+    engine: "gauge",
+    backfire: "flame"
+  };
+  function iconForPane(it) {
+    if (!it) return "wrench";
+    if (it.slot) {
+      var ic = SLOT_ICON[it.slot.s];
+      return ic && ic !== "armchair" ? ic : "wrench";
+    }
+    return PANE_ICON[it.pane] || "settings-2";
+  }
+
+  var C = {
+    white: 0xF2F2F2, silver: 0xA5A9A7, gunmetal: 0x5B5D5E, black: 0x151515,
+    gold: 0xC9A227, bronze: 0x8C6239, red: 0xC21F2E, orange: 0xE8751A,
+    yellow: 0xE8C21A, green: 0x2FA34B, cyan: 0x00D5E6, blue: 0x2456C7,
+    purple: 0x7B3FD1, pink: 0xE0459B
+  };
+  var FB_COLOR = {
+    white: "White", silver: "Silver", gunmetal: "Gunmetal", black: "Black",
+    gold: "Gold", bronze: "Bronze", red: "Red", orange: "Orange",
+    yellow: "Yellow", green: "Green", cyan: "Cyan", blue: "Blue",
+    purple: "Purple", pink: "Pink"
+  };
+  var RIM_COLORS = ["silver", "gunmetal", "black", "white", "gold", "bronze", "red", "blue", "purple"];
+  var CALIPER_COLORS = ["red", "yellow", "blue", "black", "white", "green", "orange"];
+  var PEARL_COLORS = ["white", "gold", "blue", "pink", "green", "purple"];
+  var NEON_COLORS = ["white", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"];
+
+  var HEADLIGHTS = [
+    { v: 0, key: "light_stock", fb: "Warm white (stock)" },
+    { v: 0xF2F7FF, key: "light_xenon", fb: "Xenon white" },
+    { v: 0x9FD8FF, key: "light_ice", fb: "Ice blue" },
+    { v: C.blue, key: "color_blue", fb: "Blue" },
+    { v: C.yellow, key: "color_yellow", fb: "Yellow" },
+    { v: C.purple, key: "color_purple", fb: "Purple" },
+    { v: C.green, key: "color_green", fb: "Green" },
+    { v: C.red, key: "color_red", fb: "Red" }
+  ];
+  var FINISH = ["gloss", "matte", "metallic", "chrome", "pearl"];
+  var FB_FINISH = { gloss: "Gloss", matte: "Matte", metallic: "Metallic", chrome: "Chrome", pearl: "Pearl" };
+  var MODES = ["off", "solid", "pulse", "strobe", "rainbow"];
+  var LED_MODES = ["flow", "chase", "scanner"];
+  var FB_MODE = { off: "Off", solid: "Solid", pulse: "Pulse", strobe: "Strobe", rainbow: "Rainbow",
+    flow: "Rainbow flow", chase: "Chase", scanner: "Scanner" };
+  var ZONES = [
+    { bit: 1, key: "zone_front", fb: "Front" },
+    { bit: 2, key: "zone_rear", fb: "Rear" },
+    { bit: 4, key: "zone_left", fb: "Left" },
+    { bit: 8, key: "zone_right", fb: "Right" }
+  ];
+  var TINTS = [
+    { v: 0, key: "tint_clear", fb: "Clear" },
+    { v: 0.25, key: "tint_light", fb: "Light" },
+    { v: 0.6, key: "tint_dark", fb: "Dark" },
+    { v: 0.9, key: "tint_limo", fb: "Limo" }
+  ];
+
+  var st = {
+    loading: true,
+    mode: "design",
+    vid: 0,
+    slots: [],
+    w: [],
+    o: [],
+    q: { vb: 0, need: {} },
+    bom: { veh_body_comp: 0, veh_tire_comp: 0, veh_lights_comp: 0, veh_audio_comp: 0 },
+    bomOk: false,
+    fee: 1000,
+    paperHave: 0,
+    wo: null,
+    woPriceStr: "",
+    woPriceDirty: false,
+    installStage: "",
+    installIdx: 0,
+    installTotal: 0,
+    ph: "edit",
+    owner: "",
+    self: false,
+    br: [],
+    ov: 0,
+    lk: {},
+    ng: [],
+    lw: null,
+    eng: null,
+    engO: null,
+    bf: false,
+    bfO: false,
+    engs: null,
+    engv: null,
+    engcv: null,
+    engTier: 1,
+    look: false,
+    sel: "",
+    same: true,
+    brand: 0,
+    rimFocus: 0,
+    hold: {},
+    drag: null,
+    lastToast: "",
+    lastToastAt: 0
+  };
+
+  var artMiss = {};
+
+  function arr(x) { return Array.isArray(x) ? x : []; }
+  function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
+  function num(x) { x = Number(x); return isFinite(x) ? Math.floor(x) : 0; }
+  function val(x, d) { x = Number(x); return isFinite(x) ? x : d; }
+  function str(x) { return typeof x === "string" ? x : ""; }
+  function tr(k, fb) { return AUI.tr(k, fb); }
+  function trf(k, fb) { return AUI.trf.apply(AUI, arguments); }
+
+  function slotById(s) {
+    for (var i = 0; i < st.slots.length; i++) if (st.slots[i].s === s) return st.slots[i];
+    return null;
+  }
+  function slotLabel(s) { return tr("slot_" + s, s); }
+  function inSlot(list, slot) {
+    var parts = slot ? slot.p : [];
+    for (var i = 0; i < parts.length; i++) if (list.indexOf(parts[i].i) >= 0) return parts[i].i;
+    return 0;
+  }
+  function partById(slot, id) {
+    if (!slot || !id) return null;
+    for (var i = 0; i < slot.p.length; i++) if (slot.p[i].i === id) return slot.p[i];
+    return null;
+  }
+  function keyEq(a, b) {
+    if (typeof a === "number" || typeof b === "number") {
+      var x = val(a, NaN), y = val(b, NaN);
+      return isFinite(x) && isFinite(y) && Math.abs(x - y) < 1e-6;
+    }
+    return a === b;
+  }
+  function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  function lookVal(k) {
+    if (hasOwn(st.hold, k)) return st.hold[k];
+    if (st.lw && st.lw[k] != null) return st.lw[k];
+    return STOCK[k];
+  }
+  /* st.rl: how low and how raked this car can stand before its body meets the road, worked out by the server
+     (stdlib/veh_ride.lua) from the fitted parts, the wheel size and the other axle. b = both axles together. */
+  function rideLimit(k) {
+    if (k !== "ride_f" && k !== "ride_r") return null;
+    var lim = isObj(st.rl) ? arr(st.rl[st.same ? "b" : k.slice(-1)]) : [];
+    var lo = val(lim[0], NaN), hi = val(lim[1], NaN);
+    return isFinite(lo) && isFinite(hi) ? [lo, hi] : null;
+  }
+  function rangeFor(k) {
+    var r = st.lk && st.lk[k];
+    if (!isObj(r)) return null;
+    var lo = val(r.lo, NaN), hi = val(r.hi, NaN), step = val(r.st, NaN);
+    var lim = rideLimit(k);
+    if (lim) { lo = Math.max(lo, lim[0]); hi = Math.min(hi, lim[1]); }
+    if (!isFinite(lo) || !isFinite(hi) || !isFinite(step) || step <= 0 || hi < lo) return null;
+    return { lo: lo, hi: hi, st: step };
+  }
+  function clampKey(k, v) {
+    var r = rangeFor(k);
+    if (!r) return v;
+    v = Math.round(v / r.st) * r.st;
+    if (v < r.lo) v = r.lo; else if (v > r.hi) v = r.hi;
+    return Number(v.toFixed(6)) + 0;
+  }
+  function isChanged(g) {
+    for (var i = 0; i < st.ng.length; i++) if (st.ng[i] === g) return true;
+    return false;
+  }
+  /* What a change takes from the mechanic's bag, e.g. "2x Body". Stage names and counts follow server/tune_bom.lua. */
+  var STAGE_FB = { body: "Body", tire: "Tire", lights: "Lights", audio: "Audio" };
+  function needText(stage, n) { return n > 0 ? n + "x " + tr("comp_" + stage, STAGE_FB[stage] || stage) : ""; }
+  function partNeed(slot, p) { return needText(slot === "wheels" ? "tire" : slot === "lamps" ? "lights" : "body", p.k); }
+  function engNeed(tier) { return needText("audio", tier); }
+
+  /* ---------- values in player words ---------- */
+
+  function cm(v) { return String(Math.round(v * 100)) + " cm"; }
+  function cm1(v) { return String(Math.round(v * 1000) / 10) + " cm"; }
+  function deg(v) { return v.toFixed(1) + "\u00B0"; }
+  function pct(v) { return String(Math.round(v * 100)) + "%"; }
+  function spd(v) { return v.toFixed(1) + "\u00D7"; }
+  function fmtVal(k, v) {
+    k = str(k); v = val(v, 0);
+    if (k.indexOf("offset") === 0) return cm1(v);
+    if (k.indexOf("ride") === 0) return cm(v);
+    if (k.indexOf("camber") === 0) return deg(v);
+    if (k.indexOf("radius") === 0 || k.indexOf("width") === 0 || k.indexOf("rim_") === 0) return pct(v);
+    if (k === "tint" || k === "neon_intensity") return pct(v);
+    if (k === "neon_speed") return spd(v);
+    return String(v);
+  }
+  function hex(v) {
+    var s = Math.floor(val(v, 0)).toString(16).toUpperCase();
+    while (s.length < 6) s = "0" + s;
+    return s;
+  }
+  function rgbCss(v) { return "#" + hex(v); }
+
+  /* ---------- categories (Left panel) ---------- */
+
+  var LOOK_GROUPS = {
+    stance: ["ride", "camber", "size", "offset"],
+    wheelpaint: ["rimpaint", "caliper"],
+    paint: ["paint"],
+    neon: ["neon"],
+    lights: ["headlight"],
+    windows: ["tint"]
+  };
+
+  function slotPane(sl) {
+    return {
+      id: "s:" + sl.s,
+      slot: sl,
+      label: sl.s === "wheels" ? tr("pane_rims", "Rims") : slotLabel(sl.s),
+      count: sl.p.length,
+      changed: inSlot(st.w, sl) !== inSlot(st.o, sl)
+    };
+  }
+  function lookPane(p) {
+    var l = PANE_LABEL[p] || [p, p];
+    var groups = LOOK_GROUPS[p] || [], n = 0;
+    for (var i = 0; i < groups.length; i++) if (isChanged(groups[i])) n++;
+    return { id: "l:" + p, pane: p, label: tr(l[0], l[1]), count: n, changed: n > 0 };
+  }
+  function engineChanged() { return str(st.eng) !== str(st.engO); }
+  function enginePane() {
+    return {
+      id: "l:engine", pane: "engine", label: tr("pane_engine", "Engine"),
+      count: 0, changed: engineChanged()
+    };
+  }
+  function backfireChanged() { return !!st.bf !== !!st.bfO; }
+  function backfirePane() {
+    return {
+      id: "l:backfire", pane: "backfire", label: tr("pane_backfire", "Backfire"),
+      count: 0, changed: backfireChanged()
+    };
+  }
+  function panes() {
+    var out = [], body = [], wheels = [], style = [], power = [];
+    st.slots.forEach(function (sl) { if (sl.s !== "wheels") body.push(slotPane(sl)); });
+    var ws = slotById("wheels");
+    if (st.engs && st.engs.cars && st.engs.cars.length) power.push(enginePane());
+    power.push(backfirePane());
+    if (ws) wheels.push(slotPane(ws));
+    if (st.look) {
+      wheels.push(lookPane("stance"));
+      wheels.push(lookPane("wheelpaint"));
+      style.push(lookPane("paint"));
+      style.push(lookPane("neon"));
+      style.push(lookPane("lights"));
+      style.push(lookPane("windows"));
+    }
+    if (body.length) out.push({ key: "rail_body", fb: "Body", items: body });
+    if (wheels.length) out.push({ key: "rail_wheels", fb: "Wheels", items: wheels });
+    if (power.length) out.push({ key: "rail_power", fb: "Power", items: power });
+    if (style.length) out.push({ key: "rail_style", fb: "Style", items: style });
+    return out;
+  }
+  function paneById(id) {
+    var list = panes();
+    for (var i = 0; i < list.length; i++) {
+      for (var n = 0; n < list[i].items.length; n++) if (list[i].items[n].id === id) return list[i].items[n];
+    }
+    return null;
+  }
+  function selected() {
+    var cur = paneById(st.sel);
+    if (cur) return cur;
+    var list = panes();
+    return list.length ? list[0].items[0] : null;
+  }
+
+  /* ---------- static & top chrome ---------- */
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("wrench");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", tr("aria_close", "Close"));
+    $("btnClose").disabled = st.ph === "paying" || st.ph === "installing";
+    $("railNav").setAttribute("aria-label", tr("rail_aria", "Customization sections"));
+    var sub = st.mode === "workorder" ? tr("mode_workorder", "Work order") : tr("mode_design", "Blueprint designer");
+    $("eyebrow").textContent = tr("eyebrow", "Ocean Docks \u00B7 Custom shop");
+    $("tuneTitle").textContent = sub;
+    document.title = sub;
+    $("tuneStage").classList.toggle("is-workorder", st.mode === "workorder");
+    if (st.mode === "workorder") {
+      $("btnSend").textContent = st.self ? tr("wo_install", "Install now") : tr("send", "Send quote");
+    } else {
+      $("btnSend").textContent = tr("print_bp", "Print blueprint");
+    }
+    $("catHead").innerHTML = AUI.icon("grid-2x2") + "<span>" + AUI.esc(tr("cat_head", "Categories")) + "</span>";
+    $("propHead").innerHTML = AUI.icon(st.mode === "workorder" ? "clipboard-list" : "settings-2") +
+      "<span>" + AUI.esc(st.mode === "workorder" ? tr("mode_workorder", "Work order") : tr("prop_head", "Properties")) + "</span>";
+  }
+
+  function paintChrome() {
+    var html = "";
+    if (!st.loading && (st.owner || st.self)) {
+      html += '<div class="meter"><span class="meter-label">' + AUI.esc(tr("owner", "Owner")) +
+        '</span><span class="meter-value">' + AUI.esc(st.self ? tr("owner_self", "You") : st.owner) + "</span></div>";
+    }
+    $("meters").innerHTML = html;
+  }
+
+  /* ---------- left panel: categories with icons ---------- */
+
+  function paintRail() {
+    var el = $("rail");
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 6; i++) sk += '<div class="cat-btn"><span class="skel" style="flex:1;height:1.1rem"></span></div>';
+      el.innerHTML = sk;
+      return;
+    }
+    var cur = selected();
+    var html = "";
+    panes().forEach(function (gr) {
+      html += '<div class="rail-group">' + AUI.esc(tr(gr.key, gr.fb)) + "</div>";
+      gr.items.forEach(function (it) {
+        var active = cur && cur.id === it.id;
+        html += '<button class="cat-btn" type="button" data-pane="' + AUI.esc(it.id) + '" aria-current="' + active + '">' +
+          '<span class="cat-ic">' + AUI.icon(iconForPane(it)) + "</span>" +
+          '<span class="cat-label">' + AUI.esc(it.label) + "</span>" +
+          '<span class="cat-meta">' +
+          (it.changed ? '<span class="dot dot--ok"></span>' : "") +
+          (it.count ? '<span class="cat-count">' + it.count + "</span>" : "") +
+          "</span></button>";
+      });
+    });
+    el.innerHTML = html;
+    var hot = el.querySelector('[aria-current="true"]');
+    if (hot && hot.scrollIntoView) hot.scrollIntoView({ block: "nearest" });
+  }
+
+  /* ---------- bottom bar: component preview strip ---------- */
+
+  function rimArt(id) {
+    if (id < 1200 || artMiss[id]) return '<span class="comp-art is-glyph">' + AUI.icon("circle-dot") + "</span>";
+    var src = AUI.asset("rp-mechanic", "client/images/rims/" + id + ".png");
+    return '<span class="comp-art"><img src="' + AUI.esc(src) + '" alt="" loading="lazy" decoding="async" draggable="false" data-art="' +
+      id + '"></span>';
+  }
+
+  function rimHelpText() {
+    var sl = slotById("wheels");
+    return sl ? vipHelpText(partById(sl, st.rimFocus || inSlot(st.w, sl))) : "";
+  }
+
+  function vipHelpText(row) {
+    if (!row || !(row.v > st.ov)) return "";
+    return AUI.icon("lock", "i--sm") + "<span>" +
+      AUI.esc(trf("vip_preview", "Preview is free. The owner needs VIP level %s to have this part fitted.", row.v)) + "</span>";
+  }
+
+  function paintBottomParts(sl) {
+    var now = inSlot(st.w, sl), was = inSlot(st.o, sl);
+    var off = st.ph === "paying" ? " disabled" : "";
+    var ic = iconForPane({ slot: sl });
+    $("bottomBar").classList.remove("is-slim");
+    $("botTitle").textContent = slotLabel(sl.s);
+    $("botFilters").innerHTML = '<span class="look-hint" style="margin:0">' +
+      AUI.esc(trf("part_count", "%s options", sl.p.length + 1)) + "</span>";
+
+    // Stock card first
+    var html = '<button type="button" class="comp-card" role="option" data-pick="0" aria-selected="' + (now === 0) + '"' + off + ">" +
+      '<span class="comp-check">' + AUI.icon("check") + "</span>" +
+      '<span class="comp-art is-glyph">' + AUI.icon("rotate-ccw") + "</span>" +
+      '<span class="comp-name">' + AUI.esc(tr("stock", "Stock")) + "</span>" +
+      '<span class="comp-foot"><span class="comp-badge">' +
+      AUI.esc(was ? tr("stock_hint", "Remove") : tr("none_fitted", "Factory")) + "</span>" +
+      "</span></button>";
+
+    sl.p.forEach(function (p) {
+      var on = p.i === now, worn = p.i === was, locked = !worn && p.v > st.ov;
+      var badge = worn
+        ? '<span class="comp-badge">' + AUI.esc(tr("installed", "Installed")) + "</span>"
+        : locked
+        ? '<span class="comp-badge comp-badge--accent">' + AUI.esc(tr("vip", "VIP") + " " + p.v) + "</span>"
+        : (on ? '<span class="comp-badge comp-badge--accent">' + AUI.esc(tr("picked", "Picked")) + "</span>" : "<span></span>");
+      html += '<button type="button" class="comp-card' + (locked ? " is-locked" : "") + '" role="option" data-pick="' + p.i + '" aria-selected="' + on + '"' + off + ">" +
+        '<span class="comp-check">' + AUI.icon("check") + "</span>" +
+        '<span class="comp-art is-glyph">' + AUI.icon(ic) + "</span>" +
+        '<span class="comp-name" title="' + AUI.esc(p.n) + '">' + AUI.esc(p.n) + "</span>" +
+        '<span class="comp-foot">' + badge + '<span class="num">' + (worn ? "" : AUI.esc(partNeed(sl.s, p))) + "</span></span></button>";
+    });
+    $("botStrip").innerHTML = html;
+  }
+
+  function paintBottomRims(sl) {
+    var now = inSlot(st.w, sl), was = inSlot(st.o, sl);
+    var off = st.ph === "paying" ? " disabled" : "";
+    $("bottomBar").classList.remove("is-slim");
+    $("botTitle").textContent = tr("pane_rims", "Rims");
+
+    // Brand filter chips in bottom-bar header
+    var chips = '<button type="button" class="bot-chip" data-brand="0" aria-pressed="' + (st.brand === 0) + '">' +
+      AUI.esc(tr("brand_all", "All")) + "</button>" +
+      '<button type="button" class="bot-chip" data-brand="sa" aria-pressed="' + (st.brand === "sa") + '">' +
+      AUI.esc(tr("brand_sa", "GTA SA")) + "</button>";
+    var have = {};
+    sl.p.forEach(function (p) { if (p.b) have[p.b] = true; });
+    st.br.forEach(function (name, i) {
+      var idx = i + 1;
+      if (!have[idx]) return;
+      chips += '<button type="button" class="bot-chip" data-brand="' + idx + '" aria-pressed="' + (st.brand === idx) + '">' +
+        AUI.esc(name) + "</button>";
+    });
+    $("botFilters").innerHTML = chips;
+
+    var rows = sl.p.filter(function (p) {
+      if (st.brand === 0) return true;
+      if (st.brand === "sa") return !p.b;
+      return p.b === st.brand;
+    });
+
+    var html = '<button type="button" class="comp-card" role="option" data-pick="0" aria-selected="' + (now === 0) + '"' + off + ">" +
+      '<span class="comp-check">' + AUI.icon("check") + "</span>" +
+      '<span class="comp-art is-glyph">' + AUI.icon("rotate-ccw") + "</span>" +
+      '<span class="comp-name">' + AUI.esc(tr("stock", "Stock")) + "</span>" +
+      '<span class="comp-foot"><span class="comp-badge">' + AUI.esc(was ? tr("stock_hint", "Remove") : tr("none_fitted", "Factory")) + "</span>" +
+      "</span></button>";
+
+    rows.forEach(function (p) {
+      var on = p.i === now, worn = p.i === was, locked = p.v > st.ov;
+      var badge = "";
+      if (locked) badge = '<span class="comp-badge comp-badge--accent">' + AUI.esc(tr("vip", "VIP") + " " + p.v) + "</span>";
+      else if (worn) badge = '<span class="comp-badge">' + AUI.esc(tr("installed", "Installed")) + "</span>";
+      else if (on) badge = '<span class="comp-badge comp-badge--accent">' + AUI.esc(tr("picked", "Picked")) + "</span>";
+      html += '<button type="button" class="comp-card' + (locked ? " is-locked" : "") + '" role="option" data-pick="' + p.i +
+        '" data-rim="' + p.i + '" aria-pressed="' + on + '"' + off + ">" +
+        '<span class="comp-check">' + AUI.icon("check") + "</span>" + rimArt(p.i) +
+        '<span class="comp-name" title="' + AUI.esc(p.n) + '">' + AUI.esc(p.n) + "</span>" +
+        '<span class="comp-foot">' + (badge || "<span></span>") +
+        '<span class="num">' + (worn ? "" : AUI.esc(partNeed(sl.s, p))) + "</span></span></button>";
+    });
+    $("botStrip").innerHTML = html;
+  }
+
+  function engTiers() { return (st.engs && st.engs.tiers) || []; }
+  function engCars() { return (st.engs && st.engs.cars) || []; }
+  function engTierVip(ti) { return num(arr(st.engv)[ti - 1]) || 4; }
+  function engCarVip(name) { return num(st.engcv && st.engcv[name]) || 0; }
+  function engParse(name) {
+    var s = str(name);
+    var i = s.lastIndexOf(" ");
+    if (i < 1) return null;
+    var car = s.slice(0, i), tier = s.slice(i + 1);
+    var cars = engCars(), tiers = engTiers();
+    var ci = 0, ti = 0;
+    for (var a = 1; a <= cars.length; a++) if (cars[a - 1] === car) ci = a;
+    for (var b = 1; b <= tiers.length; b++) if (tiers[b - 1] === tier) ti = b;
+    return ci && ti ? { car: ci, tier: ti } : null;
+  }
+  function revEngine(name) {
+    AUI.post({
+      event: "ui_message",
+      name: "rp.mechanic.tune.rev",
+      payload: JSON.stringify({ name: str(name), vid: num(st.vid) })
+    });
+  }
+  function pickEngine(car, tier) {
+    if (st.loading || st.ph === "paying" || st.ph === "installing") return;
+    var ci = num(car), ti = num(tier);
+    AUI.rpc("rp.mechanic.tune", { op: "eng", car: ci, tier: ti });
+    if (ci > 0) {
+      var cname = engCars()[ci - 1], tname = engTiers()[ti - 1];
+      if (cname && tname) revEngine(cname + " " + tname);
+    } else {
+      revEngine("");
+    }
+  }
+  function setEngTier(ti) {
+    if (!engTiers()[ti - 1]) return;
+    if (engTierVip(ti) > num(st.ov)) {
+      AUI.toast($("toasts"), trf("eng_locked", "VIP %s", engTierVip(ti)), "danger");
+      return;
+    }
+    st.engTier = ti;
+    var cur = engParse(st.eng);
+    if (cur) { pickEngine(cur.car, ti); return; }
+    paintPanels();
+  }
+
+  function pickBackfire(on) {
+    if (st.loading || st.ph === "paying" || st.ph === "installing") return;
+    AUI.rpc("rp.mechanic.tune", { op: "backfire", on: on ? 1 : 0 });
+  }
+
+  function paintBottomBackfire() {
+    var off = st.ph === "paying" ? " disabled" : "";
+    var on = !!st.bf;
+    var orig = !!st.bfO;
+    $("bottomBar").classList.add("is-slim");
+    $("botTitle").textContent = tr("bf_title", "Exhaust Backfire");
+    $("botFilters").innerHTML = '<span class="look-hint" style="margin:0">' +
+      AUI.esc(tr("bf_cost", "1x Audio Component (no VIP required)")) + "</span>";
+    var html = '<button type="button" class="comp-card comp-card--slim" role="option" data-bf="0" aria-selected="' + !on + '"' + off + ">" +
+      '<span class="comp-check">' + AUI.icon("check") + "</span>" +
+      '<span class="comp-name">' + AUI.esc(tr("bf_off", "Backfire: Off")) + "</span>" +
+      '<span class="comp-foot"><span class="comp-badge">' + AUI.esc(!orig ? tr("bf_stock", "Stock") : tr("look_stock", "Remove")) + "</span><span></span></span></button>" +
+      '<button type="button" class="comp-card comp-card--slim" role="option" data-bf="1" aria-selected="' + on + '"' + off + ">" +
+      '<span class="comp-check">' + AUI.icon("check") + "</span>" +
+      '<span class="comp-name">' + AUI.esc(tr("bf_on", "Backfire: On")) + "</span>" +
+      '<span class="comp-foot"><span class="comp-badge' + (orig ? " comp-badge--accent" : "") + '">' +
+      AUI.esc(orig ? tr("bf_fitted", "Fitted") : "1x Audio") + "</span><span></span></span></button>";
+    $("botStrip").innerHTML = html;
+  }
+
+  function paintBottomEngine() {
+    var tiers = engTiers(), cars = engCars();
+    var cur = engParse(st.eng);
+    var ov = num(st.ov);
+    var off = st.ph === "paying" ? " disabled" : "";
+    $("bottomBar").classList.remove("is-slim");
+    $("botTitle").textContent = tr("pane_engine", "Engine");
+
+    var chips = "";
+    tiers.forEach(function (name, i) {
+      var ti = i + 1, need = engTierVip(ti), locked = need > ov;
+      chips += '<button type="button" class="bot-chip' + (locked ? " eng-locked" : "") + '" data-tier="' + ti +
+        '" aria-pressed="' + (st.engTier === ti) + '">' + AUI.esc(name) +
+        (locked ? " · VIP " + need : "") + "</button>";
+    });
+    $("botFilters").innerHTML = chips;
+
+    var html = '<button type="button" class="comp-card" role="option" data-eng="0" aria-selected="' + !cur + '"' + off + ">" +
+      '<span class="comp-check">' + AUI.icon("check") + "</span>" +
+      '<span class="comp-art is-glyph">' + AUI.icon("rotate-ccw") + "</span>" +
+      '<span class="comp-name">' + AUI.esc(tr("eng_stock", "SA engine (stock)")) + "</span>" +
+      '<span class="comp-foot"><span class="comp-badge">' + AUI.esc(tr("eng_sa_tag", "stock")) + "</span><span></span></span></button>";
+
+    cars.forEach(function (name, i) {
+      var ci = i + 1, on = !!cur && cur.car === ci;
+      var cv = engCarVip(name), locked = cv > ov;
+      var badge = on
+        ? '<span class="comp-badge comp-badge--accent">' + AUI.esc(tr("eng_current", "Fitted")) + "</span>"
+        : (cv > 0 ? '<span class="comp-badge">' + AUI.esc("VIP " + cv) + "</span>" : "<span></span>");
+      html += '<button type="button" class="comp-card' + (locked ? " eng-locked" : "") + '" role="option" data-eng="' + ci + '" aria-selected="' + on + '"' + off + ">" +
+        '<span class="comp-check">' + AUI.icon("check") + "</span>" +
+        '<span class="comp-art is-glyph">' + AUI.icon("gauge") + "</span>" +
+        '<span class="comp-name" title="' + AUI.esc(name) + '">' + AUI.esc(name) + "</span>" +
+        '<span class="comp-foot">' + badge +
+        '<span class="num">' + AUI.esc(engNeed(st.engTier)) + "</span></span></button>";
+    });
+    $("botStrip").innerHTML = html;
+  }
+
+  /* Quick-pick strip in the bottom bar when a Look/Properties pane is selected */
+  function paintBottomLook(pane) {
+    var off = st.ph === "paying" ? " disabled" : "";
+    $("bottomBar").classList.add("is-slim");
+    var lab = PANE_LABEL[pane] || [pane, pane];
+    $("botTitle").textContent = tr(lab[0], lab[1]);
+    $("botFilters").innerHTML = '<span class="look-hint" style="margin:0">' +
+      AUI.esc(tr("look_quick_hint", "Quick presets — fine-tune in Properties on the right")) + "</span>";
+
+    var html = "";
+    if (pane === "paint") {
+      var cur = str(lookVal("paint_finish"));
+      FINISH.forEach(function (v) {
+        html += '<button type="button" class="comp-card comp-card--slim" data-k="paint_finish" data-v="' + v +
+          '" aria-pressed="' + (cur === v) + '"' + off + '><span class="comp-name">' +
+          AUI.esc(tr("finish_" + v, FB_FINISH[v])) + "</span></button>";
+      });
+    } else if (pane === "windows") {
+      var tv = val(lookVal("tint"), 0);
+      TINTS.forEach(function (t) {
+        html += '<button type="button" class="comp-card comp-card--slim" data-k="tint" data-v="' + t.v +
+          '" aria-pressed="' + keyEq(tv, t.v) + '"' + off + '><span class="comp-name">' +
+          AUI.esc(tr(t.key, t.fb)) + '</span><span class="comp-foot"><span>' + pct(t.v) + "</span></span></button>";
+      });
+    } else if (pane === "lights") {
+      var hv = num(lookVal("headlight"));
+      HEADLIGHTS.forEach(function (h) {
+        var css = h.v ? rgbCss(h.v) : "radial-gradient(circle at 50% 38%, #fff8e6, #ffdca6 58%, #c2a273)";
+        html += '<button type="button" class="comp-card comp-card--slim" data-k="headlight" data-v="' + h.v +
+          '" aria-pressed="' + (hv === h.v) + '"' + off + '><span class="comp-art is-swatch" style="background:' + css +
+          '"></span><span class="comp-name">' + AUI.esc(tr(h.key, h.fb)) + "</span></button>";
+      });
+    } else if (pane === "neon") {
+      var nm = str(lookVal("neon_mode"));
+      MODES.concat(LED_MODES).forEach(function (m) {
+        html += '<button type="button" class="comp-card comp-card--slim" data-k="neon_mode" data-v="' + m +
+          '" aria-pressed="' + (nm === m) + '"' + off + '><span class="comp-name">' +
+          AUI.esc(tr("mode_" + m, FB_MODE[m])) + "</span></button>";
+      });
+    } else if (pane === "wheelpaint") {
+      var rc = num(lookVal("rim_color"));
+      html += '<button type="button" class="comp-card comp-card--slim" data-k="rim_color" data-v="0" aria-pressed="' + (rc === 0) + '"' + off +
+        '><span class="comp-name">' + AUI.esc(tr("stock", "Stock")) + "</span></button>";
+      RIM_COLORS.forEach(function (cn) {
+        var rgb = C[cn];
+        html += '<button type="button" class="comp-card comp-card--slim" data-k="rim_color" data-v="' + rgb +
+          '" aria-pressed="' + (rc === rgb) + '"' + off + '><span class="comp-art is-swatch" style="background:' + rgbCss(rgb) +
+          '"></span><span class="comp-name">' + AUI.esc(tr("color_" + cn, FB_COLOR[cn])) + "</span></button>";
+      });
+    } else if (pane === "stance") {
+      // Quick camera & reset shortcuts for Stance
+      html += '<button type="button" class="comp-card comp-card--slim" data-look-reset="ride" data-to="stock"' + off +
+        '><span class="comp-name">' + AUI.esc(tr("grp_ride", "Ride height") + " · Stock") + "</span></button>" +
+        '<button type="button" class="comp-card comp-card--slim" data-look-reset="camber" data-to="stock"' + off +
+        '><span class="comp-name">' + AUI.esc(tr("grp_camber", "Camber") + " · Stock") + "</span></button>" +
+        '<button type="button" class="comp-card comp-card--slim" data-look-reset="size" data-to="stock"' + off +
+        '><span class="comp-name">' + AUI.esc(tr("grp_size", "Wheel size") + " · Stock") + "</span></button>" +
+        '<button type="button" class="comp-card comp-card--slim" data-look-reset="offset" data-to="stock"' + off +
+        '><span class="comp-name">' + AUI.esc(tr("grp_offset", "Offset") + " · Stock") + "</span></button>";
+    }
+    $("botStrip").innerHTML = html;
+  }
+
+  /* ---------- right panel: properties inspector ---------- */
+
+  function actionsHtml(g) {
+    var changed = isChanged(g);
+    var off = st.ph === "paying" ? " disabled" : "";
+    var html = '<span class="look-actions">';
+    if (changed) {
+      var need = arr(st.q.need[g]);
+      html += (need.length ? '<span class="badge badge--accent num">' + AUI.esc(needText(str(need[0]), num(need[1]))) + "</span>" : "") +
+        '<button type="button" class="btn btn--sm btn--ghost" data-look-reset="' + g + '" data-to="original"' + off + ">" +
+        AUI.esc(tr("look_original", "Original")) + "</button>";
+    }
+    html += '<button type="button" class="btn btn--sm btn--ghost" data-look-reset="' + g + '" data-to="stock"' + off + ">" +
+      AUI.esc(tr("look_stock", "Stock")) + "</button></span>";
+    return html;
+  }
+
+  function section(g, body) {
+    var lab = GROUP_LABEL[g] || [g, g];
+    return '<div class="look-sec"><div class="section-title">' + AUI.esc(tr(lab[0], lab[1])) +
+      actionsHtml(g) + "</div>" + body + "</div>";
+  }
+
+  var CTL_NAME = {
+    grp_ride: "Ride height",
+    grp_camber: "Camber",
+    grp_offset: "Wheel offset",
+    ctl_size: "Wheel size",
+    ctl_width: "Width",
+    ctl_rim_size: "Rim size",
+    grp_tint: "Window tint"
+  };
+  function ctlName(key) { return key ? tr(key, CTL_NAME[key] || key) : ""; }
+
+  function ctl(k, link, name, aria) {
+    var r = rangeFor(k);
+    if (!r) return "";
+    var v = clampKey(k, val(lookVal(k), r.lo));
+    var off = st.ph === "paying" ? " disabled" : "";
+    var note = "";
+    if (link) {
+      var rv = val(lookVal(link), r.lo);
+      if (!keyEq(v, rv)) {
+        note = '<span class="look-ctl-note">' + AUI.esc(trf("rear_value", "Rear: %s", fmtVal(link, rv))) + "</span>";
+      }
+    }
+    var a = aria || name || k;
+    var lab = name ? '<span class="look-ctl-name">' + AUI.esc(name) + "</span>" : "";
+    return '<div class="look-ctl">' +
+      '<div class="look-ctl-head">' + lab + note +
+      '<span class="look-ctl-val num" data-val="' + k + '">' + AUI.esc(fmtVal(k, v)) + "</span></div>" +
+      '<div class="ctl-line">' +
+      '<button type="button" class="btn-icon" data-step="' + k + '"' + (link ? ' data-link="' + link + '"' : "") +
+      ' data-dir="-1" aria-label="' + AUI.esc(a + " \u2212") + '"' + off + ">" + AUI.icon("minus") + "</button>" +
+      '<input class="range" type="range" data-k="' + k + '"' + (link ? ' data-link="' + link + '"' : "") +
+      ' min="' + r.lo + '" max="' + r.hi + '" step="' + r.st + '" value="' + v + '" aria-label="' +
+      AUI.esc(a) + '"' + off + ">" +
+      '<button type="button" class="btn-icon" data-step="' + k + '"' + (link ? ' data-link="' + link + '"' : "") +
+      ' data-dir="1" aria-label="' + AUI.esc(a + " +") + '"' + off + ">" + AUI.icon("plus") + "</button>" +
+      "</div>" +
+      (rideLimit(k) && v <= r.lo && r.lo > val(st.lk[k].lo, r.lo)
+        ? '<p class="look-hint">' + AUI.esc(tr("ride_floor", "Any lower and the body would touch the road.")) + "</p>" : "") +
+      "</div>";
+  }
+
+  function axleCtl(prefix, nameKey, ariaKey) {
+    var name = ctlName(nameKey);
+    var aria = ctlName(ariaKey);
+    if (st.same) return ctl(prefix + "_f", prefix + "_r", name, aria);
+    var f = tr("axle_front", "Front"), r = tr("axle_rear", "Rear");
+    return ctl(prefix + "_f", "", (name ? name + " \u00B7 " : "") + f, aria + " " + f) +
+      ctl(prefix + "_r", "", (name ? name + " \u00B7 " : "") + r, aria + " " + r);
+  }
+
+  function sameRow() {
+    return '<label class="row look-same" for="sameAxles">' +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(tr("same_link", "Same front and rear")) +
+      "</span></div>" +
+      '<span class="switch"><input type="checkbox" id="sameAxles"' + (st.same ? " checked" : "") +
+      "><span></span></span></label>";
+  }
+
+  function seg(k, values, keyOf, fbOf) {
+    var cur = str(lookVal(k));
+    var off = st.ph === "paying" ? " disabled" : "";
+    var html = '<div class="seg seg--fill" role="group">';
+    values.forEach(function (v) {
+      html += '<button type="button" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + (cur === v) + '"' + off + ">" +
+        AUI.esc(tr(keyOf(v), fbOf[v])) + "</button>";
+    });
+    return html + "</div>";
+  }
+
+  function swatches(k, names, withStock) {
+    var cur = num(lookVal(k));
+    var off = st.ph === "paying" ? " disabled" : "";
+    var html = '<div class="swatches" role="listbox">';
+    if (withStock) {
+      html += '<button type="button" class="swatch swatch--stock" data-k="' + k + '" data-v="0" aria-pressed="' +
+        (cur === 0) + '"' + off + '><span class="swatch-chip"></span><span class="swatch-name">' +
+        AUI.esc(tr("stock", "Stock")) + "</span></button>";
+    }
+    names.forEach(function (name) {
+      var rgb = C[name];
+      html += '<button type="button" class="swatch" data-k="' + k + '" data-v="' + rgb + '" aria-pressed="' +
+        (cur === rgb) + '"' + off + '><span class="swatch-chip" style="--c:' + rgbCss(rgb) +
+        '"></span><span class="swatch-name">' + AUI.esc(tr("color_" + name, FB_COLOR[name] || name)) +
+        "</span></button>";
+    });
+    return html + "</div>";
+  }
+
+  function stanceHtml() {
+    var html = sameRow();
+    html += section("ride", axleCtl("ride", "", "grp_ride"));
+    html += section("camber", axleCtl("camber", "", "grp_camber"));
+    html += section("size", axleCtl("radius", "ctl_size", "ctl_size") + axleCtl("rim", "ctl_rim_size", "ctl_rim_size") +
+      axleCtl("width", "ctl_width", "ctl_width"));
+    html += section("offset", axleCtl("offset", "", "grp_offset"));
+    return html;
+  }
+
+  function wheelpaintHtml() {
+    var body = '<div class="look-sub"><span class="look-sub-name">' + AUI.esc(tr("ctl_rim_colour", "Rim colour")) +
+      "</span>" + swatches("rim_color", RIM_COLORS, true) + "</div>" +
+      '<div class="look-sub"><span class="look-sub-name">' + AUI.esc(tr("ctl_rim_finish", "Rim finish")) +
+      "</span>" + seg("rim_finish", FINISH, function (v) { return "finish_" + v; }, FB_FINISH) + "</div>";
+    return section("rimpaint", body) + section("caliper", swatches("caliper", CALIPER_COLORS, true));
+  }
+
+  function paintHtml() {
+    var body = seg("paint_finish", FINISH, function (v) { return "finish_" + v; }, FB_FINISH);
+    if (str(lookVal("paint_finish")) === "pearl") {
+      body += '<div class="look-sub"><span class="look-sub-name">' + AUI.esc(tr("ctl_pearl", "Pearl tint")) +
+        "</span>" + swatches("pearl", PEARL_COLORS, false) + "</div>";
+    }
+    return section("paint", body);
+  }
+
+  function zoneWells() {
+    var zones = num(lookVal("neon_zones"));
+    var off = st.ph === "paying" ? " disabled" : "";
+    var html = '<div class="wells wells--zones">';
+    ZONES.forEach(function (z) {
+      var on = (zones & z.bit) !== 0;
+      var only = on && (zones & ~z.bit) === 0;
+      html += '<button type="button" class="well" data-zone="' + z.bit + '" aria-pressed="' + on + '"' +
+        (off || only ? " disabled" : "") + '><span class="well-label">' + AUI.esc(tr(z.key, z.fb)) +
+        "</span></button>";
+    });
+    return html + "</div>";
+  }
+
+  function neonHtml() {
+    var mode = str(lookVal("neon_mode"));
+    var moving = LED_MODES.indexOf(mode) >= 0;
+    var ownColour = mode === "rainbow" || mode === "flow";
+    var off = st.ph === "paying" ? " disabled" : "";
+    var modeKey = function (v) { return "mode_" + v; };
+    var body = '<div class="look-sub">' + seg("neon_mode", MODES, modeKey, FB_MODE) + "</div>" +
+      '<div class="look-sub"><span class="look-sub-name">' + AUI.esc(tr("led_modes", "Moving LED")) + "</span>" +
+      seg("neon_mode", LED_MODES, modeKey, FB_MODE) + "</div>";
+    if (!ownColour) {
+      body += '<div class="look-sub"><span class="look-sub-name">' + AUI.esc(tr("ctl_colour", "Colour")) + "</span>" +
+        swatches("neon_color", NEON_COLORS, false) + "</div>";
+    }
+    body += ctl("neon_intensity", "", tr("ctl_brightness", "Brightness"));
+    if (mode === "pulse" || mode === "strobe" || mode === "rainbow" || moving) {
+      body += ctl("neon_speed", "", tr("ctl_speed", "Speed"));
+    }
+    if (moving) {
+      body += '<label class="row look-same" for="neonReverse">' +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(tr("ctl_reverse", "Reverse direction")) +
+        "</span></div>" +
+        '<span class="switch"><input type="checkbox" id="neonReverse"' + (lookVal("neon_reverse") ? " checked" : "") +
+        off + "><span></span></span></label>";
+    }
+    body += '<div class="look-sub"><span class="look-sub-name">' + AUI.esc(tr("ctl_zones", "Sides")) + "</span>" +
+      zoneWells() + '<p class="look-hint">' + AUI.esc(tr("zones_hint", "At least one side stays on.")) + "</p></div>";
+    return section("neon", body);
+  }
+
+  function lightsHtml() {
+    var cur = num(lookVal("headlight"));
+    var off = st.ph === "paying" ? " disabled" : "";
+    var html = '<div class="swatches" role="listbox">';
+    HEADLIGHTS.forEach(function (h) {
+      var css = h.v ? rgbCss(h.v) : "radial-gradient(circle at 50% 38%, #fff8e6, #ffdca6 58%, #c2a273)";
+      html += '<button type="button" class="swatch" data-k="headlight" data-v="' + h.v + '" aria-pressed="' +
+        (cur === h.v) + '"' + off + '><span class="swatch-chip" style="--c:' + css +
+        '"></span><span class="swatch-name">' + AUI.esc(tr(h.key, h.fb)) + "</span></button>";
+    });
+    return section("headlight", html + "</div>");
+  }
+
+  function windowsHtml() {
+    var body = ctl("tint", "", "", tr("grp_tint", "Window tint")) +
+      '<div class="look-sub"><div class="seg seg--fill" role="group">' +
+      TINTS.map(function (t) {
+        var off = st.ph === "paying" ? " disabled" : "";
+        return '<button type="button" data-k="tint" data-v="' + t.v + '" aria-pressed="' +
+          keyEq(val(lookVal("tint"), 0), t.v) + '"' + off + ">" + AUI.esc(tr(t.key, t.fb)) + "</button>";
+      }).join("") + "</div></div>";
+    return section("tint", body);
+  }
+
+  function paintPropPart(sl) {
+    var now = inSlot(st.w, sl), was = inSlot(st.o, sl);
+    var pNow = partById(sl, now), pWas = partById(sl, was);
+    var off = st.ph === "paying" ? " disabled" : "";
+    var status = now === was
+      ? (now ? tr("installed", "On the car") : tr("none_fitted", "Factory stock"))
+      : (now ? tr("picked", "Previewing change") : tr("stock_hint", "Removing part"));
+    var need = now !== was && pNow ? partNeed(sl.s, pNow) : "";
+
+    var html = '<div class="prop-card">' +
+      '<p class="prop-card-eyebrow">' + AUI.esc(slotLabel(sl.s)) + "</p>" +
+      '<p class="prop-card-title">' + AUI.esc(pNow ? pNow.n : tr("stock", "Stock")) + "</p>" +
+      '<div class="prop-card-row"><span>' + AUI.esc(tr("prop_status", "Status")) + "</span><span>" + AUI.esc(status) + "</span></div>" +
+      (pWas && pWas.i !== now
+        ? '<div class="prop-card-row"><span>' + AUI.esc(tr("prop_was", "Currently fitted")) + "</span><span>" + AUI.esc(pWas.n) + "</span></div>"
+        : "") +
+      '<div class="prop-card-row"><span>' + AUI.esc(tr("bom_title", "Required components")) + '</span><span class="num">' +
+      (AUI.esc(need) || "—") + "</span></div>";
+
+    if (now !== was) {
+      html += '<div class="prop-quick"><button type="button" class="btn btn--sm btn--ghost" data-pick="' + was + '"' + off + ">" +
+        AUI.esc(tr("look_original", "Original")) + "</button>" +
+        (now !== 0 ? '<button type="button" class="btn btn--sm btn--ghost" data-pick="0"' + off + ">" +
+          AUI.esc(tr("look_stock", "Stock")) + "</button>" : "") + "</div>";
+    }
+    html += "</div>";
+
+    if (sl.s !== "wheels" && now !== was) {
+      var vipHelp = vipHelpText(pNow);
+      if (vipHelp) html += '<p class="look-help">' + vipHelp + "</p>";
+    }
+    if (sl.s === "wheels") {
+      var help = rimHelpText();
+      html += '<p class="look-help" id="rimHelp"' + (help ? "" : " hidden") + ">" + help + "</p>";
+      if (st.look) {
+        // Surface wheel paint & stance quick links right inside the Properties panel
+        html += '<div class="section-title" style="margin-top:var(--s-3)">' + AUI.esc(tr("prop_related", "Wheel properties")) + "</div>" +
+          '<div class="prop-quick">' +
+          '<button type="button" class="btn btn--sm btn--ghost" data-pane="l:stance">' + AUI.icon("arrow-up-down", "i--sm") + " " + AUI.esc(tr("pane_stance", "Stance")) + "</button>" +
+          '<button type="button" class="btn btn--sm btn--ghost" data-pane="l:wheelpaint">' + AUI.icon("palette", "i--sm") + " " + AUI.esc(tr("pane_wheelpaint", "Wheel paint")) + "</button>" +
+          "</div>";
+      }
+    } else if (st.look) {
+      html += '<p class="look-hint">' + AUI.esc(tr("part_pick_hint", "Pick a component from the bottom bar. Drag the car to inspect.")) + "</p>";
+    }
+    $("content").innerHTML = html;
+  }
+
+  function paintPropBackfire() {
+    var on = !!st.bf;
+    var orig = !!st.bfO;
+    var off = st.ph === "paying" ? " disabled" : "";
+    var html = '<div class="prop-card">' +
+      '<p class="prop-card-eyebrow">' + AUI.esc(tr("pane_backfire", "Backfire")) + "</p>" +
+      '<p class="prop-card-title">' + AUI.esc(on ? tr("bf_on", "Backfire: On") : tr("bf_off", "Backfire: Off")) + "</p>" +
+      '<div class="prop-card-row"><span>' + AUI.esc(tr("bf_status", "Current car")) + "</span><span>" +
+      AUI.esc(orig ? tr("bf_fitted", "Fitted") : tr("bf_stock", "Stock")) + "</span></div>" +
+      '<div class="prop-card-row"><span>' + AUI.esc(tr("bom_title", "Required components")) + "</span><span>" +
+      AUI.esc(on && !orig ? needText("audio", 1) : "—") + "</span></div>";
+    if (on !== orig) {
+      html += '<div class="prop-quick">' +
+        '<button type="button" class="btn btn--sm btn--ghost" data-bf="' + (orig ? "1" : "0") + '"' + off + ">" +
+        AUI.esc(tr("look_original", "Original")) + "</button></div>";
+    }
+    html += '</div><p class="look-hint">' + AUI.esc(tr("bf_hint", "Adds exhaust crackle pops and flame flashes on throttle lift and hard upshifts.")) + "</p>";
+    $("content").innerHTML = html;
+  }
+
+  function paintPropEngine() {
+    var cur = engParse(st.eng);
+    var ov = num(st.ov);
+    var off = st.ph === "paying" ? " disabled" : "";
+    var html = '<div class="prop-card">' +
+      '<p class="prop-card-eyebrow">' + AUI.esc(tr("pane_engine", "Engine sound")) + "</p>" +
+      '<p class="prop-card-title">' + AUI.esc(st.eng || tr("eng_stock", "SA engine (stock)")) + "</p>" +
+      '<div class="prop-card-row"><span>' + AUI.esc(tr("eng_vip_lbl", "Owner VIP")) + "</span><span>VIP " + ov + "</span></div>" +
+      '<div class="prop-card-row"><span>' + AUI.esc(tr("eng_tier", "Active tier")) + "</span><span>" +
+      AUI.esc((engTiers()[st.engTier - 1]) || "—") + "</span></div>" +
+      '<div class="prop-card-row"><span>' + AUI.esc(tr("bom_title", "Required components")) + '</span><span class="num">' +
+      (cur ? AUI.esc(engNeed(st.engTier)) : "—") + "</span></div>";
+    if (cur) {
+      html += '<div class="prop-quick">' +
+        '<button type="button" class="btn btn--sm btn--primary" data-rev="1"' + off + ">" +
+        AUI.icon("volume-2", "i--sm") + " " + AUI.esc(tr("eng_rev", "Rev")) + "</button>" +
+        '<button type="button" class="btn btn--sm btn--ghost" data-eng="0"' + off + ">" +
+        AUI.esc(tr("look_stock", "Stock")) + "</button></div>";
+    }
+    html += '</div><p class="look-hint">' + AUI.esc(tr("eng_hint", "Heard live on the car. VIP is checked when you print the blueprint.")) + "</p>";
+    $("content").innerHTML = html;
+  }
+
+  var COMP_META = [
+    ["veh_body_comp", "comp_body", "Body"],
+    ["veh_tire_comp", "comp_tire", "Tire"],
+    ["veh_lights_comp", "comp_lights", "Lights"],
+    ["veh_audio_comp", "comp_audio", "Audio"]
+  ];
+
+  function paintWorkOrder() {
+    var wo = st.wo || {};
+    var bom = isObj(wo.bom) ? wo.bom : {};
+    var have = isObj(wo.have) ? wo.have : {};
+    var vname = str(wo.veh_name) || "Vehicle";
+    var plate = str(wo.plate);
+    var html = '<div class="prop-card">' +
+      '<p class="prop-card-eyebrow">' + AUI.esc(tr("wo_car", "Target vehicle")) + "</p>" +
+      '<p class="prop-card-title">' + AUI.esc(vname) + (plate ? " · " + AUI.esc(plate) : "") + "</p>" +
+      '<div class="prop-card-row"><span>' + AUI.esc(tr("owner", "Owner")) + "</span><span>" +
+      AUI.esc(st.self ? tr("owner_self", "You") : st.owner) + "</span></div></div>";
+
+    html += '<div class="prop-card">' +
+      '<p class="prop-card-eyebrow">' + AUI.esc(tr("wo_changes", "Modifications")) + "</p>" +
+      '<p style="margin:0;font-size:var(--fs-meta);color:var(--text)">' +
+      AUI.esc(str(wo.summary) || "—") + "</p></div>";
+
+    html += '<div class="prop-card">' +
+      '<p class="prop-card-eyebrow">' + AUI.esc(tr("wo_comps", "Parts checklist")) + "</p>" +
+      '<div class="wo-comp-table">' +
+      '<span class="wo-comp-head"></span>' +
+      '<span class="wo-comp-head wo-comp-num">' + AUI.esc(tr("wo_need", "Need")) + "</span>" +
+      '<span class="wo-comp-head wo-comp-num">' + AUI.esc(tr("wo_have", "In bag")) + "</span>";
+    var anyRow = false;
+    COMP_META.forEach(function (cm) {
+      var id = cm[0], need = num(bom[id]), hv = num(have[id]);
+      if (need <= 0) return;
+      anyRow = true;
+      var cls = hv >= need ? "wo-comp-ok" : "wo-comp-miss";
+      html += "<span>" + AUI.esc(tr(cm[1], cm[2])) + "</span>" +
+        '<span class="wo-comp-num">' + need + "</span>" +
+        '<span class="wo-comp-num ' + cls + '">' + hv + "</span>";
+    });
+    if (!anyRow) {
+      html += '<span style="grid-column:1 / -1;color:var(--text-2)">Labor only</span>';
+    }
+    html += "</div></div>";
+
+    if (st.ph === "installing") {
+      var tot = Math.max(1, num(st.installTotal));
+      var idx = Math.min(tot, Math.max(1, num(st.installIdx)));
+      var pctW = Math.round((idx / tot) * 100);
+      var slbl = tr("stage_" + str(st.installStage), str(st.installStage));
+      html += '<div class="wo-prog">' +
+        '<span class="wo-prog-lbl">' + AUI.esc(tr("wo_installing", "Installing") + " " + idx + "/" + tot + (slbl ? " — " + slbl : "")) + "</span>" +
+        '<div class="wo-prog-bar"><div class="wo-prog-fill" style="width:' + pctW + '%"></div></div></div>';
+    }
+    $("content").innerHTML = html;
+  }
+
+  function paintPropLook(pane) {
+    var html = '<p class="look-hint look-pane-hint">' +
+      AUI.esc(tr("look_hint", "Shown live on the car. Print the blueprint to have it installed.")) + "</p>";
+    if (pane === "stance") html += stanceHtml();
+    else if (pane === "wheelpaint") html += wheelpaintHtml();
+    else if (pane === "paint") html += paintHtml();
+    else if (pane === "neon") html += neonHtml();
+    else if (pane === "lights") html += lightsHtml();
+    else if (pane === "windows") html += windowsHtml();
+    $("content").innerHTML = html;
+  }
+
+  function paintPanels() {
+    if (st.drag) return;
+    if (st.mode === "workorder") {
+      if (st.loading) {
+        $("content").innerHTML = '<div class="prop-card"><div class="skel" style="height:1rem;width:60%"></div></div>';
+        return;
+      }
+      paintWorkOrder();
+      return;
+    }
+    if (st.loading) {
+      $("botTitle").textContent = tr("loading", "Opening...");
+      $("botFilters").innerHTML = "";
+      $("botStrip").innerHTML = '<div class="comp-card"><span class="skel" style="height:3rem"></span></div>';
+      $("content").innerHTML = '<div class="prop-card"><div class="skel" style="height:1rem;width:60%"></div><div class="skel" style="height:.8rem;margin-top:.5rem;width:85%"></div></div>';
+      return;
+    }
+    var cur = selected();
+    if (!cur) {
+      $("botTitle").textContent = tr("empty_title", "No options");
+      $("botFilters").innerHTML = "";
+      $("botStrip").innerHTML = '<span class="look-hint">' + AUI.esc(tr("empty_text", "This model can't be customized here.")) + "</span>";
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("package", "i--lg") + '</div><p class="empty-title">' +
+        AUI.esc(tr("empty_title", "No options for this car")) + '</p><p class="empty-text">' +
+        AUI.esc(tr("empty_text", "This model can't be customized here.")) + "</p></div>";
+      return;
+    }
+    if (cur.slot) {
+      if (cur.slot.s === "wheels") paintBottomRims(cur.slot);
+      else paintBottomParts(cur.slot);
+      paintPropPart(cur.slot);
+      return;
+    }
+    if (cur.pane === "engine") {
+      paintBottomEngine();
+      paintPropEngine();
+      return;
+    }
+    if (cur.pane === "backfire") {
+      paintBottomBackfire();
+      paintPropBackfire();
+      return;
+    }
+    paintBottomLook(cur.pane);
+    paintPropLook(cur.pane);
+  }
+
+  /* ---------- footer (pinned inside Right Panel) ---------- */
+
+  function parseWoPriceCents() {
+    if (st.self) return 0;
+    var s = str(st.woPriceStr).trim();
+    if (!s) return 0;
+    var v = Number(s);
+    if (!isFinite(v) || v < 0) return -1;
+    return Math.round(v * 100);
+  }
+  function canSend() {
+    if (st.loading || st.ph !== "edit") return false;
+    if (st.mode === "workorder") {
+      var wo = st.wo || {};
+      if (!wo.can_install) return false;
+      if (!st.self && parseWoPriceCents() < 0) return false;
+      return true;
+    }
+    return st.bomOk && !st.q.vb && st.paperHave >= 1;
+  }
+  function whyNot() {
+    if (st.loading) return tr("loading", "Opening...");
+    if (st.ph === "quoted") return tr("why_waiting", "Waiting for the owner to pay.");
+    if (st.ph === "paying") return tr("why_paying", "Payment in progress.");
+    if (st.ph === "installing") return tr("wo_installing", "Installing") + "...";
+    if (st.mode === "workorder") {
+      var wo = st.wo || {};
+      if (!wo.can_install) return tr("wo_missing", "Missing required components.");
+      if (!st.self && parseWoPriceCents() < 0) return "Enter a valid price.";
+      return "";
+    }
+    if (st.q.vb) return tr("vip_block", "That item needs higher VIP.");
+    if (!st.bomOk) return tr("why_nothing", "Pick a part or change a property first.");
+    if (st.paperHave < 1) return tr("why_no_paper", "Need 1x Paper Sheet in your bag.");
+    return "";
+  }
+
+  function paintFooter() {
+    var btn = $("btnSend");
+    var ok = canSend();
+    AUI.hold(btn, "quick", send);
+    btn.hidden = st.loading;
+    btn.disabled = !ok;
+    btn.classList.toggle("is-busy", st.ph === "paying" || st.ph === "installing");
+    var info = "";
+    if (st.loading) {
+      info = '<span class="look-hint">' + AUI.esc(tr("loading", "Opening...")) + "</span>";
+    } else if (st.mode === "workorder") {
+      var wo = st.wo || {};
+      var dis = (st.self || st.ph !== "edit") ? " disabled" : "";
+      var sug = num(wo.suggested);
+      info = '<div class="tune-quote">' +
+        "<span>" + AUI.esc(tr("wo_suggested", "Suggested")) + '</span><span class="num">' + AUI.money(sug) + "</span></div>" +
+        '<div class="wo-price-wrap"><label class="look-ctl-name" for="woPriceInput">' +
+        AUI.esc(tr("wo_price", "Your quote ($)")) + "</label>" +
+        (st.self
+          ? '<input class="wo-price-input" id="woPriceInput" type="text" value="' + AUI.esc(tr("wo_self_price", "$0.00 (Self)")) + '" disabled>'
+          : '<div class="wo-price-row"><span class="wo-price-prefix">$</span>' +
+            '<input class="wo-price-input" id="woPriceInput" type="number" min="0" max="500000" step="0.01" value="' +
+            AUI.esc(st.woPriceStr) + '"' + dis + "></div>") +
+        "</div>";
+      var whyW = ok ? "" : whyNot();
+      if (whyW) info += '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(whyW) + "</span>";
+    } else {
+      var bom = isObj(st.bom) ? st.bom : {};
+      var pills = '<div class="bom-grid">';
+      COMP_META.forEach(function (cm) {
+        var n = num(bom[cm[0]]);
+        pills += '<span class="bom-pill' + (n <= 0 ? " is-zero" : "") + '"><span>' +
+          AUI.esc(tr(cm[1], cm[2])) + '</span><span class="num">\u00D7' + n + "</span></span>";
+      });
+      pills += "</div>";
+      var pcls = st.paperHave >= 1 ? "paper-ok" : "paper-miss";
+      var ptxt = st.paperHave >= 1 ? tr("paper_need", "1x Paper Sheet") : tr("paper_missing", "Missing 1x Paper Sheet");
+      info = pills + '<div class="tune-quote">' +
+        "<span>" + AUI.esc(tr("print_cost", "Print fee")) + '</span><span class="num">' + AUI.money(st.fee) + "</span>" +
+        '<span class="' + pcls + '">' + AUI.esc(ptxt) + '</span><span class="num ' + pcls + '">' + st.paperHave + "/1</span></div>";
+      var why = ok ? "" : whyNot();
+      if (why) info += '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+    }
+    $("pfInfo").innerHTML = info;
+  }
+
+  function paint() {
+    paintStatic();
+    paintChrome();
+    paintRail();
+    paintPanels();
+    paintFooter();
+  }
+
+  /* ---------- actions ---------- */
+
+  function pick(id) {
+    var cur = selected();
+    if (!cur || !cur.slot || st.loading || st.ph === "paying") return;
+    st.rimFocus = cur.slot.s === "wheels" ? num(id) : st.rimFocus;
+    AUI.rpc("rp.mechanic.tune", { op: "pick", slot: cur.slot.s, id: num(id) });
+  }
+
+  var lookTimer = 0, lookPending = null;
+  function queueLook(k, v, link) {
+    lookPending = { k: k, v: v, link: link || "" };
+    if (lookTimer) return;
+    lookTimer = setTimeout(function () {
+      lookTimer = 0;
+      var p = lookPending;
+      lookPending = null;
+      if (p) sendLook(p.k, p.v, p.link);
+    }, 125);
+  }
+  function flushLook(k, v, link) {
+    if (lookTimer) { clearTimeout(lookTimer); lookTimer = 0; }
+    lookPending = null;
+    sendLook(k, v, link);
+  }
+  function sendLook(k, v, link) {
+    if (!k || st.ph === "paying") return;
+    st.hold[k] = v;
+    if (link) st.hold[link] = v;
+    AUI.rpc("rp.mechanic.tune", { op: "look", k: k, v: v, l: link || undefined });
+  }
+  function linkOf(k) { return /_f$/.test(k) ? k.replace(/_f$/, "_r") : ""; }
+  function stepLook(k, dir) {
+    var r = rangeFor(k);
+    if (!r || st.ph === "paying") return;
+    var v = clampKey(k, val(lookVal(k), r.lo) + (dir < 0 ? -r.st : r.st));
+    sendLook(k, v, st.same ? linkOf(k) : "");
+    paintPanels();
+  }
+  function keyValue(k, raw) {
+    if (st.ph === "paying") return;
+    var v = TEXT_KEYS[k] ? str(raw) : val(raw, NaN);
+    if (!TEXT_KEYS[k] && !isFinite(v)) return;
+    if (!TEXT_KEYS[k]) v = clampKey(k, v);
+    sendLook(k, v, "");
+    paintPanels();
+  }
+  function toggleZone(bit) {
+    if (st.ph === "paying") return;
+    bit = num(bit);
+    var zones = num(lookVal("neon_zones"));
+    var next = (zones & bit) ? (zones & ~bit) : (zones | bit);
+    if (next === 0) return;
+    sendLook("neon_zones", next, "");
+    paintPanels();
+  }
+  function resetGroup(g, to) {
+    if (!g || st.ph === "paying") return;
+    (GROUPS[g] || []).forEach(function (k) { delete st.hold[k]; });
+    AUI.rpc("rp.mechanic.tune", { op: "look_reset", g: g, to: to === "stock" ? "stock" : "original" });
+    paintPanels();
+  }
+  function setBrand(raw) {
+    var v = str(raw);
+    st.brand = v === "sa" ? "sa" : num(v);
+    st.rimFocus = 0;
+    paintPanels();
+    $("botStrip").scrollLeft = 0;
+  }
+  function selectPane(id) {
+    if (!id || st.sel === id) return;
+    st.sel = id;
+    paintRail();
+    paintPanels();
+    $("botStrip").scrollLeft = 0;
+    $("content").scrollTop = 0;
+    setView(PANE_VIEW[id] || "front34");
+  }
+  function movePane(d) {
+    var list = [];
+    panes().forEach(function (gr) { list = list.concat(gr.items); });
+    if (!list.length) return;
+    var cur = selected(), i = 0;
+    for (var n = 0; n < list.length; n++) if (cur && list[n].id === cur.id) i = n;
+    i = Math.max(0, Math.min(list.length - 1, i + d));
+    selectPane(list[i].id);
+  }
+  function send() {
+    if (!canSend()) return;
+    if (st.mode === "workorder") {
+      var cents = parseWoPriceCents();
+      if (cents < 0) return;
+      AUI.rpc("rp.mechanic.tune", { op: "quote", price_cents: cents });
+      return;
+    }
+    AUI.rpc("rp.mechanic.tune", { op: "print" });
+  }
+  function close() {
+    if (st.ph === "paying" || st.ph === "installing") return;
+    AUI.rpc("rp.mechanic.tune.close", {});
+  }
+
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  /* ---------- inbound ---------- */
+
+  function applyState(d) {
+    if (d.mode === "design" || d.mode === "workorder") st.mode = d.mode;
+    st.w = arr(d.w).map(num);
+    st.o = arr(d.o).map(num);
+    var q = isObj(d.q) ? d.q : {};
+    st.q = { vb: num(q.vb), need: isObj(q.need) ? q.need : {} };
+    st.ng = arr(q.ng).filter(function (g) { return typeof g === "string"; });
+    st.bom = isObj(d.bom) ? d.bom : st.bom;
+    st.bomOk = !!d.bom_ok;
+    if (d.paper_have != null) st.paperHave = num(d.paper_have);
+    if (isObj(d.wo)) {
+      st.wo = d.wo;
+      if (!st.woPriceDirty && !st.self) {
+        st.woPriceStr = (num(d.wo.suggested) / 100).toFixed(2);
+      }
+    }
+    if (d.stage != null) st.installStage = str(d.stage);
+    if (d.stage_idx != null) st.installIdx = num(d.stage_idx);
+    if (d.stage_total != null) st.installTotal = num(d.stage_total);
+    st.eng = d.eng == null || d.eng === "" ? null : str(d.eng);
+    if (d.bf != null) st.bf = !!num(d.bf);
+    if (d.bf_o != null) st.bfO = !!num(d.bf_o);
+    var ep = engParse(st.eng);
+    if (ep) st.engTier = ep.tier;
+    st.ph = (d.ph === "quoted" || d.ph === "paying" || d.ph === "installing") ? d.ph : "edit";
+    if (isObj(d.lw)) { st.lw = d.lw; st.look = true; }
+    st.rl = isObj(d.rl) ? d.rl : null;
+    st.hold = {};
+  }
+
+  function applyOpen(d) {
+    st.mode = d.mode === "workorder" ? "workorder" : "design";
+    st.vid = num(d.vid);
+    st.fee = d.fee != null ? num(d.fee) : 1000;
+    st.paperHave = num(d.paper_have);
+    st.wo = isObj(d.wo) ? d.wo : null;
+    st.woPriceDirty = false;
+    st.woPriceStr = st.wo && !d.self ? (num(st.wo.suggested) / 100).toFixed(2) : "0.00";
+    st.installStage = "";
+    st.installIdx = 0;
+    st.installTotal = 0;
+    var brands = arr(d.br).map(function (x) { return str(x); });
+    var slots = [];
+    arr(d.slots).forEach(function (sl) {
+      if (!isObj(sl) || !str(sl.s)) return;
+      var p = [];
+      arr(sl.p).forEach(function (e) {
+        if (!isObj(e)) return;
+        var id = num(e.i);
+        if (!id) return;
+        var b = e.b == null ? 0 : num(e.b);
+        // Server strips the "<brand> " prefix from branded names; re-add it.
+        var n = str(e.n);
+        if (b && brands[b - 1]) n = brands[b - 1] + " " + n;
+        p.push({ i: id, n: n, k: e.k == null ? 1 : num(e.k), b: b, v: num(e.v) });
+      });
+      slots.push({ s: str(sl.s), p: p });
+    });
+    st.slots = slots;
+    st.owner = str(d.owner);
+    st.self = !!d.self;
+    st.br = brands;
+    st.ov = num(d.ov);
+    STOCK = isObj(d.ls) ? d.ls : {};
+    st.lk = isObj(d.lk) ? d.lk : {};
+    st.lw = isObj(d.lw) ? d.lw : null;
+    st.look = !!(st.lw || Object.keys(st.lk).length);
+    st.engs = isObj(d.engs) ? { cars: arr(d.engs.cars), tiers: arr(d.engs.tiers) } : null;
+    st.engv = arr(d.engv);
+    st.engcv = isObj(d.engcv) ? d.engcv : {};
+    st.engO = d.eng == null || d.eng === "" ? null : str(d.eng);
+    st.bfO = !!num(d.bf_o);
+    st.bf = !!num(d.bf);
+    st.engTier = 1;
+    st.hold = {};
+    st.drag = null;
+    st.loading = false;
+    if (d.fresh) { st.sel = ""; st.brand = 0; st.rimFocus = 0; }
+    if (!paneById(st.sel)) st.sel = "";
+    applyState(d);
+  }
+
+  AUI.onMessage("rp_tune", function (d) {
+    if (d.op === "close") return;
+    if (d.op === "text") { if (!st.loading) paint(); return; }   // AUI took d.loc already
+    if (d.op === "open") { applyOpen(d); setView(PANE_VIEW[(selected() || {}).id] || "front34", true); }
+    else if (d.op === "state") { st.loading = false; applyState(d); }
+    else return;
+    paint();
+    if (d.toast && typeof d.toast === "string" && !recentToast(d.toast)) {
+      AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+    }
+  });
+
+  /* ---------- input ---------- */
+
+  function onRangeInput(e) {
+    var el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.type !== "range" || !el.dataset.k) return;
+    var k = el.dataset.k;
+    var v = clampKey(k, Number(el.value));
+    if (!isFinite(v)) return;
+    st.drag = { k: k };
+    var host = el.closest ? el.closest(".look-ctl") : null;
+    var out = host ? host.querySelector("[data-val]") : null;
+    if (out) out.textContent = fmtVal(k, v);
+    queueLook(k, v, st.same ? el.dataset.link || "" : "");
+  }
+  function onRangeChange(e) {
+    var el = e.target;
+    if (!el || el.tagName !== "INPUT" || el.type !== "range" || !el.dataset.k) return;
+    var k = el.dataset.k;
+    var v = clampKey(k, Number(el.value));
+    if (!isFinite(v)) return;
+    var focused = el === document.activeElement;
+    st.drag = null;
+    flushLook(k, v, st.same ? el.dataset.link || "" : "");
+    paintPanels();
+    if (!focused) return;
+    var next = $("content").querySelector('input.range[data-k="' + k + '"]');
+    if (next) {
+      try { next.focus(); } catch (err) {}
+    }
+  }
+  function onRimFocus(e) {
+    var t = e.target && e.target.closest ? e.target.closest("[data-rim]") : null;
+    if (!t) return;
+    var id = num(t.dataset.rim);
+    if (!id || st.rimFocus === id) return;
+    st.rimFocus = id;
+    var host = $("rimHelp");
+    if (!host) return;
+    var help = rimHelpText();
+    host.innerHTML = help;
+    host.hidden = !help;
+  }
+
+  $("content").addEventListener("input", onRangeInput);
+  $("content").addEventListener("change", onRangeChange);
+  $("botStrip").addEventListener("pointerover", onRimFocus);
+  $("botStrip").addEventListener("focusin", onRimFocus);
+  // Mouse wheel scrolls the bottom component strip horizontally
+  $("botStrip").addEventListener("wheel", function (e) {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      $("botStrip").scrollLeft += e.deltaY;
+    }
+  }, { passive: false });
+  $("botStrip").addEventListener("error", function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== "IMG" || !img.dataset.art) return;
+    artMiss[num(img.dataset.art)] = true;
+    var art = img.parentNode;
+    if (!art) return;
+    art.className = "comp-art is-glyph";
+    art.innerHTML = AUI.icon("circle-dot");
+  }, true);
+  document.addEventListener("aurion-asset-root", function () {
+    artMiss = {};
+    if (!st.loading) paintPanels();
+  });
+
+  document.addEventListener("change", function (e) {
+    var el = e.target;
+    if (!el) return;
+    if (el.id === "neonReverse") { sendLook("neon_reverse", !!el.checked); return; }
+    if (el.id !== "sameAxles") return;
+    st.same = !!el.checked;
+    paintPanels();
+  });
+
+  document.addEventListener("input", function (e) {
+    var el = e.target;
+    if (!el || el.id !== "woPriceInput") return;
+    st.woPriceStr = str(el.value);
+    st.woPriceDirty = true;
+    var btn = $("btnSend");
+    if (btn) btn.disabled = !canSend();
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "btnSend") return;
+    if (b.hasAttribute("data-rev")) { if (st.eng) revEngine(st.eng); return; }
+    if (b.hasAttribute("data-brand")) { setBrand(b.dataset.brand); return; }
+    if (b.hasAttribute("data-pane")) { selectPane(b.dataset.pane); return; }
+    if (b.hasAttribute("data-zone")) { toggleZone(b.dataset.zone); return; }
+    if (b.hasAttribute("data-step")) { stepLook(b.dataset.step, num(b.dataset.dir) || 1); return; }
+    if (b.hasAttribute("data-look-reset")) { resetGroup(b.dataset.lookReset, b.dataset.to); return; }
+    if (b.hasAttribute("data-tier")) { setEngTier(num(b.dataset.tier)); return; }
+    if (b.hasAttribute("data-eng")) { pickEngine(b.dataset.eng, st.engTier); return; }
+    if (b.hasAttribute("data-bf")) { pickBackfire(num(b.dataset.bf) === 1); return; }
+    if (b.dataset.k && b.dataset.v != null) { keyValue(b.dataset.k, b.dataset.v); return; }
+    if (b.hasAttribute("data-pick")) { pick(b.dataset.pick); return; }
+  });
+
+  AUI.holdKey("Enter", function () { return $("btnSend"); });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      close();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      movePane(e.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (/^[1-9]$/.test(e.key)) {
+      var cards = document.querySelectorAll("#botStrip [data-pick]");
+      var r = cards[Number(e.key) - 1];
+      if (r) { e.preventDefault(); pick(r.dataset.pick); }
+    }
+  }, true);
+
+  var wasCompact = AUI.compact();
+  addEventListener("resize", function () {
+    var now = AUI.compact();
+    if (now !== wasCompact) { wasCompact = now; paint(); }
+  });
+
+  /* ---------- car view (client/tune_cam.lua) ---------- */
+
+  var PANE_VIEW = {
+    "s:wheels": "wheel", "l:wheelpaint": "wheel", "l:stance": "front",
+    "l:neon": "low", "l:engine": "front34", "l:backfire": "rear34", "l:lights": "front34", "l:paint": "front34", "l:windows": "side",
+    "s:spoiler": "rear34", "s:exhaust": "rear34", "s:rear_bumper": "rear34",
+    "s:rear_bullbar": "rear34", "s:sideskirt": "side", "s:vent": "front34",
+    "s:hood": "front34", "s:front_bumper": "front", "s:front_bullbar": "front",
+    "s:splitter": "front", "s:diffuser": "rear34"
+  };
+  var VIEWS = [
+    ["front34", "view_front34", "Front"], ["side", "view_side", "Side"],
+    ["rear34", "view_rear34", "Rear"], ["wheel", "view_wheel", "Wheel"], ["low", "view_low", "Low"]
+  ];
+  st.view = "front34";
+  function camMsg(o) { AUI.post({ event: "ui_message", name: "rp.mechanic.tune.cam", payload: JSON.stringify(o) }); }
+  function paintView() {
+    var html = "";
+    VIEWS.forEach(function (v) {
+      html += '<button type="button" data-view="' + v[0] + '" aria-pressed="' + (st.view === v[0]) + '">' +
+        AUI.esc(tr(v[1], v[2])) + "</button>";
+    });
+    $("viewBar").innerHTML = html;
+    $("viewBar").setAttribute("aria-label", tr("view_aria", "Camera"));
+    $("viewHint").textContent = tr("view_hint", "Drag to turn the car, scroll to zoom");
+  }
+  function setView(v, force) {
+    if (!force && st.view === v) return;
+    st.view = v;
+    camMsg({ view: v });
+    paintView();
+  }
+  $("viewBar").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-view]");
+    if (b) { st.view = ""; setView(b.dataset.view); }
+  });
+  (function () {
+    var area = $("viewArea"), drag = null, acc = { yaw: 0, pitch: 0 }, timer = 0;
+    function flush() {
+      timer = 0;
+      if (!acc.yaw && !acc.pitch) return;
+      camMsg({ yaw: acc.yaw, pitch: acc.pitch });
+      acc.yaw = 0; acc.pitch = 0;
+    }
+    area.addEventListener("pointerdown", function (e) {
+      drag = { x: e.clientX, y: e.clientY };
+      area.classList.add("is-drag");
+      try { area.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    area.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      acc.yaw += (e.clientX - drag.x) * 0.4;
+      acc.pitch -= (e.clientY - drag.y) * 0.01;
+      drag = { x: e.clientX, y: e.clientY };
+      if (!timer) timer = setTimeout(flush, 50);
+    });
+    function end() { if (!drag) return; drag = null; area.classList.remove("is-drag"); flush(); }
+    area.addEventListener("pointerup", end);
+    area.addEventListener("pointercancel", end);
+    area.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      camMsg({ zoom: e.deltaY > 0 ? 1 : -1 });
+    }, { passive: false });
+  })();
+
+  paint();
+  paintView();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

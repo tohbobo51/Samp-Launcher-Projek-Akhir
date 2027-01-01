@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.biz.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Furniture</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--side { --owner: #c48a3a; }
+  .furn-meta { padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-1); }
+  .furn-cat { font-size: var(--fs-cap); color: var(--text-3); letter-spacing: 0.02em; text-transform: uppercase; }
+  .furn-price { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cash); }
+  .furn-step {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: var(--s-2); padding: 0 var(--s-3) var(--s-3);
+  }
+  .furn-step .btn-icon {
+    width: 2.75rem; height: 2.75rem; flex: none;
+    border: 1px solid var(--line-2); background: var(--ink-3); color: var(--text);
+  }
+  .furn-step-n {
+    flex: 1; text-align: center; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .furn-rowhead { align-items: center; }
+  .furn-tools { margin-left: auto; display: flex; gap: var(--s-2); }
+  .furn-count { color: var(--text-2); }
+  .furn-tick { width: 1.25rem; justify-content: center; color: var(--accent); }
+  @media (hover: none), (pointer: coarse) {
+    .furn-step .btn-icon { width: var(--ctl); height: var(--ctl); min-width: 44px; min-height: 44px; }
+    .row { min-height: 44px; }
+    .btn, .btn--lg, .btn-icon { min-width: 44px; min-height: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="stage stage--side">
+  <section class="panel panel--side" role="dialog" aria-modal="true" aria-labelledby="fuTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow"></p>
+        <h1 class="ph-title" id="fuTitle"></h1>
+      </div>
+      <div class="ph-meters">
+        <div class="meter">
+          <span class="meter-label" id="lblBank">Bank</span>
+          <span class="meter-value num cash" id="mBank"></span>
+        </div>
+      </div>
+      <button class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div id="buyBox">
+          <div class="furn-meta">
+            <span class="furn-cat" id="fuCat"></span>
+            <span class="furn-price num" id="fuPrice"></span>
+          </div>
+          <div class="furn-step" id="styleBar">
+            <button type="button" class="btn-icon" id="btnPrev" aria-label="Previous style"></button>
+            <span class="furn-step-n" id="fuStyle"></span>
+            <button type="button" class="btn-icon" id="btnNext" aria-label="Next style"></button>
+          </div>
+        </div>
+        <div class="list-head" id="homeHead"></div>
+        <div class="scroll">
+          <div class="list" id="homes" role="listbox" aria-label="Home"></div>
+          <div id="moveBox" hidden>
+            <div class="list-head" id="destHead"></div>
+            <div class="list" id="dests" role="listbox" aria-label="Destination home"></div>
+            <div class="list-head furn-rowhead">
+              <span id="rowHead"></span>
+              <span class="furn-count num" id="rowCount"></span>
+              <span class="furn-tools">
+                <button type="button" class="btn btn--sm" id="btnAll"></button>
+                <button type="button" class="btn btn--sm btn--ghost" id="btnNone"></button>
+              </span>
+            </div>
+            <div class="list" id="rows" role="listbox" aria-multiselectable="true" aria-label="Stored pieces"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button class="btn btn--primary btn--lg" id="btnBuy"></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var st = {
+    bank: 0,
+    bank_known: true,
+    price: 0,
+    variant: 0,
+    variants: 1,
+    homes: [],
+    home_id: 0,
+    loading: true,
+    busy: false,
+    opened: false,
+    title: "",
+    name: "",
+    category_label: "",
+    sku: "",
+    mode: "buy",
+    fee: 0,
+    max: 50,
+    from_id: 0,
+    to_id: 0,
+    rows: [],
+    rows_loading: false,
+    sel: {},
+    autoPicked: false
+  };
+
+  function close() { AUI.rpc("rp.biz.close", {}); }
+  function sendAction(action, extra) {
+    var payload = { action: action };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
+    AUI.rpc("rp.biz.action", payload);
+  }
+  function asHomes(v) {
+    if (Array.isArray(v)) return v;
+    if (!v || typeof v !== "object") return [];
+    var keys = Object.keys(v);
+    keys.sort(function (a, b) { return Number(a) - Number(b); });
+    var out = [];
+    for (var i = 0; i < keys.length; i++) {
+      var row = v[keys[i]];
+      if (row && typeof row === "object") out.push(row);
+    }
+    return out;
+  }
+  function currentHome() {
+    var list = st.homes || [];
+    for (var i = 0; i < list.length; i++) {
+      if (Number(list[i].id) === Number(st.home_id)) return list[i];
+    }
+    return null;
+  }
+  function firstEnabled() {
+    var list = st.homes || [];
+    for (var i = 0; i < list.length; i++) if (!list[i].disabled) return list[i];
+    return null;
+  }
+  function usableHome() {
+    var h = currentHome();
+    if (h && !h.disabled) return h;
+    return firstEnabled();
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("home");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("btnPrev").innerHTML = AUI.icon("chevron-left");
+    $("btnNext").innerHTML = AUI.icon("chevron-right");
+    $("lblBank").textContent = AUI.tr("furn_bank", "Bank");
+    $("homeHead").textContent = AUI.tr("furn_home", "Deliver to");
+    $("homes").setAttribute("aria-label", AUI.tr("furn_homes_aria", "Home"));
+    $("btnAll").textContent = AUI.tr("furn_move_all", "Select all");
+    $("btnNone").textContent = AUI.tr("furn_move_clear", "Clear");
+    $("destHead").textContent = AUI.tr("furn_move_to", "Move to");
+    $("rowHead").textContent = AUI.tr("furn_move_pieces", "Stored pieces");
+    $("dests").setAttribute("aria-label", AUI.tr("furn_move_to_aria", "Destination home"));
+    $("rows").setAttribute("aria-label", AUI.tr("furn_move_rows_aria", "Stored pieces"));
+    document.title = AUI.tr("furn_title", "Furniture");
+  }
+
+  function paintHead() {
+    var mv = st.mode === "move";
+    $("eyebrow").textContent = st.name || AUI.tr("furn_eyebrow", "Furniture");
+    $("fuTitle").textContent = st.title || AUI.tr("furn_title", "Furniture");
+    $("fuCat").textContent = mv ? AUI.trf("furn_move_fee", "%s per piece", AUI.money(st.fee)) : (st.category_label || "");
+    $("fuPrice").textContent = mv ? "" : (st.loading ? "—" : AUI.money(st.price));
+    $("mBank").textContent = (!st.opened || st.loading) ? "—"
+      : (st.bank_known === false
+        ? AUI.tr("furn_bank_unknown", "Unknown")
+        : AUI.money(st.bank));
+  }
+
+  function paintStyle() {
+    var n = Math.max(1, Number(st.variants) || 1);
+    var v = Number(st.variant) || 0;
+    if (v < 0) v = 0;
+    if (v >= n) v = n - 1;
+    $("fuStyle").textContent = AUI.trf("furn_style", "Style %d/%d", v + 1, n);
+    $("btnPrev").disabled = st.loading || st.busy || n <= 1;
+    $("btnNext").disabled = st.loading || st.busy || n <= 1;
+  }
+
+  function homeMeta(h) {
+    var bits = [];
+    if (h.type) bits.push(h.type);
+    bits.push(AUI.trf("furn_stored", "%d / %d stored", Number(h.stored) || 0, Number(h.stored_cap) || 0));
+    if (h.disabled && (h.reason_label || h.reason)) bits.push(h.reason_label || h.reason);
+    return bits.join(" · ");
+  }
+
+  function paintHomes() {
+    var el = $("homes");
+    if (st.loading) {
+      el.innerHTML = '<div class="empty"><p class="empty-text">' +
+        AUI.esc(AUI.tr("furn_loading", "Loading…")) + "</p></div>";
+      return;
+    }
+    var list = st.homes || [];
+    if (!list.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("home") +
+        '</div><p class="empty-title">' + AUI.esc(AUI.tr("furn_no_home", "You have no home")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("furn_no_home_text", "Buy or rent a house first. Furniture is delivered there.")) + "</p></div>";
+      return;
+    }
+    el.innerHTML = list.map(function (h) {
+      var on = Number(h.id) === Number(st.home_id);
+      var off = !!h.disabled;
+      return '<button type="button" class="row' + (off ? " is-off" : "") +
+        '" data-id="' + h.id + '" role="option" aria-selected="' + on + '"' +
+        (off ? " disabled" : "") + ">" +
+        '<span class="row-body"><span class="row-title">' + AUI.esc(h.label || ("#" + h.id)) + "</span>" +
+        '<span class="row-meta row-meta--wrap">' + AUI.esc(homeMeta(h)) + "</span></span></button>";
+    }).join("");
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo"), buy = $("btnBuy");
+    AUI.hold(buy, "quick", doPrimary);
+    var home = usableHome();
+    var nvar = Math.max(1, Number(st.variants) || 1);
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("furn_loading", "Loading…")) + "</span>";
+      buy.textContent = AUI.tr("furn_buy", "Buy");
+      buy.disabled = true;
+      return;
+    }
+    if (!(st.homes || []).length) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") +
+        AUI.esc(AUI.tr("furn_no_home", "You have no home")) + "</span>";
+      buy.textContent = AUI.tr("furn_buy", "Buy");
+      buy.disabled = true;
+      return;
+    }
+    if (!home) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("furn_pick_home", "Pick a home.")) + "</span>";
+      buy.textContent = AUI.tr("furn_buy", "Buy");
+      buy.disabled = true;
+      return;
+    }
+    var known = st.bank_known !== false;
+    var short = known && st.bank < st.price;
+    var name = st.title || AUI.tr("furn_title", "Furniture");
+    if (short) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") +
+        AUI.esc(AUI.trf("furn_need_bank", "You need %s more in the bank.", AUI.money(st.price - st.bank))) + "</span>";
+      buy.innerHTML = AUI.esc(AUI.trf("furn_buy_name", "Buy %s · %s", name, AUI.money(st.price)));
+      buy.disabled = true;
+      return;
+    }
+    if (!known) {
+      /* L4: the balance never arrived — say so instead of "need $X more", and
+         leave Buy enabled; the server re-checks the funds at the bank. */
+      info.innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("furn_bank_check", "Bank balance unknown — it is checked when you pay.")) + "</span>";
+      buy.innerHTML = AUI.esc(AUI.trf("furn_buy_name", "Buy %s · %s", name, AUI.money(st.price)));
+      buy.disabled = st.busy || nvar < 1;
+      buy.classList.toggle("is-busy", st.busy);
+      return;
+    }
+    info.innerHTML = '<span class="pf-line">' + AUI.esc(home.label) + "</span>" +
+      '<span class="keys"><span><kbd>←</kbd><kbd>→</kbd> ' + AUI.esc(AUI.tr("furn_key_style", "style")) +
+      "</span><span><kbd>Enter</kbd> " + AUI.esc(AUI.tr("furn_key_buy", "hold to buy")) + "</span></span>";
+    buy.innerHTML = AUI.esc(AUI.trf("furn_buy_name", "Buy %s · %s", name, AUI.money(st.price)));
+    buy.disabled = st.busy || nvar < 1;
+    buy.classList.toggle("is-busy", st.busy);
+  }
+
+  function paint() {
+    var mv = st.mode === "move";
+    $("buyBox").hidden = mv;
+    $("moveBox").hidden = !mv;
+    $("homeHead").textContent = mv ? AUI.tr("furn_move_from", "Move from") : AUI.tr("furn_home", "Deliver to");
+    $("homes").setAttribute("aria-label", mv ? AUI.tr("furn_move_from", "Move from") : AUI.tr("furn_homes_aria", "Home"));
+    paintHead();
+    if (mv) {
+      paintMove();
+      if (st.loading) {
+        $("homes").innerHTML = '<div class="empty"><p class="empty-text">' +
+          AUI.esc(AUI.tr("furn_loading", "Loading…")) + "</p></div>";
+        $("dests").innerHTML = "";
+        $("rows").innerHTML = "";
+      }
+      return;
+    }
+    paintStyle();
+    paintHomes();
+    paintFooter();
+  }
+
+  function step(dir) {
+    var n = Math.max(1, Number(st.variants) || 1);
+    if (n <= 1 || st.loading || st.busy) return;
+    var v = ((Number(st.variant) || 0) + dir + n) % n;
+    st.variant = v;
+    paintStyle();
+    sendAction("furniture_variant", { variant: v });
+  }
+
+  function pickHome(id) {
+    id = Number(id) || 0;
+    var list = st.homes || [];
+    for (var i = 0; i < list.length; i++) {
+      if (Number(list[i].id) === id) {
+        if (list[i].disabled) return;
+        st.home_id = id;
+        paintHomes();
+        paintFooter();
+        return;
+      }
+    }
+  }
+
+  function doBuy() {
+    var home = usableHome();
+    if (!home || home.disabled || (st.bank_known !== false && st.bank < st.price)
+      || st.busy || st.loading) return;
+    st.busy = true;
+    paintFooter();
+    sendAction("furniture_buy", { property_id: Number(home.id), variant: Number(st.variant) || 0 });
+  }
+
+  /* ---------- service mode: move stored pieces between homes ---------- */
+  function selCount() {
+    var n = 0;
+    for (var i = 0; i < (st.rows || []).length; i++) if (st.sel[st.rows[i].id]) n++;
+    return n;
+  }
+  function pruneSel() {
+    var keep = {};
+    for (var i = 0; i < (st.rows || []).length; i++) {
+      var id = st.rows[i].id;
+      if (st.sel[id]) keep[id] = true;
+    }
+    st.sel = keep;
+  }
+  function homeById(id) {
+    var list = st.homes || [];
+    for (var i = 0; i < list.length; i++) if (Number(list[i].id) === Number(id)) return list[i];
+    return null;
+  }
+  function fixDest() {
+    var h = homeById(st.to_id);
+    if (h && !h.disabled && Number(h.id) !== Number(st.from_id)) return;
+    st.to_id = 0;
+    var list = st.homes || [];
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i].disabled && Number(list[i].id) !== Number(st.from_id)) { st.to_id = Number(list[i].id); return; }
+    }
+  }
+  function autoPickFrom() {
+    if (st.autoPicked || st.loading || st.busy || st.from_id || !(st.homes || []).length) return;
+    st.autoPicked = true;
+    var pick = null, list = st.homes;
+    for (var i = 0; i < list.length; i++) if ((Number(list[i].stored) || 0) > 0) { pick = list[i]; break; }
+    pickFrom((pick || list[0]).id);
+  }
+  function pickFrom(id) {
+    id = Number(id) || 0;
+    if (st.busy || st.loading || !homeById(id)) return;
+    st.from_id = id;
+    st.sel = {};
+    st.rows = [];
+    st.rows_loading = true;
+    fixDest();
+    paint();
+    sendAction("furniture_move_from", { property_id: id });
+  }
+  function pickDest(id) {
+    id = Number(id) || 0;
+    var h = homeById(id);
+    if (st.busy || !h || h.disabled || id === Number(st.from_id)) return;
+    st.to_id = id;
+    paintMove();
+  }
+  function toggleRow(id) {
+    id = Number(id) || 0;
+    if (st.busy || st.rows_loading || !id) return;
+    if (st.sel[id]) delete st.sel[id];
+    else {
+      if (selCount() >= st.max) {
+        AUI.toast($("toasts"), AUI.trf("furn_move_max", "Up to %d pieces at a time.", st.max), "danger");
+        return;
+      }
+      st.sel[id] = true;
+    }
+    paintMove();
+  }
+  function selectAll() {
+    if (st.busy || st.rows_loading) return;
+    st.sel = {};
+    for (var i = 0; i < (st.rows || []).length && i < st.max; i++) st.sel[st.rows[i].id] = true;
+    paintMove();
+  }
+  function selectedIds() {
+    var out = [];
+    for (var i = 0; i < (st.rows || []).length; i++) if (st.sel[st.rows[i].id]) out.push(Number(st.rows[i].id));
+    return out;
+  }
+  function moveReady() {
+    var n = selCount();
+    return !st.loading && !st.busy && !st.rows_loading && n > 0 &&
+      !!homeById(st.from_id) && !!homeById(st.to_id) && Number(st.from_id) !== Number(st.to_id) &&
+      (st.bank_known === false || st.bank >= n * st.fee);
+  }
+  function doMove() {
+    if (!moveReady()) return;
+    st.busy = true;
+    paintMove();
+    sendAction("furniture_move", {
+      from_id: Number(st.from_id), to_id: Number(st.to_id), row_ids: selectedIds()
+    });
+  }
+  function doPrimary() {
+    if (st.mode === "move") doMove(); else doBuy();
+  }
+
+  function paintSources() {
+    var el = $("homes");
+    var list = st.homes || [];
+    el.innerHTML = list.map(function (h) {
+      var on = Number(h.id) === Number(st.from_id);
+      var off = h.reason === "no_rights";
+      return '<button type="button" class="row' + (off ? " is-off" : "") +
+        '" data-id="' + h.id + '" role="option" aria-selected="' + on + '"' +
+        ((off || st.busy) ? " disabled" : "") + ">" +
+        '<span class="row-body"><span class="row-title">' + AUI.esc(h.label || ("#" + h.id)) + "</span>" +
+        '<span class="row-meta row-meta--wrap">' + AUI.esc(
+          (h.type ? h.type + " · " : "") +
+          AUI.trf("furn_stored", "%d / %d stored", Number(h.stored) || 0, Number(h.stored_cap) || 0)) +
+        "</span></span></button>";
+    }).join("");
+  }
+  function paintDests() {
+    var el = $("dests");
+    var list = (st.homes || []).filter(function (h) { return Number(h.id) !== Number(st.from_id); });
+    if (!list.length) {
+      el.innerHTML = '<div class="empty"><p class="empty-text">' +
+        AUI.esc(AUI.tr("furn_move_one_home", "You need a second home to move furniture between.")) + "</p></div>";
+      return;
+    }
+    el.innerHTML = list.map(function (h) {
+      var on = Number(h.id) === Number(st.to_id);
+      var off = !!h.disabled;
+      return '<button type="button" class="row' + (off ? " is-off" : "") +
+        '" data-dest="' + h.id + '" role="option" aria-selected="' + on + '"' +
+        ((off || st.busy) ? " disabled" : "") + ">" +
+        '<span class="row-body"><span class="row-title">' + AUI.esc(h.label || ("#" + h.id)) + "</span>" +
+        '<span class="row-meta row-meta--wrap">' + AUI.esc(homeMeta(h)) + "</span></span></button>";
+    }).join("");
+  }
+  function paintRows() {
+    var el = $("rows");
+    if (st.rows_loading) {
+      el.innerHTML = '<div class="empty"><p class="empty-text">' +
+        AUI.esc(AUI.tr("furn_loading", "Loading…")) + "</p></div>";
+      return;
+    }
+    var rows = st.rows || [];
+    if (!st.from_id) {
+      el.innerHTML = '<div class="empty"><p class="empty-text">' +
+        AUI.esc(AUI.tr("furn_move_pick_from", "Pick a home to move from.")) + "</p></div>";
+      return;
+    }
+    if (!rows.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("package") +
+        '</div><p class="empty-title">' + AUI.esc(AUI.tr("furn_move_empty_title", "Nothing stored here")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("furn_move_empty_text", "Only stored pieces can be moved.")) + "</p></div>";
+      return;
+    }
+    el.innerHTML = rows.map(function (r) {
+      var on = !!st.sel[r.id];
+      var bits = [AUI.trf("furn_move_style", "Style %d", (Number(r.variant) || 0) + 1)];
+      if (Number(r.paid) > 0) bits.push(AUI.trf("furn_move_paid", "paid %s", AUI.money(r.paid)));
+      return '<button type="button" class="row" data-row="' + r.id + '" role="option" aria-selected="' + on + '"' +
+        (st.busy ? " disabled" : "") + ">" +
+        '<span class="row-body"><span class="row-title">' + AUI.esc(r.name || r.sku || ("#" + r.id)) + "</span>" +
+        '<span class="row-meta row-meta--wrap">' + AUI.esc(bits.join(" · ")) + "</span></span>" +
+        '<span class="row-action furn-tick">' + (on ? AUI.icon("check") : "") + "</span></button>";
+    }).join("");
+  }
+  function paintMoveFooter() {
+    var info = $("pfInfo"), btn = $("btnBuy");
+    AUI.hold(btn, "quick", doPrimary);
+    var n = selCount(), total = n * st.fee;
+    btn.disabled = true;
+    btn.classList.toggle("is-busy", st.busy);
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("furn_loading", "Loading…")) + "</span>";
+      btn.textContent = AUI.tr("furn_move_btn", "Move");
+      return;
+    }
+    if (!(st.homes || []).length) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") +
+        AUI.esc(AUI.tr("furn_no_home", "You have no home")) + "</span>";
+      btn.textContent = AUI.tr("furn_move_btn", "Move");
+      return;
+    }
+    btn.textContent = n > 0
+      ? AUI.trf("furn_move_btn_n", "Move %d · %s", n, AUI.money(total))
+      : AUI.tr("furn_move_btn", "Move");
+    if (!st.from_id) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("furn_move_pick_from", "Pick a home to move from.")) + "</span>";
+    } else if (!st.to_id) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("furn_move_pick_to", "Pick a home to move to.")) + "</span>";
+    } else if (n < 1) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("furn_move_pick_rows", "Tick the pieces to move.")) + "</span>";
+    } else if (st.bank_known !== false && st.bank < total) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") +
+        AUI.esc(AUI.trf("furn_need_bank", "You need %s more in the bank.", AUI.money(total - st.bank))) + "</span>";
+    } else if (st.bank_known === false) {
+      /* L4: unknown balance — never "need $X more", and Move stays enabled. */
+      info.innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("furn_bank_check", "Bank balance unknown — it is checked when you pay.")) + "</span>";
+    } else {
+      var dest = homeById(st.to_id);
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.trf("furn_move_selected", "%d selected", n)) +
+        (dest ? " → " + AUI.esc(dest.label) : "") + "</span>" +
+        '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("furn_key_move", "hold to move")) + "</span></span>";
+    }
+    btn.disabled = !moveReady();
+  }
+  function paintMove() {
+    paintSources();
+    paintDests();
+    paintRows();
+    $("btnAll").disabled = st.busy || st.rows_loading || !(st.rows || []).length;
+    $("btnNone").disabled = st.busy || !selCount();
+    $("rowCount").textContent = (st.rows || []).length ? String(selCount()) + " / " + String((st.rows || []).length) : "";
+    paintMoveFooter();
+  }
+
+  function openDesk(data) {
+    st.mode = (data && data.mode === "move") ? "move" : "buy";
+    st.busy = !!(data && data.busy);
+    st.loading = !!(data && data.loading);
+    if (data && data.bank != null) st.bank = Math.floor(Number(data.bank) || 0);
+    if (data && data.bank_known != null) st.bank_known = data.bank_known !== false;
+    if (data && data.price != null) st.price = Math.floor(Number(data.price) || 0);
+    if (data && data.variant != null) st.variant = Math.floor(Number(data.variant) || 0);
+    if (data && data.variants != null) st.variants = Math.floor(Number(data.variants) || 1);
+    if (data && data.homes != null) st.homes = asHomes(data.homes);
+    if (data && data.home_id != null) st.home_id = Math.floor(Number(data.home_id) || 0);
+    if (data && data.title) st.title = data.title;
+    if (data && data.name) st.name = data.name;
+    if (data && data.category_label) st.category_label = data.category_label;
+    if (data && data.sku) st.sku = data.sku;
+    st.opened = true;
+    if (st.mode === "move") {
+      if (data.fee != null) st.fee = Math.max(0, Math.floor(Number(data.fee) || 0));
+      if (data.max != null) st.max = Math.max(1, Math.floor(Number(data.max) || 1));
+      if (data.from_id != null) st.from_id = Math.floor(Number(data.from_id) || 0);
+      st.rows = asHomes(data.rows);
+      st.rows_loading = !!data.rows_loading;
+      pruneSel();
+      fixDest();
+      paintStatic();
+      paint();
+      autoPickFrom();
+    } else {
+      if (!st.home_id) {
+        var first = firstEnabled();
+        if (first) st.home_id = Number(first.id);
+      }
+      paintStatic();
+      paint();
+    }
+    if (data && (data.result || data.body)) {
+      var body = data.body ? String(data.body) : "";
+      if (data.ok) {
+        AUI.toast($("toasts"), body || AUI.tr("furn_toast_delivered", "Delivered"), "ok");
+      } else if (body) {
+        AUI.toast($("toasts"), body, "danger");
+      }
+    }
+  }
+
+  AUI.onMessage("rp_biz", function (data) {
+    if (data.op === "close") {
+      st.loading = false;
+      st.opened = false;
+      st.busy = false;
+      return;
+    }
+    if (data.kind === "furniture" || data.op === "furniture_open") openDesk(data);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "btnPrev") { step(-1); return; }
+    if (b.id === "btnNext") { step(1); return; }
+    if (b.dataset.row) { toggleRow(b.dataset.row); return; }
+    if (b.dataset.dest) { pickDest(b.dataset.dest); return; }
+    if (b.id === "btnAll") { selectAll(); return; }
+    if (b.id === "btnNone") { st.sel = {}; paint(); return; }
+    if (b.dataset.id) {
+      if (st.mode === "move") pickFrom(b.dataset.id);
+      else pickHome(b.dataset.id);
+    }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      close();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); return; }
+    if (e.key === "ArrowRight") { e.preventDefault(); step(1); return; }
+  }, true);
+
+  paintStatic();
+  paint();
+  AUI.holdKey("Enter", function () { return $("btnBuy"); });
+  AUI.post({ event: "ui_message", name: "rp.biz.ready", payload: "" });
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

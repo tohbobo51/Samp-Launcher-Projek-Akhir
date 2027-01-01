@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.harbour.shift.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shift Timeclock</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--shift { --owner: #5b6f8a; width: min(52rem, 92vw); max-height: 86vh; }
+  .sh-body { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: var(--s-3); padding: var(--s-3); overflow: auto; }
+  @media (max-width: 760px) { .sh-body { grid-template-columns: 1fr; } }
+  .sh-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
+  .sh-h { font-size: var(--fs-cap); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3); margin: 0; }
+  .sh-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-sm); background: var(--surface-1); border: 1px solid var(--line); }
+  .sh-meta { font-size: var(--fs-meta); color: var(--text-2); }
+  .sh-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .sh-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-1); }
+  .sh-empty { color: var(--text-3); font-size: var(--fs-meta); padding: var(--s-2) 0; }
+  .sh-toast { margin: 0 var(--s-3) var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); font-size: var(--fs-meta); display: none; }
+  .sh-toast.is-show { display: block; }
+  .sh-toast.is-ok { background: rgba(70, 180, 110, 0.16); border: 1px solid rgba(70, 180, 110, 0.45); color: var(--text-1); }
+  .sh-toast.is-err { background: rgba(220, 80, 70, 0.18); border: 1px solid rgba(220, 80, 70, 0.5); color: var(--text-1); }
+  .sh-paid { color: #4ade80; }
+  .sh-pend { color: #fbbf24; }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--shift" id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+  <header class="ph">
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="eyebrow">Ocean Docks · Export Hall</p>
+      <h1 class="ph-title" id="title">Shift Timeclock</h1>
+    </div>
+    <div style="display:flex;align-items:center;gap:var(--s-2);margin-left:auto;">
+      <span class="badge" id="fatigueBadge">Fresh 100%</span>
+      <button class="btn btn--ghost btn--sm" id="btnClose" title="Close">✕</button>
+    </div>
+  </header>
+
+  <div class="sh-toast" id="toastBox"></div>
+
+  <div class="sh-body">
+    <section class="sh-card" id="colShift">
+      <h2 class="sh-h" id="shiftHead">Shift &amp; Crew (2-4)</h2>
+      <div id="fatigueBox"></div>
+      <div id="unclaimedBox"></div>
+      <div id="shiftBox"></div>
+    </section>
+
+    <section class="sh-card" id="colLogs">
+      <h2 class="sh-h" id="logsHead">Payment Logs</h2>
+      <div id="logsBox"></div>
+    </section>
+  </div>
+</section>
+</div>
+
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var st = { shift: null, rp_crew: null, fatigue: { pct: 100, label: "Fresh", used: 0, next_break: 75, window_left: 0 }, payRate: null, unclaimed: { cents: 0, count: 0 }, logs: [], tr: {} };
+  function $(id) { return document.getElementById(id); }
+  function money(c) { return "$" + ((Number(c) || 0) / 100).toFixed(2); }
+  function rpc(name, data) { AUI.rpc("rp.harbour.shift." + name, data || {}); }
+  function clearToast() {
+    var tb = $("toastBox");
+    if (!tb) return;
+    tb.textContent = "";
+    tb.className = "sh-toast";
+  }
+  function close() { clearToast(); rpc("close", {}); }
+  function T(k, fb) { return (st.tr && st.tr[k]) ? String(st.tr[k]) : fb; }
+  function F(k, fb) {
+    var args = Array.prototype.slice.call(arguments, 2), i = 0;
+    return T(k, fb).replace(/%%|%[sd]/g, function (m) {
+      if (m === "%%") return "%";
+      var v = args[i++];
+      return v === undefined || v === null ? "" : String(v);
+    });
+  }
+
+  function paint() {
+    $("eyebrow").textContent = T("tc.eyebrow", "Ocean Docks · Export Hall");
+    $("title").textContent = T("tc.title", "Shift Timeclock");
+    $("shiftHead").textContent = T("tc.shift_head", "Shift & Crew (2-4)");
+    $("logsHead").textContent = T("tc.logs_head", "Payment Logs");
+
+    var f = st.fatigue || { pct: 100, label: "Fresh", used: 0, next_break: 75, window_left: 0 };
+    var pct = Number(f.pct) || 100;
+    var used = Number(f.used) || 0;
+    var nextB = Number(f.next_break) || 0;
+    var leftM = Math.max(0, Math.ceil((Number(f.window_left) || 0) / 60));
+    $("fatigueBadge").textContent = (f.label || "Fresh") + " " + pct + "%";
+
+    var fDesc = nextB > 0
+      ? F("tc.fatigue_next", "%d/%d actions before next tier", used, nextB)
+      : F("tc.fatigue_min", "%d actions (lowest rate, rest up)", used);
+    if (leftM > 0) fDesc += " · " + F("tc.fatigue_reset", "Resets in %dm", leftM);
+    var prHtml = AUI.payRateHtml(st.payRate);
+    $("fatigueBox").innerHTML =
+      '<div class="sh-row"><div><strong>' + AUI.esc(F("tc.fatigue_title", "Fatigue · %s (%d%%)", f.label || "Fresh", pct)) + '</strong>' +
+      '<div class="sh-meta">' + AUI.esc(fDesc) + '</div>' +
+      (prHtml ? '<div style="margin-top:var(--s-2)">' + prHtml + '</div>' : '') +
+      '</div></div>';
+
+    var uc = st.unclaimed || { cents: 0, count: 0 };
+    if (!st.shift && uc.cents > 0) {
+      $("unclaimedBox").innerHTML =
+        '<div class="sh-row"><div><strong>' + AUI.esc(T("tc.unclaimed", "Unclaimed Wages")) + '</strong><div class="sh-meta">' +
+        AUI.esc(F("tc.unclaimed_sub", "%s cash held from an earlier shift", money(uc.cents))) + '</div></div>' +
+        '<button class="btn btn--primary btn--sm" data-act="claim_unclaimed">' + AUI.esc(T("tc.collect", "Collect Cash")) + '</button></div>';
+    } else {
+      $("unclaimedBox").innerHTML = "";
+    }
+
+    if (!st.shift) {
+      var rc = st.rp_crew;
+      var crewHtml = "";
+      if (rc && rc.size >= (rc.min || 2) && rc.size <= (rc.max || 4) && !rc.activity) {
+        crewHtml = '<div class="sh-row"><div><strong>' + AUI.esc(F("tc.crew_active", "Crew (%d/%d)", rc.size, rc.max || 4)) + '</strong><div class="sh-meta">' +
+          AUI.esc((rc.names || []).join(", ")) + '</div></div>' +
+          '<button class="btn btn--primary btn--sm" data-act="start_crew">' + AUI.esc(T("tc.clockin_crew", "Clock In Crew")) + '</button></div>';
+      } else if (rc && rc.activity) {
+        crewHtml = '<div class="sh-empty">' + AUI.esc(F("tc.crew_busy", "Crew is busy on: %s.", rc.activity)) + '</div>';
+      } else if (rc) {
+        crewHtml = '<div class="sh-empty">' + AUI.esc(F("tc.crew_size", "Crew needs %d-%d workers (now %d).", rc.min || 2, rc.max || 4, rc.size)) + '</div>';
+      } else {
+        crewHtml = '<div class="sh-empty">' + AUI.esc(T("tc.off_hint", "Clock in solo or with a crew (2-4), then claim an order at bay 1-3.")) + '</div>';
+      }
+      $("shiftBox").innerHTML =
+        crewHtml +
+        '<div class="sh-actions">' +
+        '<button class="btn btn--primary" data-act="start_solo">' + AUI.esc(T("tc.clockin_solo", "Clock In Solo")) + '</button>' +
+        '</div>';
+    } else {
+      var sh = st.shift;
+      var me = sh.me || {};
+      var modeTxt = sh.mode === "crew" ? T("tc.crew_shift", "Crew Shift") : T("tc.solo_shift", "Solo Shift");
+      var html = '<div class="sh-row"><div><strong>' + AUI.esc(modeTxt + (sh.leader ? (" · " + T("tc.leader", "Leader")) : "")) +
+        '</strong><div class="sh-meta">' + AUI.esc(T("tc.pending", "Pending cash:")) + ' <span class="sh-mono">' +
+        money(me.pending_cents) + '</span>' +
+        (me.synergy_cents ? ' (' + AUI.esc(F("tc.crew_bonus", "crew +%s", money(me.synergy_cents))) + ')' : '') +
+        '</div></div></div>';
+
+      if (sh.active_order) {
+        html += '<div class="sh-row"><div><strong>' + AUI.esc(F("tc.active_bay", "Active · Bay %d", sh.active_order.bay)) +
+          '</strong><div class="sh-meta sh-mono">' + AUI.esc(sh.active_order.row_id) + '</div></div></div>';
+      } else {
+        html += '<div class="sh-empty">' + AUI.esc(T("tc.go_bay", "Claim an order at bay 1, 2 or 3 terminal [E].")) + '</div>';
+      }
+
+      var members = sh.members || [];
+      for (var i = 0; i < members.length; i++) {
+        var m = members[i];
+        var c = m.counts || {};
+        html += '<div class="sh-row"><div><strong>' + AUI.esc(m.name) + (m.leader ? ' ★' : '') +
+          '</strong><div class="sh-meta">H ' + (c.handler || 0) + ' · F ' + (c.fork_stage || 0) +
+          ' · S ' + (c.stuff || 0) + ' · Seal ' + (c.seal_out || 0) + ' · C ' + (c.crane_load || 0) +
+          '</div></div><div class="sh-mono">' + money(m.pending_cents) + '</div></div>';
+      }
+
+      html += '<div class="sh-actions">' +
+        '<button class="btn btn--primary" data-act="clockout">' + AUI.esc(T("tc.clockout", "Clock Out (Cash)")) + '</button>' +
+        (sh.mode === "crew" && sh.leader ? '<button class="btn btn--danger" data-act="endcrew">' + AUI.esc(T("tc.end_crew", "End Crew Shift")) + '</button>' : '') +
+        '</div>';
+      $("shiftBox").innerHTML = html;
+    }
+
+    var logs = st.logs || [];
+    if (!logs.length) {
+      $("logsBox").innerHTML = '<div class="sh-empty">' + AUI.esc(T("tc.no_logs", "No harbour payouts yet.")) + '</div>';
+    } else {
+      var lh = "";
+      for (var j = 0; j < logs.length; j++) {
+        var l = logs[j];
+        var status = l.paid
+          ? '<span class="sh-paid">' + AUI.esc(T("tc.paid", "Paid")) + '</span>'
+          : '<span class="sh-pend">' + AUI.esc(T("tc.pend", "Pending")) + '</span>';
+        var kind = l.shift_id === "walkup" ? T("tc.log_walkup", "Walk-up") : T("tc.log_shift", "Export Shift");
+        lh += '<div class="sh-row"><div><strong>' + AUI.esc(kind) +
+          '</strong><div class="sh-meta">' + AUI.esc(l.when || "") + ' · ' +
+          AUI.esc(F("tc.actions", "%d actions", l.actions || 0)) + ' · ' + status +
+          '</div></div><div class="sh-mono">' + money(l.cents) + '</div></div>';
+      }
+      $("logsBox").innerHTML = lh;
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    var act = btn.getAttribute("data-act");
+    if (act === "start_solo") rpc("start", { mode: "solo" });
+    else if (act === "start_crew") rpc("start", { mode: "crew" });
+    else if (act === "clockout") rpc("clockout", {});
+    else if (act === "endcrew") rpc("endcrew", {});
+    else if (act === "claim_unclaimed") rpc("claim_unclaimed", {});
+  });
+
+  $("btnClose").addEventListener("click", close);
+  window.addEventListener("pagehide", clearToast);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+  }, true);
+
+  AUI.onMessage("rp_harbour_shift", function (d) {
+    if (!d || typeof d !== "object") return;
+    if (d.op === "close") {
+      clearToast();
+      return;
+    }
+    if (d.op === "toast") {
+      var tb = $("toastBox");
+      tb.textContent = String(d.msg || "");
+      tb.className = "sh-toast is-show " + (d.ok ? "is-ok" : "is-err");
+      return;
+    }
+    if (d.op === "open" || d.op === "state") {
+      if (d.op === "open") clearToast();
+      st.shift = d.shift || null;
+      st.rp_crew = d.rp_crew || null;
+      st.fatigue = d.fatigue || st.fatigue;
+      st.payRate = d.pay_rate && typeof d.pay_rate === "object" ? d.pay_rate : null;
+      st.unclaimed = d.unclaimed || st.unclaimed;
+      st.logs = d.logs || [];
+      if (d.tr) st.tr = d.tr;
+      paint();
+    }
+  });
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

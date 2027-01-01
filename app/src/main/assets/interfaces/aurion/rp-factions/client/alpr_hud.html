@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALPR</title>
+<!-- C · HUD language: always-on, never focused, never clicked (ui-guide §1).
+     Sits in the "aux" slot: paints above the HUD and under an open panel, and
+     hosts the radio transmission chip in a frame so taking "aux" for the
+     console does not take the chip away (radio.lua posts into this page).
+     The world tag cards are engine-drawn (ui.worldTag), so this page paints
+     only the corner status: ALPR on, tag count, locked plate, last alarm and
+     the key glyphs. -->
+<style>
+  :root {
+    --lcd: #9dffb0; --lcd-dim: #265a34; --red: #ff5a48;
+    --edge: rgba(150,255,180,.22); --edge2: rgba(150,255,180,.12);
+    --surface: rgba(6,12,8,.9);
+    --display: "Bahnschrift","Bahnschrift SemiCondensed","Oswald",
+               "Roboto Condensed","Arial Narrow","Segoe UI Semibold","Segoe UI",sans-serif;
+    --mono: Consolas,"Roboto Mono","DejaVu Sans Mono",monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%; margin: 0; padding: 0;
+    background: transparent; color: var(--lcd);
+    font: 400 12px/1.3 "Segoe UI", system-ui, sans-serif;
+    overflow: hidden; pointer-events: none;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  #alpr { position: fixed; inset: 0; z-index: 2; display: none; }
+  #alpr.on { display: block; }
+
+  /* ---- corner status ----------------------------------------------------- */
+  #alprStatus {
+    position: fixed;
+    right: max(20px, calc(env(safe-area-inset-right, 0px) + 14px));
+    bottom: max(90px, calc(env(safe-area-inset-bottom, 0px) + 84px));
+    z-index: 3;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    max-width: min(46rem, 92vw);
+    padding: 5px 9px;
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    background: linear-gradient(180deg, rgba(10,18,12,.94), var(--surface));
+    box-shadow: 0 8px 22px rgba(0,0,0,.5);
+    font-size: 12px; color: #74c98a;
+  }
+  .alpr-status-title {
+    font-family: var(--display); font-size: 12px; letter-spacing: .16em;
+    color: var(--lcd);
+  }
+  .alpr-status-item { white-space: nowrap; }
+  .alpr-status-item b {
+    font: 700 12px/1.2 var(--mono); color: var(--lcd);
+    font-variant-numeric: tabular-nums;
+  }
+  .alpr-status-item[hidden] { display: none; }
+  #alprLockPlate { color: var(--lcd); letter-spacing: .06em; }
+  #alprLastText { color: var(--red); }
+  .alpr-status-keys { display: flex; align-items: center; gap: 4px; color: #5da873; }
+  .alpr-status-keys kbd {
+    padding: 0 4px; border: 1px solid var(--edge2); border-radius: 3px;
+    font: 700 12px/1.4 var(--mono); color: #8fd9a2;
+  }
+  .alpr-status-none { color: #5da873; }
+
+  html[data-input="touch"] #alprStatus {
+    bottom: max(108px, calc(env(safe-area-inset-bottom, 0px) + 100px));
+  }
+</style>
+</head>
+<body>
+<div id="alpr" role="status" aria-live="polite" aria-label="ALPR">
+  <div id="alprStatus">
+    <span class="alpr-status-title" id="alprTitle">ALPR</span>
+    <span class="alpr-status-item"><b id="alprCount">0</b> <span id="alprCountLabel">TAGS</span></span>
+    <span class="alpr-status-item" id="alprLockWrap" hidden><span id="alprLockLabel">LOCK</span> <b id="alprLockPlate"></b></span>
+    <span class="alpr-status-item" id="alprLastWrap" hidden><span id="alprLastLabel">LAST</span> <b id="alprLastText"></b></span>
+    <span class="alpr-status-keys">
+      <kbd id="alprKeyLock">PGUP</kbd><span id="alprHintLock">lock</span>
+      <kbd id="alprKeyUnlock">PGDN</kbd><span id="alprHintUnlock">unlock</span>
+    </span>
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.getElementById("alpr");
+  var status = {
+    count: document.getElementById("alprCount"),
+    countLabel: document.getElementById("alprCountLabel"),
+    lockWrap: document.getElementById("alprLockWrap"),
+    lockLabel: document.getElementById("alprLockLabel"),
+    lockPlate: document.getElementById("alprLockPlate"),
+    lastWrap: document.getElementById("alprLastWrap"),
+    lastLabel: document.getElementById("alprLastLabel"),
+    lastText: document.getElementById("alprLastText")
+  };
+  var loc = {};
+  var keys = { lock: "PGUP", unlock: "PGDN" };
+  var count = 0;
+  var lockedPlate = "";
+  var lastAlarm = "";
+
+  function t(key, fb) {
+    var v = loc[key];
+    return v != null && String(v) !== "" ? String(v) : fb;
+  }
+
+  function paintStatus() {
+    status.count.textContent = count ? String(count) : "";
+    status.countLabel.textContent = count ? t("tags", "TAGS") : t("none", "No traffic");
+    status.lockLabel.textContent = t("locked", "LOCK");
+    status.lastLabel.textContent = t("last", "LAST");
+    if (lockedPlate) {
+      status.lockWrap.hidden = false;
+      status.lockPlate.textContent = lockedPlate;
+    } else {
+      status.lockWrap.hidden = true;
+      status.lockPlate.textContent = "";
+    }
+    if (lastAlarm) {
+      status.lastWrap.hidden = false;
+      status.lastText.textContent = lastAlarm;
+    } else {
+      status.lastWrap.hidden = true;
+      status.lastText.textContent = "";
+    }
+  }
+
+  function setKeys() {
+    document.getElementById("alprKeyLock").textContent = keys.lock || "PGUP";
+    document.getElementById("alprKeyUnlock").textContent = keys.unlock || "PGDN";
+    document.getElementById("alprHintLock").textContent = t("key_lock", "lock");
+    document.getElementById("alprHintUnlock").textContent = t("key_unlock", "unlock");
+  }
+
+  function show(d) {
+    if (d.loc && typeof d.loc === "object") loc = d.loc;
+    if (d.keys && typeof d.keys === "object") keys = d.keys;
+    document.getElementById("alprTitle").textContent = t("status_on", "ALPR");
+    setKeys();
+    root.classList.add("on");
+    paintStatus();
+  }
+
+  /* Corner status: tag count, locked plate, last alarm. Sent only on change. */
+  function setStatus(d) {
+    count = Number(d.count) || 0;
+    lockedPlate = d.locked ? String(d.locked) : "";
+    lastAlarm = d.last ? String(d.last) : "";
+    root.classList.add("on");
+    paintStatus();
+  }
+
+  function hide() {
+    root.classList.remove("on");
+  }
+
+  window.addEventListener("message", function (ev) {
+    var d = ev && ev.data;
+    if (typeof d === "string") {
+      try { d = JSON.parse(d); } catch (e) { return; }
+    }
+    if (!d || !d.type) return;
+    if (d.type !== "rp_factions_alpr") return;
+    if (d.op === "hide") { hide(); return; }
+    if (d.op === "status") { setStatus(d); return; }
+    if (d.op === "show") { show(d); return; }
+  });
+
+  try { parent.postMessage({ event: "panel_ready" }, "*"); } catch (e) {}
+})();
+</script>
+</body>
+</html>

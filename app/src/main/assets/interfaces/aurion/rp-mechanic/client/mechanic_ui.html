@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.mechanic.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workshop</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #5a4034; }
+  .hero, .svc-head {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    padding: var(--s-3);
+    border: 1px solid var(--line);
+    border-radius: var(--r-3);
+    background: var(--ink-2);
+    min-width: 0;
+    margin-bottom: var(--s-4);
+  }
+  .hero-id { min-width: 0; flex: 1; }
+  .hero-art {
+    width: 4rem;
+    height: 4rem;
+    border-radius: var(--r-2);
+    background: var(--ink-3);
+    display: grid;
+    place-items: center;
+    flex: none;
+    overflow: hidden;
+  }
+  .hero-art img { max-width: 82%; max-height: 82%; object-fit: contain; }
+  .qty-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    padding: var(--s-3) 0 0;
+    border-top: 1px solid var(--line);
+    margin-top: var(--s-3);
+    min-width: 0;
+  }
+  .qty-row .muted { font-size: var(--fs-meta); }
+  .run-eta { font-variant-numeric: tabular-nums; }
+  .craft-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s-3);
+    align-items: center;
+    margin-top: var(--s-3);
+    min-width: 0;
+  }
+  .craft-meta .qty-row { margin-top: 0; padding-top: 0; border-top: 0; }
+  .craft-head { display: contents; }
+  html[data-compact] .craft-head {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+    margin-bottom: 0;
+    flex: none;
+  }
+  html[data-compact] .hero {
+    padding: 0;
+    gap: var(--s-2);
+    margin: 0;
+    border: 0;
+    background: transparent;
+    flex: 1;
+    min-width: 0;
+  }
+  html[data-compact] .hero-art { display: none; }
+  html[data-compact] .hero .row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .hero .row-meta { display: none; }
+  html[data-compact] .section-title { display: none; }
+  html[data-compact] .craft-meta {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    gap: var(--s-2);
+    flex: none;
+  }
+  html[data-compact] .craft-meta .row-title { display: none; }
+  html[data-compact] .qty-row { margin: 0; padding: 0; border: 0; gap: var(--s-2); }
+  html[data-compact] .qty-row > div:first-child { display: none; }
+  html[data-compact] .craft-notice { display: none; }
+  .craft-notice { margin-bottom: var(--s-4); }
+  .run-card { margin-bottom: var(--s-4); }
+  .run-bar { margin-top: var(--s-3); }
+  html[data-compact] .run-card {
+    padding: var(--s-2) var(--s-3);
+    margin-bottom: var(--s-2);
+  }
+  html[data-compact] .run-card .card-label { margin-bottom: var(--s-1); }
+  html[data-compact] .run-card .card-figure { font-size: var(--fs-h2); }
+  html[data-compact] .run-card .card-sub { display: none; }
+  html[data-compact] .run-bar { margin-top: var(--s-2); }
+  html[data-compact] #content { padding: 0 var(--s-2); }
+  html[data-compact] .list { padding: 0; }
+  html[data-compact] .row {
+    min-height: 2.25rem;
+    padding: 0 var(--s-2);
+    gap: var(--s-2);
+  }
+  html[data-compact] .row-media { width: 2rem; height: 2rem; }
+  html[data-compact] .row-body {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--s-2);
+    min-width: 0;
+  }
+  html[data-compact] .row-meta { margin-top: 0; }
+  html[data-compact] .row-meta--wrap {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  /* Service view: the car in the bay. Most visitors repair and never craft,
+     so this is the default view and the recipe rail is hidden. */
+  .svc-head .row-title { font-family: var(--font-display); font-size: var(--fs-h2); }
+  .svc-hp { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-2); }
+  .svc-hp .bar { flex: 1; max-width: 18rem; }
+  .svc-hp .num { font-size: var(--fs-meta); color: var(--text-2); }
+  .svc-facts { margin-bottom: var(--s-4); }
+  .svc-notice { align-items: center; }
+  html[data-compact] .svc-head { padding: var(--s-2) var(--s-3); margin: var(--s-2) 0; }
+  html[data-compact] .svc-head .row-title { font-size: var(--fs-row); }
+  html[data-compact] .svc-hp { margin-top: var(--s-1); }
+  html[data-compact] .svc-facts { margin-bottom: var(--s-2); }
+  html[data-compact] .svc-facts > dt,
+  html[data-compact] .svc-facts > dd { padding: var(--s-1) 0; }
+  html[data-compact] .svc-notice { padding: var(--s-2) var(--s-3); }
+  html[data-compact] .svc-notice > svg { display: none; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" id="panel" role="dialog" aria-modal="true" aria-labelledby="stationTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow"></p>
+        <h1 class="ph-title" id="stationTitle"></h1>
+      </div>
+      <div class="ph-meters" id="meters"></div>
+      <button class="btn-icon ph-close" id="btnClose" type="button" aria-label="Close"></button>
+    </header>
+
+    <div class="toolbar">
+      <div class="seg" id="segView" role="group" aria-label="Workshop"></div>
+    </div>
+
+    <div class="pbody">
+      <nav class="rail" id="railNav" aria-label="Recipes">
+        <div class="rail-list" id="rail"></div>
+      </nav>
+      <main class="pmain">
+        <div class="scroll pad" id="content"></div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button class="btn btn--lg" id="btnRepair" type="button" hidden></button>
+        <button class="btn btn--primary btn--lg" id="btnCraft" type="button"></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ITEMS_RES = "rp-items";
+  var ITEM_ICON = {
+    iron_bar: "client/images/smith/iron-bar.png",
+    copper_bar: "client/images/smith/copper-bar.png",
+    silver_bar: "client/images/smith/silver-bar.png",
+    gold_bar: "client/images/smith/gold-bar.png",
+    iron_plate: "client/images/smith/iron-plate.png",
+    iron_rod: "client/images/smith/iron-rod.png",
+    copper_plate: "client/images/smith/copper-plate.png",
+    copper_rod: "client/images/smith/copper-rod.png",
+    naphtha: "client/images/chem/naphtha.png",
+    paper_sheet: "client/images/wood/paper_sheet.png",
+    screw: "client/images/smith/screw.png",
+    wood_plank: "client/images/wood/wood-plank.png",
+    engine_any: "client/images/veh/engine-c.png",
+    engine_c: "client/images/veh/engine-c.png",
+    scrap_engine: "client/images/veh/engine-c.png",
+    wheel_set: "client/images/veh/wheel_set.png",
+    engine_b: "client/images/veh/engine-b.png",
+    engine_a: "client/images/veh/engine-a.png",
+    turbo_kit: "client/images/veh/turbo_kit.png",
+    wrench: "client/images/tools/wrench.png",
+    engine_lube: "client/images/veh/engine-lube.png",
+    engine_lube_plus: "client/images/veh/engine-lube-plus.png",
+    veh_body_comp: "client/images/veh/veh_body_comp.png",
+    veh_lights_comp: "client/images/veh/veh_lights_comp.png",
+    veh_tire_comp: "client/images/veh/veh_tire_comp.png",
+    veh_audio_comp: "client/images/veh/veh_audio_comp.png",
+    mod_blueprint: "client/images/veh/mod_blueprint.png"
+  };
+
+  var st = {
+    bag: {}, recipes: [], sel: "", qty: 1, view: "service",
+    cash: 0, car: null,
+    loading: true, busy: false, running: null, opened: false,
+    pending: null
+  };
+
+  function itemName(id) {
+    return AUI.tr("item_" + id, id);
+  }
+  function verbed() { return AUI.tr("verbed", "Built"); }
+  function recipeName(r) {
+    if (!r) return "";
+    return AUI.tr("recipe_" + r.id, r.name || itemName(r.id));
+  }
+  function iconRel(id) {
+    return ITEM_ICON[id] || "";
+  }
+  function imgHtml(id) {
+    var rel = iconRel(id);
+    if (!rel) return "";
+    return '<img alt="" src="' + AUI.asset(ITEMS_RES, rel) + '" onerror="this.style.visibility=\'hidden\'">';
+  }
+  function trimDot(s) {
+    s = String(s);
+    return s.charAt(s.length - 1) === "." ? s.slice(0, -1) : s;
+  }
+  function have(id) {
+    if (id === "engine_any") {
+      return have("engine_c") + have("engine_b") + have("engine_a");
+    }
+    var n = Number(st.bag && st.bag[id]);
+    if (isNaN(n) || n < 0) n = 0;
+    return Math.floor(n);
+  }
+  function pickEngine() {
+    if (have("engine_c") >= 1) return "engine_c";
+    if (have("engine_b") >= 1) return "engine_b";
+    if (have("engine_a") >= 1) return "engine_a";
+    return null;
+  }
+  function stockBottles(r) {
+    return Math.floor(Number(r && r.stock && r.stock.bottles) || 0);
+  }
+  function stockPrice(r) {
+    var p = r && r.stock && r.stock.price_cents;
+    return p == null ? null : Math.floor(Number(p) || 0);
+  }
+  function buyPrice(r) {
+    var p = r && r.price_cents;
+    return p == null ? null : Math.floor(Number(p) || 0);
+  }
+  function maxBatch(r) {
+    if (r && (r.take || r.buy)) return 1;
+    var n = Math.floor(Number(r && r.max_batch) || 20);
+    if (n < 1) n = 1;
+    return n;
+  }
+  function canMake(r) {
+    if (r && r.take) return stockBottles(r) > 0 ? 1 : 0;
+    if (r && r.buy) return st.cash >= (buyPrice(r) || 0) ? 1 : 0;
+    if (!r || !r.inputs || !r.inputs.length) return 0;
+    var n = Infinity;
+    for (var i = 0; i < r.inputs.length; i++) {
+      var need = Number(r.inputs[i].n) || 0;
+      if (!need) continue;
+      n = Math.min(n, Math.floor(have(r.inputs[i].id) / need));
+    }
+    if (!isFinite(n) || n < 0) n = 0;
+    n = Math.min(n, maxBatch(r));
+    return n;
+  }
+  function shortfalls(r, qty) {
+    var out = [];
+    if (!r) return out;
+    qty = qty || 1;
+    for (var i = 0; i < r.inputs.length; i++) {
+      var inp = r.inputs[i];
+      var need = (Number(inp.n) || 0) * qty;
+      var h = have(inp.id);
+      if (h < need) out.push({ id: inp.id, have: h, need: need });
+    }
+    return out;
+  }
+  function recipes() { return st.recipes || []; }
+  function recipeById(id) {
+    var list = recipes();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return list[0] || null;
+  }
+  function selected() { return recipeById(st.sel); }
+  function sortedRecipes() {
+    var list = recipes().slice();
+    list.sort(function (a, b) {
+      var ca = canMake(a) > 0, cb = canMake(b) > 0;
+      if (ca !== cb) return ca ? -1 : 1;
+      return 0;
+    });
+    return list;
+  }
+  function repairCents(car) {
+    if (!car) return 0;
+    var quoted = Math.floor(Number(car.repair_cents) || 0);
+    if (quoted > 0) return quoted;
+    var health = Math.floor(Number(car.health != null ? car.health : car.hp) || 1000);
+    if (health >= 1000 && !(Number(car.flats) > 0)) return 0;
+    var raw = Math.floor((Number(car.value != null ? car.value : car.value_cents) || 50000) * 0.40 * (1000 - health) / 1000);
+    return Math.max(500, raw) + Math.floor(Number(car.flats) || 0) * 1500;
+  }
+  function close() { AUI.rpc("rp.mechanic.close", {}); }
+  function sendAction(action, extra) {
+    var payload = { action: action };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
+    AUI.rpc("rp.mechanic.action", payload);
+  }
+  function applyBag(bag) {
+    st.bag = {};
+    if (bag && typeof bag === "object") {
+      for (var k in bag) if (Object.prototype.hasOwnProperty.call(bag, k))
+        st.bag[k] = Math.floor(Number(bag[k]) || 0);
+    }
+  }
+  function applyRecipes(list) {
+    if (list && list.length) st.recipes = list;
+    if (!st.sel && st.recipes.length) st.sel = st.recipes[0].id;
+  }
+  function applyCar(car) {
+    st.car = (car && typeof car === "object") ? car : null;
+  }
+
+  var tickTimer = 0;
+  function stopTick() { if (tickTimer) { clearInterval(tickTimer); tickTimer = 0; } }
+  function startTick() {
+    stopTick();
+    if (!st.running) return;
+    tickTimer = setInterval(function () {
+      if (!st.running) { stopTick(); return; }
+      var leftMs = st.running.ends - Date.now();
+      if (leftMs <= 0) {
+        var eta = $("runEta"), bar = $("runBar");
+        if (eta) eta.textContent = AUI.trf("s_left", "%d s left", 0);
+        if (bar) bar.style.setProperty("--v", "100%");
+        stopTick();
+        return;
+      }
+      var eta = $("runEta"), bar = $("runBar");
+      if (!eta || !bar) return;
+      var left = Math.max(0, Math.ceil(leftMs / 1000));
+      var pct = Math.min(100, Math.max(0, (1 - leftMs / st.running.ms) * 100));
+      eta.textContent = AUI.trf("s_left", "%d s left", left);
+      bar.style.setProperty("--v", pct + "%");
+    }, 200);
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("wrench");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("railNav").setAttribute("aria-label", AUI.tr("rail_aria", "Recipes"));
+    $("segView").setAttribute("aria-label", AUI.tr("aria_views", "Workshop view"));
+    document.title = AUI.tr("doc_title", "Workshop");
+  }
+
+  function paintChrome() {
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Ocean Docks · Workshop");
+    $("stationTitle").textContent = AUI.tr("title", "Workshop");
+    var html = "";
+    if (!st.loading) {
+      html += '<div class="meter"><span class="meter-label">' + AUI.esc(AUI.tr("meter_cash", "Cash")) +
+        '</span><span class="meter-value num cash">' + AUI.money(st.cash) + "</span></div>";
+    }
+    $("meters").innerHTML = html;
+  }
+
+  function paintRail() {
+    var el = $("rail");
+    $("railNav").hidden = st.view !== "build";
+    if ($("railNav").hidden) return;
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 5; i++) sk += '<div class="rail-item"><span class="skel" style="width:1.125rem;height:1.125rem;border-radius:4px"></span><span class="skel" style="flex:1;height:.8rem"></span></div>';
+      el.innerHTML = sk;
+      return;
+    }
+    var ready = [], need = [];
+    sortedRecipes().forEach(function (r) { (canMake(r) > 0 ? ready : need).push(r); });
+    var html = "";
+    function items(list) {
+      list.forEach(function (r) {
+        var n = canMake(r);
+        var cur = st.sel === r.id;
+        html += '<button class="rail-item" type="button" data-sel="' + AUI.esc(r.id) + '" aria-current="' + cur + '">' +
+          (n > 0 ? '<span class="dot dot--ok"></span>' : '<span class="dot"></span>') +
+          '<span class="rail-label">' + AUI.esc(recipeName(r)) + "</span>" +
+          (r.take
+            ? (stockBottles(r) > 0 ? '<span class="rail-count">' + stockBottles(r) + "</span>" : "")
+            : (r.buy
+              ? (buyPrice(r) != null ? '<span class="rail-count">' + AUI.money(buyPrice(r)) + "</span>" : "")
+              : (n > 0 ? '<span class="rail-count">' + n + "</span>" : ""))) +
+          "</button>";
+      });
+    }
+    if (ready.length) {
+      html += '<div class="rail-group">' + AUI.esc(AUI.tr("rail_ready", "Ready")) + "</div>";
+      items(ready);
+    }
+    if (need.length) {
+      html += '<div class="rail-group">' + AUI.esc(AUI.tr("rail_need", "Need materials")) + "</div>";
+      items(need);
+    }
+    el.innerHTML = html;
+    var curEl = el.querySelector('[aria-current="true"]');
+    if (curEl) curEl.scrollIntoView({ block: "nearest" });
+  }
+
+  function stockRow(r) {
+    var bottles = stockBottles(r);
+    var empty = bottles < 1;
+    var price = stockPrice(r);
+    var bits = [];
+    bits.push("<span>" + AUI.esc(AUI.trf("stock_count", "%d bottles", bottles)) + "</span>");
+    if (price != null) bits.push("<span>" + AUI.esc(AUI.trf("stock_price", "%s each", AUI.money(price))) + "</span>");
+    if (empty) bits.push("<span>" + AUI.esc(AUI.tr("why_stock_empty", "Out of stock")) + "</span>");
+    var out = (r.outputs && r.outputs[0] && r.outputs[0].id) || "";
+    return '<div class="row' + (empty ? " is-off" : "") + '">' +
+      '<div class="row-media">' + imgHtml(out) + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("stock_title", "Shop stock")) + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + bits.join("") + "</div></div></div>";
+  }
+
+  function buyRow(r) {
+    var price = buyPrice(r);
+    var out = (r.outputs && r.outputs[0] && r.outputs[0].id) || r.id || "";
+    var shortCash = price != null && st.cash < price;
+    var bits = [];
+    if (price != null) bits.push("<span>" + AUI.esc(AUI.trf("shop_price", "%s", AUI.money(price))) + "</span>");
+    bits.push("<span>" + AUI.esc(AUI.trf("in_bag", "%s in bag", have(out))) + "</span>");
+    return '<div class="row' + (shortCash ? " is-off" : "") + '">' +
+      '<div class="row-media">' + imgHtml(out) + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(itemName(out)) + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + bits.join("") + "</div></div></div>";
+  }
+
+  function rowIn(inp, qty) {
+    var need = (Number(inp.n) || 0) * (qty || 1);
+    var h = have(inp.id);
+    var taken = !!(st.running || st.pending);
+    var short = !taken && h < need;
+    var id = inp.id === "engine_any" ? (pickEngine() || "engine_any") : inp.id;
+    var bits = [];
+    if (taken) bits.push("<span>" + AUI.esc(AUI.tr("taken", "Taken")) + "</span>");
+    else {
+      bits.push("<span>" + AUI.esc(AUI.trf("needed", "%s needed", need)) + "</span>");
+      bits.push("<span>" + AUI.esc(AUI.trf("in_bag", "%s in bag", h)) + "</span>");
+      if (inp.id === "engine_any" && pickEngine()) {
+        bits.push("<span>" + AUI.esc(AUI.trf("uses", "Uses %s", itemName(pickEngine()))) + "</span>");
+      }
+    }
+    return '<div class="row' + (short ? " is-off" : "") + '">' +
+      '<div class="row-media">' + imgHtml(id) + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(itemName(inp.id)) + "</span>" +
+      '<div class="row-meta row-meta--wrap">' + bits.join("") + "</div></div></div>";
+  }
+
+  function outLabel(r, qty) {
+    qty = qty || 1;
+    return (r.outputs || []).map(function (o) {
+      return ((Number(o.n) || 1) * qty) + "× " + itemName(o.id);
+    }).join(AUI.tr("out_join", " + "));
+  }
+
+  // Service view: the car in the bay. One read of the wire for the page and
+  // the footer so both agree on what is shown, enabled, and why.
+  function svcState() {
+    var car = st.car || {};
+    var vid = Number(car.vid) || 0;
+    var cost = vid ? repairCents(car) : 0;
+    var grade = Math.floor(Number(car.grade) || 0);
+    var lock = !!(st.busy || st.running || st.pending);
+    return {
+      car: car, vid: vid, cost: cost, grade: grade, lock: lock,
+      hp: Math.round((Number(car.health != null ? car.health : car.hp) || 0) / 10),
+      showRep: !!vid && cost > 0,
+      canRep: !!vid && cost > 0 && st.cash >= cost && car.can_repair !== false && !lock
+    };
+  }
+  function svcPrimary() {
+    var rep = $("btnRepair");
+    if (!rep.hidden) return rep;
+    return null;
+  }
+
+  function paintService() {
+    var s = svcState();
+    var car = s.car;
+    if (!s.vid) {
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("car-front", "i--lg") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("svc_none_title", "No car in the bay")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("bay_none", "Park an owned car in the bay.")) + "</p></div>";
+      return;
+    }
+    var flats = Math.floor(Number(car.flats) || 0);
+    var tone = (car.wrecked || s.hp < 25) ? "danger" : (s.hp < 70 ? "warn" : "ok");
+    var html = '<div class="svc-head">' +
+      '<div class="hero-art">' + AUI.icon("car-front", "i--lg") + "</div>" +
+      '<div class="hero-id"><div class="row-title">' + AUI.esc(car.name || AUI.tr("bay_car", "Car")) + "</div>" +
+      '<div class="svc-hp"><div class="bar bar--lg bar--' + tone + '"><i style="--v:' + s.hp + '%"></i></div>' +
+      '<span class="num">' + AUI.esc(AUI.trf("svc_health", "%d%% health", s.hp)) + "</span></div></div>" +
+      (car.wrecked ? '<span class="badge badge--danger">' + AUI.esc(trimDot(AUI.tr("bay_wrecked", "Wrecked."))) + "</span>" : "") +
+      "</div>";
+
+    var engine = s.grade >= 1 && car.letter
+      ? trimDot(AUI.trf("bay_grade", "Grade %s · %d%%.", car.letter, Math.floor(Number(car.pct) || 0)))
+      : (s.grade === 0 ? AUI.tr("bay_no_engine", "No engine") : AUI.tr("svc_engine_stock", "Stock"));
+    html += '<dl class="kv svc-facts">' +
+      "<dt>" + AUI.esc(AUI.tr("svc_engine", "Engine")) + "</dt><dd>" + AUI.esc(engine) + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("svc_tyres", "Tyres")) + "</dt><dd>" +
+        AUI.esc(flats > 0 ? AUI.trf("svc_tyres_flat", "%d flat", flats) : AUI.tr("svc_tyres_ok", "All good")) + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("svc_repair", "Repair")) + "</dt><dd>" +
+        (s.cost > 0 ? AUI.money(s.cost) : AUI.esc(AUI.tr("svc_repair_none", "Not needed"))) + "</dd>" +
+      "</dl>";
+
+    html += '<div class="notice notice--info svc-notice">' + AUI.icon("info") +
+      "<div>" + AUI.esc(AUI.tr("svc_swap_hint", "Engine swap: driver opens the hood (hold V → Panels → Hood), on-duty mechanic presses E at the hood.")) + "</div></div>";
+    $("content").innerHTML = html;
+  }
+
+  function paintSeg() {
+    var ready = 0;
+    if (!st.loading) recipes().forEach(function (r) { if (canMake(r) > 0) ready++; });
+    $("segView").innerHTML =
+      '<button type="button" data-view="service" aria-pressed="' + (st.view === "service") + '">' +
+        AUI.esc(AUI.tr("tab_service", "Service")) + "</button>" +
+      '<button type="button" data-view="build" aria-pressed="' + (st.view === "build") + '">' +
+        AUI.esc(AUI.tr("tab_build", "Build")) +
+        (ready ? '<span class="seg-n">' + ready + "</span>" : "") + "</button>";
+  }
+
+  function paintContent() {
+    var r = selected();
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 4; i++) sk += '<div class="row"><div class="row-media skel"></div><div class="row-body"><div class="skel" style="height:.9rem;width:' + (46 + i * 8) + '%"></div><div class="skel" style="height:.7rem;width:28%;margin-top:.4rem"></div></div></div>';
+      $("content").innerHTML = '<div class="hero"><div class="hero-art skel"></div><div class="skel" style="height:1.2rem;width:40%"></div></div><div class="list">' + sk + "</div>";
+      return;
+    }
+    if (st.view === "service") { paintService(); return; }
+    if (!r) {
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("package", "i--lg") + '</div><p class="empty-title">' + AUI.esc(AUI.tr("empty_title", "No recipes")) + '</p><p class="empty-text">' + AUI.esc(AUI.tr("empty_text", "This station has nothing to make.")) + "</p></div>";
+      return;
+    }
+    var maxN = canMake(r);
+    if (st.running) st.qty = st.running.qty || 1;
+    else if (st.pending) st.qty = st.pending.qty || 1;
+    else if (maxN <= 0) st.qty = 0;
+    else {
+      if (st.qty < 1) st.qty = 1;
+      if (st.qty > maxN) st.qty = maxN;
+    }
+    var qty = st.running ? (st.running.qty || 1) : (st.pending ? (st.pending.qty || 1) : st.qty);
+    var compact = AUI.compact();
+    var html = "";
+    var leave = AUI.tr("leave", "Stay at the bench. Walk away and the parts come back.");
+    var verbing = AUI.tr("verbing", "Building");
+
+    if (st.running) {
+      var left = Math.max(0, Math.ceil((st.running.ends - Date.now()) / 1000));
+      var pct = Math.min(100, Math.max(0, (1 - (st.running.ends - Date.now()) / st.running.ms) * 100));
+      html += '<div class="card run-card">' +
+        '<p class="card-label">' + AUI.esc(verbing) + "</p>" +
+        '<p class="card-figure run-eta" id="runEta">' + AUI.esc(AUI.trf("s_left", "%d s left", left)) + "</p>" +
+        '<div class="bar bar--ok bar--lg run-bar"><i id="runBar" style="--v:' + pct + '%"></i></div>' +
+        '<p class="card-sub">' + AUI.esc(leave) + "</p></div>";
+    }
+
+    if (st.pending) {
+      var pr = recipeById(st.pending.recipeId) || r;
+      html += '<div class="card run-card">' +
+        '<p class="card-label">' + AUI.esc(verbed()) + "</p>" +
+        '<p class="card-figure">' + AUI.esc(outLabel(pr, st.pending.qty)) + "</p>" +
+        '<p class="card-sub">' + AUI.esc(st.pending.why) + "</p></div>";
+    }
+
+    var outs = r.outputs || [];
+    var sub = "";
+    var ol = outLabel(r, qty || 1);
+    if (ol && ol !== recipeName(r) && ol !== "1× " + recipeName(r)) sub = ol;
+    html += '<div class="craft-head">';
+    html += '<div class="hero">';
+    html += '<div class="hero-art">' + imgHtml(outs[0] && outs[0].id) + "</div>";
+    html += '<div class="hero-id"><div class="row-title"' + (compact ? "" : ' style="font-family:var(--font-display);font-size:var(--fs-h2)"') + ">" + AUI.esc(recipeName(r));
+    if (compact && r.ms && !r.instant && !st.running && !st.pending) {
+      html += ' <span class="muted num">' + AUI.esc(AUI.trf("s_unit", "%d s", Math.max(1, Math.ceil(r.ms / 1000)) * Math.max(qty, 1))) + "</span>";
+    }
+    html += "</div>";
+    if (sub) html += '<div class="row-meta"><span>' + AUI.esc(sub) + "</span></div>";
+    html += "</div></div>";
+
+    var meta = "";
+    if (r.ms && !r.instant && !st.running && !st.pending && !compact) {
+      var shown = Math.max(1, Math.ceil(r.ms / 1000)) * Math.max(qty, 1);
+      meta += '<div><div class="row-title">' + AUI.esc(AUI.tr("time", "Time")) + '</div><div class="muted num">' + AUI.esc(AUI.trf("s_unit", "%d s", shown)) + "</div></div>";
+    }
+    if (!r.take && !r.buy && !st.running && !st.pending && maxN >= 1 && !(compact && maxN <= 1)) {
+      meta += '<div class="qty-row">';
+      meta += '<div><div class="row-title">' + AUI.esc(AUI.tr("amount", "Amount")) + '</div><div class="muted">' +
+        AUI.esc(AUI.trf("amount_up_to", "Up to %s", maxN)) + "</div></div>";
+      if (!st.qty) {
+        meta += '<button class="btn stepper-add" type="button" data-add' + (st.busy ? " disabled" : "") + ">" + AUI.icon("plus") + AUI.esc(AUI.tr("add", "Add")) + "</button>";
+      } else {
+        meta += '<div class="stepper" role="group" aria-label="' + AUI.esc(AUI.tr("aria_amount", "Amount")) + '">' +
+          '<button class="btn-icon dec" type="button" data-dec aria-label="' + AUI.esc(AUI.tr("aria_less", "One less")) + '"' + (st.busy || st.qty <= 1 ? " disabled" : "") + ">" + AUI.icon("minus") + "</button>" +
+          '<span class="stepper-n">' + st.qty + "</span>" +
+          '<button class="btn-icon inc" type="button" data-inc aria-label="' + AUI.esc(AUI.tr("aria_more", "One more")) + '"' + (st.qty >= maxN || st.busy ? " disabled" : "") + ">" + AUI.icon("plus") + "</button></div>";
+      }
+      if (compact) meta += '<span class="muted">' + AUI.esc(AUI.trf("amount_max", "max %s", maxN)) + "</span>";
+      meta += "</div>";
+    }
+    if (meta) html += '<div class="craft-meta">' + meta + "</div>";
+    html += "</div>";
+
+    if (r.take) {
+      html += '<div class="section-title">' + AUI.esc(AUI.tr("stock_title", "Shop stock")) + '</div><div class="list">' +
+        stockRow(r) + "</div>";
+    } else if (r.buy) {
+      html += '<div class="section-title">' + AUI.esc(AUI.tr("shop_title", "Workshop supply")) + '</div><div class="list">' +
+        buyRow(r) + "</div>";
+    } else {
+      html += '<div class="section-title">' + AUI.esc(AUI.tr("inputs", "Inputs")) + '</div><div class="list">';
+      (r.inputs || []).forEach(function (inp) { html += rowIn(inp, qty || 1); });
+      html += "</div>";
+    }
+    $("content").innerHTML = html;
+  }
+
+  function whyLine(r) {
+    if (st.loading) return "";
+    if (st.running || st.pending || st.busy) return "";
+    if (!r) return "";
+    if (r.take) {
+      if (!r.stock || !r.stock.known) return AUI.tr("loading", "Loading…");
+      if (stockBottles(r) < 1) return AUI.tr("why_stock_empty", "Out of stock");
+      var price = stockPrice(r);
+      if (price != null && st.cash < price) return AUI.tr("why_cash_lube", "Not enough cash for the lubricant.");
+    }
+    if (r.buy) {
+      var bp = buyPrice(r);
+      if (bp != null && st.cash < bp) return AUI.tr("why_cash_buy", "Not enough cash.");
+      return "";
+    }
+    var maxN = canMake(r);
+    var qty = st.qty || 0;
+    if (maxN < 1 || qty < 1) {
+      var miss = shortfalls(r, 1);
+      if (!miss.length) return AUI.tr("why_set_amount", "Set an amount.");
+      return AUI.trf("why_not_enough", "Not enough %s.", miss.map(function (m) { return itemName(m.id); }).join(AUI.tr("and_join", " and ")));
+    }
+    return "";
+  }
+
+  function keysHtml(first) {
+    return '<span class="keys">' + (first || "") +
+      '<span><kbd>←</kbd><kbd>→</kbd> ' + AUI.esc(AUI.tr("key_view", "view")) +
+      '</span><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+  }
+
+  function paintServiceFooter() {
+    var info = $("pfInfo"), rep = $("btnRepair");
+    var s = svcState();
+    $("btnCraft").hidden = true;
+    rep.hidden = st.loading || !s.showRep;
+    rep.disabled = !s.canRep;
+    rep.textContent = AUI.trf("repair_item", "Repair %s", AUI.money(s.cost));
+    // One primary, on the outside under the right thumb: repair when the car
+    // needs it.
+    var primary = svcPrimary();
+    rep.classList.toggle("btn--primary", primary === rep);
+    var why = "";
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+      return;
+    }
+    if (st.pending) why = st.pending.why;
+    else if (st.running) why = AUI.tr("wait_finish", "Wait until it finishes.");
+    else if (s.showRep && !s.canRep && !st.busy && st.cash < s.cost) why = AUI.tr("why_cash", "Not enough cash for the repair.");
+    if (why) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+      return;
+    }
+    var hold = primary && !primary.disabled
+      ? "<span><kbd>Enter</kbd> " + AUI.esc(AUI.tr("key_hold", "hold")) + "</span>" : "";
+    info.innerHTML = keysHtml(hold);
+  }
+
+  function paintFooter() {
+    if (st.view === "service") { paintServiceFooter(); return; }
+    $("btnRepair").hidden = true;
+    var r = selected();
+    var info = $("pfInfo");
+    var craft = $("btnCraft");
+    var why = whyLine(r);
+    var verb = r && r.take ? AUI.tr("verb_take", "Take")
+      : (r && r.buy ? AUI.tr("verb_buy", "Buy") : AUI.tr("verb", "Build"));
+    var verbing = AUI.tr("verbing", "Building");
+    var keys = keysHtml("<span><kbd>Enter</kbd> " + AUI.esc(AUI.tr("key_craft", "build")) +
+      "</span><span><kbd>↑</kbd><kbd>↓</kbd> " + AUI.esc(AUI.tr("key_recipe", "recipe")) + "</span>");
+    var blocked = st.loading || st.busy || st.running || st.pending || !r || canMake(r) < 1 || st.qty < 1;
+    craft.hidden = st.loading;
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+    } else if (st.pending) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(st.pending.why) + "</span>";
+    } else if (st.running) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.compact() ? AUI.tr("leave", "Stay at the bench. Walk away and the parts come back.") : AUI.tr("wait_finish", "Wait until it finishes.")) + "</span>";
+    } else if (blocked && !st.busy) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+    } else {
+      info.innerHTML = (why ? '<span class="pf-line">' + AUI.esc(why) + "</span>" : "") + keys;
+    }
+    if (st.pending) {
+      craft.hidden = false;
+      craft.textContent = AUI.tr("collect", "Collect");
+      craft.disabled = !!st.busy;
+      craft.classList.toggle("is-busy", !!st.busy);
+    } else if (st.running) {
+      craft.textContent = verbing + "…";
+      craft.disabled = true;
+      craft.classList.add("is-busy");
+    } else {
+      var n = r ? st.qty : 1;
+      if (r && r.buy && buyPrice(r) != null) {
+        craft.textContent = verb + " · " + AUI.money(buyPrice(r));
+      } else {
+        craft.textContent = n > 1 ? verb + " ×" + n : verb;
+      }
+      craft.disabled = !!blocked || st.busy;
+      craft.classList.toggle("is-busy", st.busy);
+    }
+  }
+
+  function paint() {
+    paintChrome();
+    paintSeg();
+    paintRail();
+    paintContent();
+    paintFooter();
+    if (st.running) startTick(); else stopTick();
+  }
+
+  function setView(v) {
+    if (v !== "service" && v !== "build") return;
+    if (v === st.view) return;
+    st.view = v;
+    paint();
+  }
+  function setSel(id) {
+    if (st.running || st.pending || st.busy) return;
+    st.sel = id;
+    var r = selected();
+    var mx = canMake(r);
+    st.qty = mx > 0 ? 1 : 0;
+    paint();
+  }
+  function setQty(n) {
+    if (st.running || st.pending || st.busy) return;
+    var r = selected();
+    var mx = canMake(r);
+    st.qty = Math.max(0, Math.min(mx, n));
+    paint();
+  }
+  function collect() {
+    if (!st.pending || st.busy) return;
+    st.busy = true;
+    paintFooter();
+    sendAction("finish");
+  }
+  function beginCraft() {
+    if (st.pending) { collect(); return; }
+    var r = selected();
+    if (!r || st.busy || st.running || st.loading) return;
+    var qty = st.qty;
+    if (qty < 1 || canMake(r) < qty) return;
+    st.busy = true;
+    paintFooter();
+    sendAction("process", { recipe: r.id, amount: qty });
+  }
+
+  function setRunning(data) {
+    var sec = Math.floor(Number(data && data.sec) || 0);
+    var recipeId = data && data.recipe ? String(data.recipe) : (st.sel || "");
+    var qty = Math.max(1, Math.floor(Number(data && data.amount) || 1));
+    var ms = Math.floor(Number(data && data.ms) || 0);
+    if (ms < 1000) {
+      var rec = recipeById(recipeId);
+      ms = Math.max(1, Math.ceil((rec && rec.ms) || 10000) / 1) * qty;
+      if (ms < 1000) ms = 10000 * qty;
+    }
+    st.running = { recipeId: recipeId, ms: ms, ends: Date.now() + sec * 1000, qty: qty };
+    if (recipeId) st.sel = recipeId;
+    st.qty = qty;
+    st.busy = true;
+  }
+
+  function openDesk(data) {
+    // A fresh open lands on Service: most visitors repair. A
+    // repaint of an already-open desk keeps whatever tab the player picked.
+    if (!st.opened) st.view = "service";
+    st.busy = !!(data && data.busy);
+    st.cash = Math.floor(Number(data && data.cash) || 0);
+    applyBag(data && data.bag);
+    applyRecipes(data && data.recipes);
+    applyCar(data && data.car);
+    st.loading = !!(data && data.loading);
+    st.pending = null;
+    if (data && data.bag && !data.loading) st.loading = false;
+    if (st.busy && data && data.recipe && data.sec != null) { setRunning(data); st.view = "build"; }
+    else if (!st.busy) st.running = null;
+    st.opened = true;
+    if (!st.sel && st.recipes[0]) st.sel = st.recipes[0].id;
+    paintStatic();
+    paint();
+  }
+
+  function showResult(data) {
+    st.busy = !!(data && data.busy);
+    if (data && data.cash != null) st.cash = Math.floor(Number(data.cash) || 0);
+    if (data && data.bag) applyBag(data.bag);
+    if (data && data.recipes) applyRecipes(data.recipes);
+    if (data && data.car) applyCar(data.car);
+    st.loading = false;
+    st.opened = true;
+    var body = data && data.body ? String(data.body) : "";
+    if (data && data.stuck) {
+      // Output ready but not handed over (bag full / item reserved): the job
+      // stays pending on the bench, so the page draws the Collect card.
+      st.pending = {
+        recipeId: data.recipe ? String(data.recipe) : (st.sel || ""),
+        qty: Math.max(1, Math.floor(Number(data.amount) || 1)),
+        why: body
+      };
+      // Keep the rail, hero and inputs on the recipe the card names — the
+      // "cold reopen" result arrives with no prior open, so nothing is selected.
+      if (recipeById(st.pending.recipeId)) st.sel = st.pending.recipeId;
+      st.running = null;
+      st.view = "build";
+    } else {
+      st.pending = null;
+      if (!st.busy) st.running = null;
+    }
+    paint();
+    if (st.pending) return;
+    if (body && !st.busy) {
+      AUI.toast($("toasts"), body, data && data.ok ? "ok" : "danger");
+    }
+  }
+
+  function showProgress(data) {
+    if (data && data.cash != null) st.cash = Math.floor(Number(data.cash) || 0);
+    if (data && data.bag) applyBag(data.bag);
+    if (data && data.recipes) applyRecipes(data.recipes);
+    if (data && data.car) applyCar(data.car);
+    st.loading = false;
+    st.opened = true;
+    st.pending = null;
+    setRunning(data);
+    st.view = "build";
+    paint();
+  }
+
+  AUI.onMessage("rp_mechanic", function (data) {
+    if (data.op === "close") { st.opened = false; st.running = null; st.pending = null; stopTick(); return; }
+    if (data.op === "open") { openDesk(data); return; }
+    if (data.op === "result") { showResult(data); return; }
+    if (data.op === "stock") {
+      if (data && data.recipes) applyRecipes(data.recipes);
+      if (st.opened) paint();
+      return;
+    }
+    if (data.op === "progress") showProgress(data);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnRepair") return;
+    if (b.dataset.view) { setView(b.dataset.view); return; }
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "btnCraft") { beginCraft(); return; }
+    if (b.dataset.sel) { setSel(b.dataset.sel); return; }
+    if (b.hasAttribute("data-add")) { setQty(1); return; }
+    if (b.hasAttribute("data-inc")) { setQty(st.qty + 1); return; }
+    if (b.hasAttribute("data-dec")) { setQty(st.qty - 1); return; }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      close();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      setView(e.key === "ArrowLeft" ? "service" : "build");
+      return;
+    }
+    // Service holds Enter on its primary through AUI.holdKey below.
+    if (st.view !== "build") return;
+    if (e.key === "Enter") { beginCraft(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      var list = sortedRecipes();
+      var i = 0;
+      for (var n = 0; n < list.length; n++) if (list[n].id === st.sel) i = n;
+      i = Math.max(0, Math.min(list.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+      if (list[i]) setSel(list[i].id);
+    }
+  }, true);
+
+  AUI.hold($("btnRepair"), "quick", function () { if (svcState().canRep) sendAction("repair"); });
+  AUI.holdKey("Enter", function () { return st.view === "service" ? svcPrimary() : null; });
+
+  var wasCompact = AUI.compact();
+  addEventListener("resize", function () {
+    var now = AUI.compact();
+    if (now !== wasCompact) { wasCompact = now; if (st.opened) paint(); }
+  });
+  document.addEventListener("aurion-asset-root", function () {
+    if (st.opened) paint();
+  });
+
+  paintStatic();
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

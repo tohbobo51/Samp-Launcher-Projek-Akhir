@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.sweeper.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Street sweeper</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #3d7d6a; }
+  .pbody { flex-direction: column; }
+  .split { grid-template-columns: 22rem minmax(0, 1fr); }
+  .routes { overflow-y: auto; overscroll-behavior: contain; }
+  .map-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .map-frame { margin: 0 var(--s-4); }
+  .map-frame .empty-icon { flex: none; overflow: hidden; }
+  .map-frame .empty-icon svg.i {
+    position: static;
+    inset: auto;
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .map-empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--s-4);
+    text-align: center;
+    pointer-events: none;
+  }
+  .map-empty .empty { min-height: 0; padding: 0; }
+  .map-stats {
+    flex: none;
+    padding: var(--s-3) var(--s-4) var(--s-4);
+    min-width: 0;
+  }
+  .view-seg { display: none; }
+  html[data-compact] .toolbar { flex-wrap: nowrap; gap: var(--s-2); min-height: 0; padding: var(--s-1) var(--s-2); }
+  html[data-compact] .toolbar-count { display: none; }
+  html[data-compact] .view-seg { display: inline-flex; }
+  html[data-compact] .split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  html[data-compact] .map-col { display: none; min-height: 0; }
+  html[data-compact] .panel.is-map .routes { display: none; }
+  html[data-compact] .panel.is-map .map-col { display: flex; }
+  html[data-compact] .panel.is-active .map-col { display: flex; }
+  html[data-compact] .map-frame { margin: 0 var(--s-3); }
+  html[data-compact] .panel.is-map .map-frame,
+  html[data-compact] .panel.is-active .map-frame {
+    flex: 1 1 auto;
+    min-height: 8rem;
+  }
+  html[data-compact] .map-stats {
+    padding: var(--s-2) var(--s-3);
+    flex: none;
+  }
+  html[data-compact] .pf-line { white-space: normal; }
+  html[data-compact] .row { min-height: var(--ctl); padding: var(--s-1) var(--s-2); }
+  html[data-compact] .routes .list { padding: var(--s-1); }
+  .panel.is-active .routes { display: none; }
+  .panel.is-active .split { grid-template-columns: minmax(0, 1fr); }
+  .panel.is-active .map-col { display: flex; }
+  html[data-compact] .panel.is-active .view-seg { display: none; }
+  .panel.is-active .toasts { bottom: 12.5rem; }
+  html[data-compact] .panel.is-active .toasts { bottom: 10rem; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" id="panel" role="dialog" aria-modal="true" aria-labelledby="swTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Unity Station · Sidejob</p>
+        <h1 class="ph-title" id="swTitle">Street sweeper</h1>
+      </div>
+      <div class="ph-meters">
+        <div class="meter">
+          <span class="meter-label" id="mRunsLabel">Runs</span>
+          <span class="meter-value num" id="mRuns"></span>
+          <div class="bar" id="mRunsBar"><i></i></div>
+        </div>
+      </div>
+      <button class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <div class="toolbar">
+        <h2 class="toolbar-title" id="secTitle"></h2>
+        <span class="toolbar-count" id="secCount"></span>
+        <span class="toolbar-spacer"></span>
+        <div class="seg view-seg" id="viewSeg" role="group" aria-label="View">
+          <button type="button" data-view="list" aria-pressed="true">Routes</button>
+          <button type="button" data-view="map" aria-pressed="false">Map</button>
+        </div>
+        <button class="btn btn--sm" id="btnReroll" hidden></button>
+      </div>
+      <div class="split">
+        <div class="split-pane routes" id="listWrap"></div>
+        <div class="split-pane map-col" id="mapCol">
+          <div class="map-frame">
+            <canvas id="map" width="640" height="400"></canvas>
+            <div class="map-legend" id="mapLegend"></div>
+            <div class="map-empty" id="mapEmpty" hidden></div>
+          </div>
+          <div class="map-stats" id="mapStats"></div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button class="btn btn--danger btn--lg" id="btnCancel" hidden>Cancel run</button>
+        <button class="btn btn--primary btn--lg" id="btnStart">Start route</button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var SPACING_M = 75;
+  // RFC-001: no run limit. runs_max is the next pay-band break (0 = last band).
+  var MAX_REFRESH = 3;
+  var GRACE_SEC = 60;
+
+  var ROUTES = [];
+  var byId = {};
+
+  var st = {
+    runsUsed: 0,
+    runsMax: 0,
+    payPct: 100,
+    payRate: null,
+    refreshMax: MAX_REFRESH,
+    graceSec: GRACE_SEC,
+    sel: null,
+    active: null,
+    loading: true,
+    busy: false,
+    mapView: false,
+    previewFailed: false,
+    inVehicle: true,
+    loadingId: null
+  };
+
+  function rebuildIndex() {
+    byId = {};
+    ROUTES.forEach(function (r) { byId[r.id] = r; });
+  }
+
+  function selected() { return st.sel ? byId[st.sel] : null; }
+
+  function shownLen(r) {
+    if (!r) return 0;
+    if (r.preview_len != null) return Number(r.preview_len) || 0;
+    return Number(r.length_m || r.target_m) || 0;
+  }
+
+  function payFor(r, lengthM) {
+    var base = Number(r && r.pay_cents) || 0;
+    var target = Number(r && (r.target_m != null ? r.target_m : r.length_m)) || 1;
+    if (target < 1) target = 1;
+    var len = lengthM == null ? target : Number(lengthM);
+    if (!(len >= 0)) len = target;
+    var pay = Math.round(base * len / target);
+    if (pay > base) pay = base;
+    return Math.max(0, pay);
+  }
+
+  function shownPay(r) {
+    if (!r) return 0;
+    var base = r.preview_pay != null ? (Number(r.preview_pay) || 0) : payFor(r, shownLen(r));
+    return Math.max(0, Math.round(base * st.payPct / 100));
+  }
+
+  function shownEst(r) {
+    if (!r) return 1;
+    if (r.est_min != null) return Math.max(1, Math.round(Number(r.est_min) || 1));
+    return Math.max(1, Math.round((shownLen(r) / 1000) * 1.5));
+  }
+
+  function stopsOf(r) {
+    if (!r) return 0;
+    if (r.stops != null) return Math.max(0, Math.round(Number(r.stops) || 0));
+    if (r.points && r.points.length) return r.points.length;
+    return Math.round(shownLen(r) / SPACING_M) + 1;
+  }
+
+  function fmtLen(m) {
+    m = Number(m) || 0;
+    if (m >= 1000) {
+      var km = m / 1000;
+      return km.toFixed(km >= 10 ? 1 : 2).replace(/\.?0+$/, "") + " km";
+    }
+    return Math.round(m) + " m";
+  }
+
+
+  function refreshLeftOf(r) {
+    if (!r || r.refresh_left == null) return st.refreshMax;
+    return Math.max(0, Number(r.refresh_left) || 0);
+  }
+
+  function hasPreview(r) {
+    return r && r.points && r.points.length >= 2;
+  }
+
+  function canStart() {
+    var r = selected();
+    if (st.loading || st.busy || st.active) return false;
+    if (!st.inVehicle) return false;
+    if (!r || st.previewFailed) return false;
+    if (st.loadingId === r.id) return false;
+    return hasPreview(r);
+  }
+
+  function whyStart() {
+    if (st.loading) return null;
+    if (st.active) return null;
+    if (!st.inVehicle) return AUI.tr("why_vehicle", "Get in a sweeper to start.");
+    if (!selected()) return null;
+    return null;
+  }
+
+  function routeName(r) {
+    if (!r) return AUI.tr("route_fb", "Route");
+    return r.name || AUI.tr("route_fb", "Route");
+  }
+
+  function applyRoutePatch(id, d) {
+    var r = byId[id];
+    if (!r) {
+      r = {
+        id: id,
+        name: d.name || AUI.tr("route_fb", "Route"),
+        target_m: d.target_m || d.length_m || 0,
+        length_m: d.length_m || d.target_m || 0,
+        pay_cents: d.pay_cents || 0,
+        exp: d.exp || 0,
+        points: [],
+        refresh_left: st.refreshMax
+      };
+      ROUTES.push(r);
+      byId[id] = r;
+    }
+    if (d.name) r.name = d.name;
+    if (d.points) r.points = d.points;
+    if (d.length_m != null) r.preview_len = Number(d.length_m);
+    if (d.pay_cents != null) r.preview_pay = Number(d.pay_cents);
+    if (d.est_min != null) r.est_min = Number(d.est_min);
+    if (d.stops != null) r.stops = Number(d.stops);
+    if (d.exp != null) r.exp = Number(d.exp);
+    if (d.refresh_left != null) r.refresh_left = Number(d.refresh_left);
+    if (d.target_m != null) r.target_m = Number(d.target_m);
+    return r;
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("car");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Unity Station · Sidejob");
+    $("swTitle").textContent = AUI.tr("title", "Street sweeper");
+    $("mRunsLabel").textContent = AUI.tr("meter_runs", "Runs");
+    document.title = AUI.tr("doc_title", "Street Sweeper");
+    var segs = $("viewSeg").querySelectorAll("button");
+    segs[0].textContent = AUI.tr("view_routes", "Routes");
+    segs[1].textContent = AUI.tr("view_map", "Map");
+    $("viewSeg").setAttribute("aria-label", AUI.tr("view_aria", "View"));
+    $("btnCancel").textContent = AUI.tr("cancel_run", "Cancel run");
+    $("btnStart").textContent = AUI.tr("start", "Start route");
+    AUI.hold($("btnCancel"), "quick", function () { doCancel(); });
+  }
+
+  function rowHtml(r) {
+    var on = st.sel === r.id;
+    var off = !!st.active;
+    var left = refreshLeftOf(r);
+    var meta = [];
+    meta.push("<span>" + fmtLen(shownLen(r)) + "</span>");
+    if (left <= 0) meta.push('<span class="badge badge--quiet">' + AUI.esc(AUI.tr("no_new_paths", "No new paths")) + "</span>");
+    else if (left < st.refreshMax) {
+      meta.push("<span>" + AUI.esc(left === 1
+        ? AUI.trf("path_left", "%d new path", left)
+        : AUI.trf("paths_left", "%d new paths", left)) + "</span>");
+    }
+    return '<button type="button" class="row' + (off ? " is-off" : "") + '" data-id="' + AUI.esc(r.id) +
+      '" role="option" aria-selected="' + on + '"' + (st.active ? " disabled" : "") + ">" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(routeName(r)) + "</span>" +
+      '<div class="row-meta">' + meta.join("") + "</div></div>" +
+      '<div class="row-value">' + AUI.money(shownPay(r)) + "</div>" +
+      '<span class="row-chev">' + AUI.icon("chevron-right", "i--sm") + "</span></button>";
+  }
+
+  function paintList() {
+    var el = $("listWrap");
+    if (st.loading) {
+      var sk = '<div class="list">';
+      for (var i = 0; i < 3; i++) {
+        sk += '<div class="row"><div class="row-body">' +
+          '<div class="skel" style="height:.9rem;width:' + (36 + i * 10) + '%"></div>' +
+          '<div class="skel" style="height:.7rem;width:28%;margin-top:.4rem"></div></div>' +
+          '<div class="skel" style="width:4.5rem;height:1rem"></div></div>';
+      }
+      el.innerHTML = sk + "</div>";
+      return;
+    }
+    if (st.active) {
+      el.innerHTML = "";
+      return;
+    }
+    if (!ROUTES.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("map-pin", "i--lg") +
+        '</div><p class="empty-title">' + AUI.esc(AUI.tr("empty_list_title", "No routes right now")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("empty_list_text", "Step out of the sweeper and get in again.")) + "</p></div>";
+      return;
+    }
+    el.innerHTML = '<div class="list" role="listbox" aria-label="' + AUI.esc(AUI.tr("sec_lengths", "Lengths")) + '">' +
+      ROUTES.map(rowHtml).join("") + "</div>";
+  }
+
+  function paintToolbar() {
+    var r = selected();
+    var compact = AUI.compact();
+    var mapOn = !!(st.mapView || st.active);
+    if (st.loading) {
+      $("secTitle").textContent = AUI.tr("sec_lengths", "Lengths");
+      $("secCount").textContent = "";
+    } else if (st.active && r) {
+      $("secTitle").textContent = routeName(r);
+      $("secCount").textContent = "";
+    } else if (r) {
+      $("secTitle").textContent = routeName(r);
+      $("secCount").textContent = "";
+    } else {
+      $("secTitle").textContent = AUI.tr("sec_lengths", "Lengths");
+      $("secCount").textContent = String(ROUTES.length || "");
+    }
+    var segs = $("viewSeg").querySelectorAll("button");
+    segs[0].setAttribute("aria-pressed", mapOn ? "false" : "true");
+    segs[1].setAttribute("aria-pressed", mapOn ? "true" : "false");
+    segs[1].disabled = !r && !st.active;
+
+    var reroll = $("btnReroll");
+    var showReroll = !st.loading && !st.active && !!r;
+    reroll.hidden = !showReroll;
+    if (showReroll) {
+      var left = refreshLeftOf(r);
+      reroll.disabled = left <= 0 || st.busy || st.loadingId === r.id;
+      reroll.innerHTML = AUI.icon("rotate-ccw", "i--sm") + (left > 0
+        ? AUI.esc(AUI.trf("reroll_left", "Another path · %d left", left))
+        : AUI.esc(AUI.tr("reroll_none", "Another path")));
+    }
+
+    $("panel").classList.toggle("is-map", compact && mapOn && !st.active);
+    $("panel").classList.toggle("is-active", !!st.active);
+  }
+
+  function paintMeters() {
+    var bar = $("mRunsBar");
+    if (st.loading) {
+      $("mRuns").textContent = "…";
+      bar.className = "bar";
+      bar.querySelector("i").style.setProperty("--v", "0%");
+      return;
+    }
+    var used = st.runsUsed, brk = st.runsMax;
+    var dispPct = (st.payRate && st.payRate.taper_pct != null) ? Number(st.payRate.taper_pct) : st.payPct;
+    $("mRuns").innerHTML = brk > 0 ? used + " <small>/ " + brk + "</small>"
+      : used + "";
+    if (dispPct < 100) $("mRuns").innerHTML += " <small>· " + dispPct + "%</small>";
+    var pct = brk > 0 ? Math.min(100, used / brk * 100) : 100;
+    bar.className = "bar" + (dispPct < 100 ? " bar--warn" : " bar--ok");
+    bar.querySelector("i").style.setProperty("--v", pct + "%");
+  }
+
+  function paintLegend(r) {
+    var html = "<span><i class=\"dot dot--ok\"></i>" + AUI.esc(AUI.tr("legend_start", "Start")) + "</span>";
+    if (st.active) html += "<span><i class=\"dot\"></i>" + AUI.esc(AUI.tr("legend_swept", "Swept")) + "</span>";
+    html += "<span><i class=\"dot dot--accent\"></i>" + AUI.esc(AUI.tr("legend_path", "Path")) + "</span>" +
+      "<span><i class=\"dot dot--danger\"></i>" + AUI.esc(AUI.tr("legend_park", "Park")) + "</span>";
+    if (st.active) html += "<span><i class=\"dot dot--info\"></i>" + AUI.esc(AUI.tr("legend_you", "You")) + "</span>";
+    $("mapLegend").innerHTML = html;
+    $("mapLegend").hidden = !(r && r.points && r.points.length >= 2) || st.loading || st.previewFailed;
+  }
+
+  function paintStats(r) {
+    var box = $("mapStats");
+    if (st.loading) {
+      box.innerHTML = '<div class="skel" style="height:2.5rem;width:70%"></div>';
+      return;
+    }
+    if (st.previewFailed) {
+      box.innerHTML = '<div class="notice notice--warn">' + AUI.icon("triangle-alert") +
+        "<div><b>" + AUI.esc(AUI.tr("preview_fail_title", "Couldn't build that route")) + "</b><br>" +
+        AUI.esc(AUI.tr("preview_fail_body", "Pick another length, or try another path.")) + "</div></div>";
+      return;
+    }
+    if (st.active && r) {
+      var n = stopsOf(r);
+      var at = Math.min(st.active.idx, n);
+      var leftM = Math.max(0, shownLen(r) * (1 - (n ? at / n : 0)));
+      var stats = '<dl class="kv">' +
+        "<dt>" + AUI.esc(AUI.tr("stat_progress", "Progress")) + "</dt><dd class=\"num\">" + at + " / " + n + "</dd>" +
+        "<dt>" + AUI.esc(AUI.tr("stat_left", "Left")) + "</dt><dd class=\"num\">" + fmtLen(leftM) + "</dd>";
+      if (!AUI.compact()) {
+        stats += "<dt>" + AUI.esc(AUI.tr("stat_pay", "Pay when you park")) + "</dt><dd class=\"num cash\">" +
+          AUI.money(shownPay(r)) + "</dd>";
+      }
+      box.innerHTML = stats + "</dl>";
+      return;
+    }
+    if (!r) { box.innerHTML = ""; return; }
+    box.innerHTML = '<dl class="kv">' +
+      "<dt>" + AUI.esc(AUI.tr("stat_stops", "Stops")) + "</dt><dd class=\"num\">" + stopsOf(r) + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("stat_time", "Time")) + "</dt>" +
+      "<dd>" + AUI.esc(AUI.trf("time_min", "~%d min", shownEst(r))) + "</dd>" +
+      "<dt>" + AUI.esc(AUI.tr("stat_xp", "XP")) + "</dt><dd>" + AUI.esc(AUI.trf("xp", "+%d XP", Number(r.exp) || 0)) + "</dd>" +
+      "</dl>";
+  }
+
+  function paintEmpty(r) {
+    var empty = $("mapEmpty");
+    if (st.loading) {
+      empty.hidden = false;
+      empty.innerHTML = '<div class="empty"><div class="skel" style="width:3rem;height:3rem;border-radius:50%"></div></div>';
+      return;
+    }
+    if (st.previewFailed) { empty.hidden = true; empty.innerHTML = ""; return; }
+    if (st.active && r) { empty.hidden = true; empty.innerHTML = ""; return; }
+    if (r && r.points && r.points.length >= 2) { empty.hidden = true; empty.innerHTML = ""; return; }
+    empty.hidden = false;
+    empty.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("map-pin", "i--lg") +
+      '</div><p class="empty-title">' + AUI.esc(AUI.tr("empty_title", "Pick a length")) + "</p>" +
+      '<p class="empty-text">' + AUI.esc(AUI.tr("empty_text", "Short, medium or long. Pick one to see the route.")) + "</p></div>";
+  }
+
+  function drawMap() {
+    var canvas = $("map");
+    var ctx = canvas.getContext("2d");
+    var wrap = canvas.parentElement;
+    var cssW = wrap.clientWidth;
+    var cssH = wrap.clientHeight;
+    var dpr = window.devicePixelRatio || 1;
+    if (cssW < 8 || cssH < 8) return;
+    canvas.width = Math.max(1, Math.round(cssW * dpr));
+    canvas.height = Math.max(1, Math.round(cssH * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var w = cssW, h = cssH;
+    ctx.fillStyle = "#0c0b0a";
+    ctx.fillRect(0, 0, w, h);
+    var r = selected();
+    var pts = r && r.points;
+    if (st.loading || st.previewFailed || !pts || pts.length < 2) return;
+
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (var i = 0; i < pts.length; i++) {
+      var px = Number(pts[i][0]), py = Number(pts[i][1]);
+      if (px < minX) minX = px; if (px > maxX) maxX = px;
+      if (py < minY) minY = py; if (py > maxY) maxY = py;
+    }
+    var pad = 36;
+    var dx = Math.max(1, maxX - minX);
+    var dy = Math.max(1, maxY - minY);
+    var scale = Math.min((w - pad * 2) / dx, (h - pad * 2) / dy);
+    var ox = (w - dx * scale) * 0.5;
+    var oy = (h - dy * scale) * 0.5;
+    function tx(x) { return ox + (x - minX) * scale; }
+    function ty(y) { return h - oy - (y - minY) * scale; }
+
+    var gx0 = minX - dx * 0.18, gx1 = maxX + dx * 0.18;
+    var gy0 = minY - dy * 0.18, gy1 = maxY + dy * 0.18;
+    var step = 80;
+    ctx.fillStyle = "#141210";
+    var bx, by, l, t, rw, rh;
+    for (bx = Math.floor(gx0 / step) * step; bx < gx1; bx += step) {
+      for (by = Math.floor(gy0 / step) * step; by < gy1; by += step) {
+        l = tx(bx + 10);
+        t = ty(by + step - 10);
+        rw = tx(bx + step - 10) - l;
+        rh = ty(by + 10) - t;
+        if (rw > 2 && rh > 2) ctx.fillRect(l, t, rw, rh);
+      }
+    }
+    ctx.strokeStyle = "rgba(255,240,220,.16)";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "butt";
+    for (bx = Math.floor(gx0 / step) * step; bx <= gx1; bx += step) {
+      ctx.beginPath();
+      ctx.moveTo(tx(bx), ty(gy0));
+      ctx.lineTo(tx(bx), ty(gy1));
+      ctx.stroke();
+    }
+    for (by = Math.floor(gy0 / step) * step; by <= gy1; by += step) {
+      ctx.beginPath();
+      ctx.moveTo(tx(gx0), ty(by));
+      ctx.lineTo(tx(gx1), ty(by));
+      ctx.stroke();
+    }
+
+    var doneAt = st.active ? Math.max(1, Math.min(st.active.idx, pts.length)) : 0;
+
+    function strokeRange(from, to, color, width) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tx(pts[from][0]), ty(pts[from][1]));
+      for (var k = from + 1; k < to; k++) ctx.lineTo(tx(pts[k][0]), ty(pts[k][1]));
+      ctx.stroke();
+    }
+    strokeRange(0, pts.length, "rgba(255,240,220,.14)", 10);
+    if (st.active && doneAt > 1) {
+      strokeRange(0, doneAt, "#857c71", 2.5);
+      if (doneAt < pts.length) strokeRange(doneAt - 1, pts.length, "#ff9b21", 2.5);
+    } else {
+      strokeRange(0, pts.length, "#ff9b21", 2.5);
+    }
+    for (var c = 1; c < pts.length - 1; c++) {
+      ctx.fillStyle = "rgba(255,240,220,.35)";
+      ctx.beginPath();
+      ctx.arc(tx(pts[c][0]), ty(pts[c][1]), 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    var sx = tx(pts[0][0]), sy = ty(pts[0][1]);
+    var pLast = pts[pts.length - 1];
+    var pkx = tx(pLast[0]), pky = ty(pLast[1]);
+    if (Math.hypot(pkx - sx, pky - sy) < 14 && pts.length >= 2) {
+      var prev = pts[pts.length - 2];
+      var vx = pkx - tx(prev[0]), vy = pky - ty(prev[1]);
+      var vlen = Math.hypot(vx, vy) || 1;
+      pkx += vx / vlen * 12;
+      pky += vy / vlen * 12;
+    }
+
+    ctx.strokeStyle = "#0c0b0a";
+    ctx.lineWidth = 2;
+    ctx.fillStyle = "#6dc886";
+    ctx.beginPath();
+    ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f25c4b";
+    ctx.beginPath();
+    ctx.moveTo(pkx, pky - 6);
+    ctx.lineTo(pkx + 5.5, pky + 5);
+    ctx.lineTo(pkx - 5.5, pky + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (st.active) {
+      var you = pts[Math.min(doneAt, pts.length) - 1];
+      ctx.fillStyle = "#7aacff";
+      ctx.beginPath();
+      ctx.arc(tx(you[0]), ty(you[1]), 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#0c0b0a";
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "rgba(189,180,168,.9)";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.textBaseline = "bottom";
+    var marks = [
+      { x: 1630, y: -1884, name: "Unity Station" },
+      { x: 1688, y: -1720, name: "El Corona" },
+      { x: 1453, y: -1454, name: "Idlewood" }
+    ];
+    for (var m = 0; m < marks.length; m++) {
+      var mk = marks[m];
+      if (mk.x < gx0 || mk.x > gx1 || mk.y < gy0 || mk.y > gy1) continue;
+      ctx.fillText(mk.name, tx(mk.x) + 8, ty(mk.y) - 6);
+    }
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    var start = $("btnStart");
+    var cancel = $("btnCancel");
+    var r = selected();
+    start.hidden = !!st.active || st.loading;
+    start.classList.toggle("is-busy", st.busy);
+    cancel.hidden = !st.active || st.loading;
+    if (st.active) cancel.textContent = AUI.tr("cancel_run", "Cancel run");
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+      start.textContent = AUI.tr("start", "Start route");
+      start.disabled = true;
+      return;
+    }
+    if (st.active) {
+      if (AUI.compact() && r) {
+        info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.trf("pf_park", "%s when you park", AUI.money(shownPay(r)))) + "</span>";
+      } else {
+        info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.trf("pf_grace", "Leave the sweeper and you have %d s to get back.", st.graceSec)) + "</span>" +
+          '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      }
+      return;
+    }
+    if (st.previewFailed) {
+      info.innerHTML = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      start.textContent = AUI.tr("start", "Start route");
+      start.disabled = true;
+      return;
+    }
+    var why = whyStart();
+    if (why) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+      start.textContent = AUI.tr("start", "Start route");
+      start.disabled = true;
+      return;
+    }
+    if (!r) {
+      info.innerHTML = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      start.textContent = AUI.tr("start", "Start route");
+      start.disabled = true;
+      return;
+    }
+    var extra = AUI.tr("pf_follow", "Follow the orange markers, then park on the stall.");
+    info.innerHTML = AUI.payRateHtml(st.payRate) + '<span class="pf-line">' + AUI.esc(extra) + "</span>" +
+      '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_start", "start")) + "</span><span><kbd>Esc</kbd> " +
+      AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    start.textContent = AUI.tr("start", "Start route");
+    start.disabled = !canStart();
+  }
+
+  function paint() {
+    paintStatic();
+    paintList();
+    paintToolbar();
+    paintMeters();
+    var r = selected();
+    paintLegend(r);
+    paintStats(r);
+    paintEmpty(r);
+    paintFooter();
+    drawMap();
+  }
+
+  function closePanel() {
+    AUI.rpc("rp.sweeper.close", {});
+  }
+
+  function requestPreview(r, isRefresh) {
+    if (!r || !r.id) return;
+    st.loadingId = r.id;
+    st.previewFailed = false;
+    r.points = [];
+    r.preview_len = null;
+    r.preview_pay = null;
+    paint();
+    AUI.rpc("rp.sweeper.preview", { route_id: r.id, refresh: !!isRefresh });
+  }
+
+  function doStart() {
+    var r = selected();
+    if (!canStart() || !r) return;
+    st.busy = true;
+    paintFooter();
+    AUI.rpc("rp.sweeper.start", { route_id: r.id });
+  }
+
+  function doCancel() {
+    if (!st.active) return;
+    var name = routeName(selected());
+    AUI.rpc("rp.sweeper.cancel", {});
+    AUI.toast($("toasts"), AUI.trf("toast_cancelled", "Cancelled %s", name), "ok");
+  }
+
+  function doReroll() {
+    var r = selected();
+    if (!r || st.active || refreshLeftOf(r) <= 0 || st.busy || st.loadingId === r.id) return;
+    requestPreview(r, true);
+  }
+
+  function applyOpen(d) {
+    st.loading = !!d.loading;
+    st.busy = false;
+    st.active = null;
+    st.sel = null;
+    st.mapView = false;
+    st.previewFailed = false;
+    st.loadingId = null;
+    st.runsUsed = d.runs_used != null ? Number(d.runs_used) : 0;
+    st.runsMax = d.runs_max != null ? Number(d.runs_max) : 0;
+    st.payPct = d.pay_pct != null ? Number(d.pay_pct) : 100;
+    st.payRate = d.pay_rate && typeof d.pay_rate === "object" ? d.pay_rate : null;
+    if (d.refresh_max != null) st.refreshMax = Number(d.refresh_max) || st.refreshMax;
+    if (d.grace_sec != null) st.graceSec = Number(d.grace_sec) || GRACE_SEC;
+    st.inVehicle = d.in_vehicle !== false;
+    ROUTES = Array.isArray(d.routes) ? d.routes : [];
+    rebuildIndex();
+    paint();
+  }
+
+  function applyActive(d) {
+    st.loading = false;
+    st.busy = false;
+    st.previewFailed = false;
+    st.loadingId = null;
+    if (d.runs_used != null) st.runsUsed = Number(d.runs_used);
+    if (d.runs_max != null) st.runsMax = Number(d.runs_max);
+    if (d.pay_pct != null) st.payPct = Number(d.pay_pct);
+    if (d.pay_rate && typeof d.pay_rate === "object") st.payRate = d.pay_rate;
+    if (d.grace_sec != null) st.graceSec = Number(d.grace_sec) || GRACE_SEC;
+    if (d.in_vehicle != null) st.inVehicle = d.in_vehicle !== false;
+    var id = d.id || d.route_id;
+    if (!id) return;
+    var was = st.active;
+    applyRoutePatch(id, d);
+    st.sel = id;
+    st.mapView = true;
+    st.active = { id: id, idx: Math.max(1, Number(d.idx) || 1) };
+    paint();
+    if (!was) {
+      AUI.toast($("toasts"), AUI.trf("toast_started", "Started %s", routeName(byId[id])), "ok");
+    }
+  }
+
+  AUI.onMessage("rp_sweeper", function (d) {
+    if (d.op === "close") {
+      st.active = null;
+      st.sel = null;
+      st.busy = false;
+      st.loading = false;
+      return;
+    }
+    if (d.op === "open") { applyOpen(d); return; }
+    if (d.op === "active") { applyActive(d); return; }
+    if (d.op === "progress") {
+      if (st.active) {
+        if (d.idx != null) st.active.idx = Math.max(1, Number(d.idx) || st.active.idx);
+        if (d.in_vehicle != null) st.inVehicle = d.in_vehicle !== false;
+        paint();
+      }
+      return;
+    }
+    if (d.op === "start_result") {
+      st.busy = false;
+      if (d.ok === false) {
+        AUI.toast($("toasts"), d.reason || AUI.tr("toast_start_fail", "Couldn't start that route. Pick another length."), "warn");
+        paint();
+      }
+      return;
+    }
+    if (d.op === "preview") {
+      var id = d.id;
+      if (st.loadingId != null && (id == null || st.loadingId === id)) st.loadingId = null;
+      var r = byId[id];
+      if (!r) { paint(); return; }
+      if (d.refresh_max != null) st.refreshMax = Number(d.refresh_max) || st.refreshMax;
+      if (d.ok === false) {
+        r.points = [];
+        r.preview_len = null;
+        r.preview_pay = null;
+        st.previewFailed = st.sel === id;
+        paint();
+        return;
+      }
+      if (st.sel === id) st.previewFailed = false;
+      applyRoutePatch(id, d);
+      paint();
+      if (d.limited) {
+        AUI.toast($("toasts"), AUI.tr("toast_reroll_limit", "No new paths left today"), "warn");
+      }
+      return;
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "btnClose") { closePanel(); return; }
+    if (b.id === "btnStart") { doStart(); return; }
+    if (b.id === "btnReroll") { doReroll(); return; }
+    if (b.dataset.view === "list") { st.mapView = false; paint(); return; }
+    if (b.dataset.view === "map") { st.mapView = true; paint(); return; }
+    if (b.dataset.id) {
+      if (st.loading || st.active) return;
+      st.sel = b.dataset.id;
+      st.previewFailed = false;
+      st.mapView = true;
+      var r = byId[st.sel];
+      if (r && hasPreview(r)) { paint(); return; }
+      if (r) requestPreview(r, false);
+      else paint();
+    }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (st.active) { closePanel(); return; }
+      if (AUI.compact() && st.mapView && st.sel) { st.mapView = false; paint(); return; }
+      if (st.sel) { st.sel = null; st.mapView = false; st.previewFailed = false; paint(); return; }
+      closePanel();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "Enter") { doStart(); }
+  }, true);
+
+  addEventListener("resize", function () { drawMap(); paintToolbar(); });
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

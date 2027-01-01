@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.factions.armory.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Armory</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--sheet { --owner: #2864AA; }
+  .panel--sheet .pbody { flex-direction: column; }
+  .arm-body { flex: 1; min-height: 0; overflow-y: auto; }
+  .arm-sec {
+    display: flex; align-items: center; gap: var(--s-3); min-width: 0;
+    margin: var(--s-4) var(--s-4) var(--s-2);
+  }
+  .arm-sec:first-child { margin-top: var(--s-3); }
+  .arm-sec .section-title { margin: 0; flex: 1; min-width: 0; }
+  .arm-sec .arm-note { flex: none; font-size: var(--fs-meta); color: var(--text-3); }
+  .arm-body .list { padding-top: 0; }
+  .arm-body .row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .arm-why { font-size: var(--fs-meta); color: var(--warn); }
+  .arm-cost { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-2); }
+  .arm-cost--free { color: var(--ok, #4ade80); }
+  .arm-media { position: relative; overflow: hidden; }
+  .arm-media img {
+    position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px);
+    object-fit: contain;
+  }
+  .arm-loadout {
+    display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2);
+    margin: 0 var(--s-4) var(--s-2);
+  }
+  .arm-slot {
+    background: var(--surface-2, rgba(255,255,255,0.03));
+    border: 1px solid var(--border, rgba(255,255,255,0.08));
+    border-radius: var(--r-md, 8px);
+    padding: var(--s-2) var(--s-3);
+    min-width: 0;
+  }
+  .arm-slot-lbl {
+    font-size: var(--fs-cap); color: var(--text-3); text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .arm-slot-val {
+    font-size: var(--fs-body); color: var(--text-1); font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;
+  }
+  .arm-slot-val.is-empty { color: var(--text-3); font-weight: 400; }
+  .row.is-on .row-title { color: var(--accent-hi); }
+  html[data-compact] .arm-sec { margin: var(--s-1) var(--s-3); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" role="dialog" aria-modal="true" aria-labelledby="armTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Armory</p>
+        <h1 class="ph-title" id="armTitle">LSPD Armory</h1>
+      </div>
+      <div class="ph-meters">
+        <div class="meter">
+          <span class="meter-label" id="lblTreasury">Treasury</span>
+          <span class="meter-value" id="mTreasury">—</span>
+        </div>
+        <div class="meter">
+          <span class="meter-label" id="lblRank">Rank</span>
+          <span class="meter-value" id="mRank">—</span>
+        </div>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <div class="arm-body" id="body"></div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--sm" id="btnReturn" disabled>Return Gear</button>
+        <button type="button" class="btn btn--sm btn--primary" id="btnRestock" disabled>Restock Ammo</button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = {
+    slug: "",
+    title: "LSPD Armory",
+    color_hex: "#2864AA",
+    rank: 0,
+    rank_name: "",
+    treasury_cents: 0,
+    held_sidearm: null,
+    held_long: null,
+    has_any_gear: false,
+    weapons: [],
+    ammos: [],
+    ammo_cd_sec: 0,
+    loading: true,
+    busy: false,
+    opened: false,
+    lastToast: "",
+    lastToastAt: 0
+  };
+
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  function fmtMoney(cents) {
+    cents = Math.floor(Number(cents) || 0);
+    if (cents <= 0) return "$0";
+    var d = cents / 100;
+    return "$" + (cents % 100 === 0 ? d.toLocaleString("en-US") : d.toFixed(2));
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("shield");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("lblRank").textContent = AUI.tr("rank", "Rank");
+    $("lblTreasury").textContent = AUI.tr("treasury", "Treasury");
+    $("eyebrow").textContent = (st.slug ? st.slug.toUpperCase() + " · " : "") + AUI.tr("eyebrow", "Service Armory");
+    $("armTitle").textContent = st.title || AUI.tr("title", "LSPD Armory");
+    document.title = st.title || AUI.tr("title", "LSPD Armory");
+    var panel = document.querySelector(".panel--sheet");
+    if (panel && st.color_hex) panel.style.setProperty("--owner", st.color_hex);
+  }
+
+  function secHead(title, note) {
+    return '<div class="arm-sec"><p class="section-title">' + AUI.esc(title) + "</p>" +
+      (note ? '<span class="arm-note">' + AUI.esc(note) + "</span>" : "") + "</div>";
+  }
+
+  function loadoutSection() {
+    var empty = AUI.tr("slot_empty", "None");
+    var side = st.held_sidearm || empty;
+    var lng = st.held_long || empty;
+    var ammoParts = [];
+    for (var i = 0; i < st.ammos.length; i++) {
+      var a = st.ammos[i];
+      if (a.held > 0) ammoParts.push(a.name + ": " + a.held + "/" + a.cap);
+    }
+    var ammoNote = ammoParts.length ? ammoParts.join(" · ") : AUI.tr("slot_empty", "None");
+    return secHead(AUI.tr("loadout", "Active Service Loadout"), ammoNote) +
+      '<div class="arm-loadout">' +
+      '<div class="arm-slot"><div class="arm-slot-lbl">' + AUI.esc(AUI.tr("slot_sidearm", "Sidearm")) + "</div>" +
+      '<div class="arm-slot-val' + (st.held_sidearm ? "" : " is-empty") + '">' + AUI.esc(side) + "</div></div>" +
+      '<div class="arm-slot"><div class="arm-slot-lbl">' + AUI.esc(AUI.tr("slot_long", "Long Gun")) + "</div>" +
+      '<div class="arm-slot-val' + (st.held_long ? "" : " is-empty") + '">' + AUI.esc(lng) + "</div></div>" +
+      "</div>";
+  }
+
+  function weaponRow(w) {
+    var owned = !!w.owned;
+    var unlocked = !!w.unlocked;
+    var off = owned || !unlocked || st.loading || st.busy;
+    var hasSameSlot = (w.slot === "sidearm" && !!st.held_sidearm) || (w.slot === "long" && !!st.held_long);
+
+    var costHtml = w.cost_cents > 0
+      ? '<span class="arm-cost">' + AUI.esc(AUI.trf("treasury_cost", "%s Treasury", fmtMoney(w.cost_cents))) + "</span>"
+      : '<span class="arm-cost arm-cost--free">' + AUI.esc(AUI.tr("free", "Free")) + "</span>";
+
+    var metaHtml = unlocked
+      ? '<span>' + AUI.esc(w.ammo_name + " (" + w.ammo_cap + ")") + " · </span>" + costHtml
+      : '<span class="arm-why">' + AUI.esc(AUI.trf("requires_rank", "Requires %s", w.min_rank_name)) + "</span>";
+
+    var actionHtml;
+    if (owned) {
+      actionHtml = '<div class="row-value">' + AUI.esc(AUI.tr("btn_equipped", "Issued")) + "</div>";
+    } else if (!unlocked) {
+      actionHtml = '<div class="row-value">' + AUI.icon("lock") + "</div>";
+    } else {
+      var lbl = hasSameSlot ? AUI.tr("btn_swap", "Swap") : AUI.tr("btn_take", "Take");
+      actionHtml = '<div class="row-action"><span class="btn btn--sm">' + AUI.esc(lbl) + "</span></div>";
+    }
+
+    var img = w.icon ? AUI.asset("rp-items", "client/" + w.icon) : "";
+    var mediaHtml = img
+      ? '<div class="row-media arm-media">' + AUI.icon("crosshair") +
+        '<img src="' + AUI.esc(img) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'"></div>'
+      : '<div class="row-media">' + AUI.icon("crosshair") + "</div>";
+
+    return '<button type="button" class="row' + (owned ? " is-on" : (!unlocked ? " is-off" : "")) +
+      '" data-weapon="' + AUI.esc(w.id) + '"' + (off ? " disabled" : "") + ">" +
+      mediaHtml +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(w.name) + "</span>" +
+      '<div class="row-meta">' + metaHtml + "</div></div>" +
+      actionHtml + "</button>";
+  }
+
+  function tierSection(tier, titleKey, titleFb, noteKey, noteFb) {
+    var rows = [];
+    for (var i = 0; i < st.weapons.length; i++) {
+      if (Number(st.weapons[i].tier) === tier) rows.push(st.weapons[i]);
+    }
+    if (!rows.length) return "";
+    var html = secHead(AUI.tr(titleKey, titleFb), AUI.tr(noteKey, noteFb)) + '<div class="list">';
+    for (var j = 0; j < rows.length; j++) html += weaponRow(rows[j]);
+    return html + "</div>";
+  }
+
+  function skeleton() {
+    var sk = "";
+    for (var i = 0; i < 6; i++) {
+      sk += '<div class="row"><div class="row-media skel"></div><div class="row-body">' +
+        '<div class="skel" style="height:.9rem;width:' + (46 + i * 5) + '%"></div>' +
+        '<div class="skel" style="height:.7rem;margin-top:.35rem;width:' + (64 - i * 4) + '%"></div></div></div>';
+    }
+    return '<div class="list">' + sk + "</div>";
+  }
+
+  function paintBody() {
+    var el = $("body");
+    if (st.loading && !st.opened) {
+      el.innerHTML = skeleton();
+      return;
+    }
+    el.innerHTML = loadoutSection() +
+      tierSection(1, "tier_1", "Tier 1 · Patrol", "tier_1_note", "Standard issue") +
+      tierSection(2, "tier_2", "Tier 2 · Detective & Senior", "tier_2_note", "Debits City Treasury") +
+      tierSection(3, "tier_3", "Tier 3 · Sergeant & SWAT", "tier_3_note", "Debits City Treasury");
+  }
+
+  function paintFooter() {
+    var btnRestock = $("btnRestock");
+    var btnReturn = $("btnReturn");
+    var canAct = !st.loading && !st.busy && st.has_any_gear;
+    btnReturn.disabled = !canAct;
+    btnRestock.disabled = !canAct || st.ammo_cd_sec > 0;
+    btnReturn.textContent = AUI.tr("btn_return", "Return Gear");
+    btnRestock.textContent = st.ammo_cd_sec > 0
+      ? AUI.trf("restock_cd", "Restock (%ss)", st.ammo_cd_sec)
+      : AUI.tr("btn_restock", "Restock Ammo");
+
+    if (st.loading && !st.opened) {
+      $("pfInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("loading", "Opening armory...")) + "</span>";
+      return;
+    }
+    var line = st.busy ? AUI.tr("busy", "Working...") : AUI.tr("pf_ready", "Service gear is returned on clock-off.");
+    var keys = AUI.compact() ? "" :
+      '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    $("pfInfo").innerHTML = '<span class="pf-line">' + AUI.esc(line) + "</span>" + keys;
+  }
+
+  function paint() {
+    paintStatic();
+    $("mRank").textContent = st.loading && !st.opened ? "—" : (st.rank_name || "");
+    $("mTreasury").textContent = st.loading && !st.opened ? "—" : fmtMoney(st.treasury_cents);
+    paintBody();
+    paintFooter();
+  }
+
+  function doTake(id) {
+    if (st.busy || st.loading) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.armory.take", { id: String(id) });
+  }
+  function doRestock() {
+    if (st.busy || st.loading || !st.has_any_gear || st.ammo_cd_sec > 0) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.armory.ammo", {});
+  }
+  function doReturn() {
+    if (st.busy || st.loading || !st.has_any_gear) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.armory.return", {});
+  }
+
+  function applyOpen(d) {
+    st.busy = !!d.busy;
+    if (d.title) st.title = d.title;
+    if (d.slug) st.slug = d.slug;
+    if (d.color_hex) st.color_hex = d.color_hex;
+    st.rank = Number(d.rank) || 0;
+    st.rank_name = d.rank_name || "";
+    st.treasury_cents = Number(d.treasury_cents) || 0;
+    st.held_sidearm = d.held_sidearm || null;
+    st.held_long = d.held_long || null;
+    st.has_any_gear = !!d.has_any_gear;
+    st.weapons = Array.isArray(d.weapons) ? d.weapons : [];
+    st.ammos = Array.isArray(d.ammos) ? d.ammos : [];
+    st.ammo_cd_sec = Number(d.ammo_cd_sec) || 0;
+    st.loading = d.loading != null ? !!d.loading : false;
+    st.opened = true;
+    paint();
+    if (d.toast && !recentToast(d.toast)) AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+  }
+
+  AUI.onMessage("rp_armory", function (d) {
+    if (d.op === "close") return;
+    applyOpen(d);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "btnClose") { AUI.rpc("rp.factions.armory.close", {}); return; }
+    if (b.id === "btnRestock") { doRestock(); return; }
+    if (b.id === "btnReturn") { doReturn(); return; }
+    if (b.dataset.weapon) { doTake(b.dataset.weapon); return; }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      AUI.rpc("rp.factions.armory.close", {});
+    }
+  }, true);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

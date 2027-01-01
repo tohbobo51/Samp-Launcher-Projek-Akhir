@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.fisherman.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santa Maria Dock</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #2f6b8a; }
+  .work-stack { display: flex; flex-direction: column; gap: var(--s-4); }
+  .hero-kicker { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+  .hero-kicker .card-label { margin: 0; }
+  .hero-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+  .how { margin: var(--s-2) 0 0; padding-left: 1.25rem; color: var(--text-2); }
+  .how li + li { margin-top: var(--s-1); }
+  .ladder .row { cursor: default; }
+  .ladder .row[aria-current="true"] { background: var(--ink-3); box-shadow: inset 0.1875rem 0 0 var(--owner); }
+  .box-row { cursor: default; }
+  .box-row .row-body { min-width: 0; }
+  .box-row .row-value { font-variant-numeric: tabular-nums; }
+  .wage-line, .buyer-left { margin: var(--s-2) 0 0; font-size: var(--fs-meta); }
+  html[data-compact] .inspector { display: none; }
+  html[data-compact] .work-stack { gap: var(--s-1); }
+  html[data-compact] .hero-acts { display: none; }
+  html[data-compact] .toolbar { flex-wrap: nowrap; min-height: var(--ctl); padding: 0 var(--s-2); }
+  html[data-compact] .career-note,
+  html[data-compact] .wage-line { display: none; }
+  html[data-compact] .buyer-card .card-label,
+  html[data-compact] .buyer-card .card-sub,
+  html[data-compact] .buyer-left { margin: 0; }
+  html[data-compact] .ph { padding: var(--s-1) var(--s-2); }
+  html[data-compact] .ph-close { width: var(--ctl); height: var(--ctl); }
+  html[data-compact] #btnGrade { min-height: var(--ctl); }
+  html[data-compact] .ph-meters .meter {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s-2);
+    padding: 0 var(--s-2);
+  }
+  html[data-compact] .meter .bar { display: none; }
+  html[data-compact] .pad { padding: 0 var(--s-2); }
+  html[data-compact] .list { padding: var(--s-1) 0; }
+  html[data-compact] .row {
+    min-height: var(--ctl);
+    padding: 0 var(--s-2);
+    gap: var(--s-2);
+  }
+  html[data-compact] .row-media { width: 2.25rem; height: 2.25rem; }
+  html[data-compact] .row-value { min-width: 3rem; }
+  html[data-compact] .row-value small { display: inline; margin-left: 0.25rem; }
+  html[data-compact] .row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .row-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .pf { padding: var(--s-1) var(--s-2); gap: var(--s-2); }
+  html[data-compact] .btn--lg { height: var(--ctl); }
+  html[data-compact] .pf-line,
+  html[data-compact] .pf-why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .ladder .row-media { display: none; }
+  html[data-compact] .ladder .row-meta {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html[data-compact] .ladder .row-meta span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  html[data-compact] .box-row .bar { display: none; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" id="panel" role="dialog" aria-modal="true" aria-labelledby="deskTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow"></p>
+        <h1 class="ph-title" id="deskTitle"></h1>
+      </div>
+      <div class="ph-meters">
+        <button class="meter" id="btnGrade" type="button">
+          <span class="meter-label" id="lblGrade"></span>
+          <span class="meter-value num" id="mGrade"></span>
+          <div class="bar" id="mGradeBar"><i></i></div>
+        </button>
+        <div class="meter" id="cashMeter" hidden>
+          <span class="meter-label" id="lblCash"></span>
+          <span class="meter-value num cash" id="mCash"></span>
+        </div>
+      </div>
+      <button class="btn-icon ph-close" id="btnClose" type="button"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div class="toolbar">
+          <div class="seg" id="segView" role="group">
+            <button type="button" data-view="work" aria-pressed="true" id="tabWork"></button>
+            <button type="button" data-view="boxes" aria-pressed="false" id="tabBoxes"></button>
+            <button type="button" data-view="career" aria-pressed="false" id="tabCareer"></button>
+          </div>
+          <span class="toolbar-spacer"></span>
+          <span class="toolbar-count" id="tbHint"></span>
+        </div>
+        <div class="scroll pad" id="content" aria-live="polite"></div>
+      </main>
+
+      <aside class="inspector inspector--drawer is-empty" id="insp">
+        <div class="inspector-head">
+          <button class="btn-icon inspector-back" id="inspBack" type="button"></button>
+          <div>
+            <h2 class="inspector-title" id="inspTitle"></h2>
+            <p class="inspector-sub" id="inspSub"></p>
+          </div>
+        </div>
+        <div class="inspector-body" id="inspBody"></div>
+        <div class="inspector-foot" id="inspFoot"></div>
+      </aside>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button class="btn btn--primary btn--lg" id="btnMain" type="button" hidden></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  // Grade perks, mirrored from server/config.lua: STRAIN_RANK_CUT (surge strain
+  // -5 % per rank above 1, capped at -25 % in tension.lua), RARE_BIAS_PER_RANK
+  // (+2 points squid-school chance per rank above 1).
+  var STRAIN_CUT_PCT = 5, STRAIN_CUT_MAX = 25, SQUID_BIAS = 2;
+  var GRADES = [
+    { rank: 1, name: "Deckhand",  xp: 0 },
+    { rank: 2, name: "Fisher",    xp: 40 },
+    { rank: 3, name: "Angler",    xp: 120 },
+    { rank: 4, name: "Boat Hand", xp: 260 },
+    { rank: 5, name: "Skipper",   xp: 480 }
+  ];
+  var FISH = {
+    fish_perch: { icon: "fish/perch.png" },
+    fish_squid: { icon: "fish/squid.png" }
+  };
+
+  var st = {
+    loaded: false, loading: false, hired: false, rank: 1, rn: "Deckhand",
+    jxp: 0, nx: null, nn: null, pct: 0, max: false,
+    tool: false, tdur: 100, rc: 0, rcm: 200,
+    boat: false, bleft: 0, brate: 1200, bcompany: false, blist: 1200, bdur: 3600, cash: null, box: null, wage: null
+  };
+  var view = "work";
+  var busy = false;
+
+  function perkText(rank) {
+    var up = rank - 1;
+    if (up < 1) return AUI.tr("perk_base", "Starting line strain and squid chance");
+    return AUI.trf("perk_strain", "line strain -%d%%", Math.min(STRAIN_CUT_MAX, up * STRAIN_CUT_PCT)) + " · " +
+      AUI.trf("perk_squid", "+%d%% squid chance", up * SQUID_BIAS);
+  }
+  function gradeName(g) {
+    var rk = Number(g && g.rank) || 1;
+    return AUI.tr("rank_" + rk, (g && g.name) || ("G" + rk));
+  }
+  function fishName(id) {
+    if (!id) return AUI.tr("fish", "Fish");
+    return AUI.tr("item_" + id, "") || AUI.tr("item_unknown", "Unknown item");
+  }
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    if (h > 0 && m > 0) return AUI.trf("dur_hm", "%dh %dm", h, m);
+    if (h > 0) return AUI.trf("dur_h", "%dh", h);
+    if (m > 0) return AUI.trf("dur_m", "%dm", m);
+    return AUI.trf("dur_s", "%ds", sec);
+  }
+  function extendHours() {
+    var h = Math.round((st.bdur > 0 ? st.bdur : 3600) / 3600);
+    return h > 0 ? h : 1;
+  }
+  function img(rel, alt) {
+    return '<img alt="' + AUI.esc(alt || "") + '" src="' + AUI.asset("rp-items", "client/images/" + rel) +
+      '" onerror="this.replaceWith(document.createTextNode(\'?\'))">';
+  }
+  function mediaHtml(rel, fallbackIcon, alt) {
+    if (rel) return '<div class="row-media">' + img(rel, alt) + "</div>";
+    return '<div class="row-media">' + AUI.icon(fallbackIcon || "package") + "</div>";
+  }
+  function barHtml(pct, cls) {
+    pct = Math.max(0, Math.min(100, pct));
+    return '<div class="bar' + (cls ? " " + cls : "") + '"><i style="--v:' + pct + '%"></i></div>';
+  }
+  function repairQuote() {
+    var d = Math.max(0, Math.min(100, Math.floor(Number(st.tdur) || 0)));
+    if (d >= 100) return 0;
+    if (st.rc > 0) return st.rc;
+    var max = st.rcm > 0 ? st.rcm : 200;
+    return Math.max(1, Math.floor((max * (100 - d)) / 100));
+  }
+  function rateCents() { return st.brate > 0 ? st.brate : 1200; }
+  function canAfford(cents) {
+    if (st.cash == null) return true;
+    return st.cash >= cents;
+  }
+  function buyAction() {
+    var cost = st.bc > 0 ? st.bc : 0;
+    var label = AUI.trf("act_buy_tool", "Buy new net · %s", AUI.money(cost));
+    if (!canAfford(cost)) {
+      return { id: "buy_tool", label: label, disabled: true,
+        why: AUI.trf("need_cash", "Need %s — you have %s", AUI.money(cost), AUI.money(st.cash)) };
+    }
+    return { id: "buy_tool", label: label };
+  }
+  function num(v) { return Math.max(0, Math.floor(Number(v) || 0)); }
+
+  // ── Boxes (st.box: p/s in bag, pn/sn per box, carry = item in hands, price,
+  //    cap/scap per day, left/sleft remaining today) and the haul wage
+  //    (st.wage: pct, used perch-equivalents, nb next break, wl window left).
+  function boxCounted() { var b = st.box; return !!(b && b.p != null && b.s != null); }
+  function carrying() { var c = st.box && st.box.carry; return c === "fish_box" || c === "squid_box" ? c : null; }
+  function sellWhy() {
+    var b = st.box;
+    if (b.left === 0) return AUI.trf("why_cap_char", "You sold %d boxes today. Come back after 00:00 WIB.", num(b.cap));
+    if (b.sleft === 0) return AUI.trf("why_cap_server", "The buyer took %d boxes today. Come back after 00:00 WIB.", num(b.scap));
+    if (b.carry !== "fish_box") return AUI.tr("why_no_box", "Carry a perch box to sell it.");
+    return "";
+  }
+  function sellLabel() { return AUI.trf("act_sell_box", "Sell box · %s", AUI.money(num(st.box && st.box.price))); }
+
+  function close() { AUI.rpc("rp.fisherman.close", {}); }
+  function sendAction(id) {
+    busy = true;
+    AUI.rpc("rp.fisherman.action", { action: id });
+    paintFooter();
+  }
+
+  function boxAction() {
+    if (st.loading || !st.loaded || !st.box) return { info: AUI.tr("loading", "Loading…") };
+    var b = st.box;
+    if (b.carry === "fish_box" && !sellWhy()) return { id: "sell_box", label: sellLabel() };
+    if (carrying()) return { id: "unpack_box", label: AUI.tr("act_unpack", "Unpack"), note: sellWhy() };
+    if (boxCounted() && num(b.p) >= num(b.pn)) {
+      return { id: "pack_fish", label: AUI.tr("act_pack", "Pack") + " · " + AUI.tr("box_fish", "Perch box") };
+    }
+    if (boxCounted() && num(b.s) >= num(b.sn)) {
+      return { id: "pack_squid", label: AUI.tr("act_pack", "Pack") + " · " + AUI.tr("box_squid", "Squid box") };
+    }
+    return { why: sellWhy() };
+  }
+
+  function nextAction() {
+    if (st.loading || !st.loaded) return null;
+    if (!st.hired) return { id: "gps_cityhall", label: AUI.tr("act_gps_hall", "Mark City Hall on GPS") };
+    if (!st.tool) return { id: "claim_tool", label: AUI.tr("act_claim", "Claim free net") };
+    if (st.lost) return buyAction();
+    if (st.tdur <= 0) {
+      var cost = repairQuote();
+      if (!canAfford(cost)) {
+        return { id: "repair_tool", label: AUI.trf("act_repair", "Repair · %s", AUI.money(cost)), disabled: true,
+          why: AUI.trf("need_cash", "Need %s — you have %s", AUI.money(cost), AUI.money(st.cash)) };
+      }
+      return { id: "repair_tool", label: AUI.trf("act_repair", "Repair · %s", AUI.money(cost)) };
+    }
+    return { info: AUI.tr("pf_fish", "Every haul that lands in your bag pays a wage.") };
+  }
+
+  function currentAction() {
+    if (view === "career") return null;
+    return view === "boxes" ? boxAction() : nextAction();
+  }
+
+  function applyState(d) {
+    if (!d) return;
+    st.loaded = true;
+    st.loading = !!d.loading;
+    if (st.loading) return;
+    st.hired = !!d.hired;
+    st.rank = Number(d.rank) || 1;
+    st.rn = d.rn || gradeName({ rank: st.rank });
+    st.jxp = Number(d.jxp) || 0;
+    st.nx = d.nx != null && !isNaN(Number(d.nx)) ? Number(d.nx) : null;
+    st.nn = d.nn || null;
+    st.pct = Math.max(0, Math.min(100, Number(d.pct) || 0));
+    st.max = !!d.max;
+    st.tool = !!d.tool;
+    st.lost = !!d.lost;
+    if (d.bc != null) st.bc = Math.max(0, Math.floor(Number(d.bc) || 0));
+    if (d.tdur != null) st.tdur = Math.max(0, Math.min(100, Number(d.tdur) || 0));
+    if (d.rc != null) st.rc = Math.max(0, Math.floor(Number(d.rc) || 0));
+    if (d.rcm != null) st.rcm = Math.max(0, Math.floor(Number(d.rcm) || 0));
+    st.boat = !!d.boat;
+    if (d.bleft != null) st.bleft = Math.max(0, Math.floor(Number(d.bleft) || 0));
+    if (d.brate != null) st.brate = Math.max(0, Math.floor(Number(d.brate) || 0));
+    st.bcompany = !!d.bcompany;
+    if (d.blist != null) st.blist = Math.max(0, Math.floor(Number(d.blist) || 0));
+    if (d.bdur != null) st.bdur = Math.max(0, Math.floor(Number(d.bdur) || 0));
+    if (Object.prototype.hasOwnProperty.call(d, "cash")) {
+      st.cash = d.cash == null ? null : Math.max(0, Math.floor(Number(d.cash) || 0));
+    }
+    st.box = d.box || null;
+    st.wage = d.wage || null;
+    st.payRate = d.pay_rate && typeof d.pay_rate === "object" ? d.pay_rate : null;
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("fish");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("inspBack").innerHTML = AUI.icon("chevron-left");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("inspBack").setAttribute("aria-label", AUI.tr("aria_back", "Back"));
+    $("insp").setAttribute("aria-label", AUI.tr("tab_boxes", "Boxes"));
+  }
+
+  function paintChrome() {
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Fisherman · Santa Maria");
+    $("deskTitle").textContent = AUI.tr("title", "Santa Maria Dock");
+    document.title = AUI.tr("doc_title", "Santa Maria Dock");
+    $("lblGrade").textContent = AUI.tr("meter_grade", "Grade");
+    $("lblCash").textContent = AUI.tr("meter_cash", "Cash");
+    $("tabWork").textContent = AUI.tr("tab_work", "Work");
+    $("tabBoxes").textContent = AUI.tr("tab_boxes", "Boxes");
+    $("tabCareer").textContent = AUI.tr("tab_career", "Career");
+    $("segView").setAttribute("aria-label", AUI.tr("desk_aria", "Desk"));
+    var gBtns = $("segView").querySelectorAll("button");
+    for (var i = 0; i < gBtns.length; i++) {
+      var v = gBtns[i].getAttribute("data-view");
+      gBtns[i].setAttribute("aria-pressed", view === v ? "true" : "false");
+    }
+    if (st.loading || !st.loaded) {
+      $("mGrade").textContent = "…";
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "0%");
+      $("cashMeter").hidden = true;
+      $("tbHint").textContent = "";
+      return;
+    }
+    if (!st.hired) {
+      $("mGrade").textContent = AUI.tr("not_hired", "Not hired");
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "0%");
+    } else if (st.max || st.nx == null) {
+      $("mGrade").innerHTML = AUI.esc(AUI.trf("grade_n", "G%d", st.rank)) + " · " + AUI.esc(st.rn) +
+        " <small>" + AUI.esc(AUI.tr("grade_top", "top")) + "</small>";
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "100%");
+    } else {
+      $("mGrade").textContent = AUI.trf("grade_n", "G%d", st.rank) + " · " + st.rn;
+      $("mGradeBar").querySelector("i").style.setProperty("--v", st.pct + "%");
+    }
+    $("btnGrade").setAttribute("aria-label", AUI.tr("tab_career", "Career"));
+    if (st.cash != null) {
+      $("cashMeter").hidden = false;
+      $("mCash").textContent = AUI.money(st.cash);
+    } else {
+      $("cashMeter").hidden = true;
+    }
+    var hint = "";
+    if (view === "career") hint = AUI.tr("pay_grades", "Grade perks");
+    $("tbHint").textContent = hint;
+  }
+
+  // Boat rental buttons, shown in the boat card (and the compact boat row) in
+  // every state: the rental does not depend on the net, so it is never hidden
+  // behind the footer's claim / repair steps.
+  function boatActsHtml() {
+    var rate = rateCents();
+    var short = !canAfford(rate);
+    var html = "";
+    if (st.boat) {
+      html += '<button class="btn btn--ghost btn--sm" type="button" data-act="extend_boat"' +
+        (short || busy ? " disabled" : "") + ">" +
+        AUI.esc(AUI.trf("act_extend", "Extend +%dh · %s", extendHours(), AUI.money(rate))) + "</button>";
+      html += '<button class="btn btn--ghost btn--sm" type="button" data-act="return_boat"' +
+        (busy ? " disabled" : "") + ">" +
+        AUI.esc(AUI.tr("act_return", "Return boat")) + "</button>";
+    } else {
+      html += '<button class="btn btn--sm" type="button" data-act="rent_boat"' +
+        (short || busy ? " disabled" : "") + ">" +
+        AUI.esc(AUI.trf("act_rent", "Rent Reefer · %s", AUI.money(rate))) + "</button>";
+    }
+    return html;
+  }
+
+  function howHtml() {
+    var html = '<div class="card">';
+    html += '<p class="card-label">' + AUI.esc(AUI.tr("how_title", "How to fish")) + "</p>";
+    html += '<ol class="how">' +
+      "<li>" + AUI.esc(AUI.tr("how_1", "Take the net in hand: use it from your bag or type /fish.")) + "</li>" +
+      "<li>" + AUI.esc(AUI.tr("how_2",
+        "Hold right mouse (AIM) to aim. Hold left mouse (FIRE) to wind up, release to throw. The net must land on water.")) + "</li>" +
+      "<li>" + AUI.esc(AUI.tr("how_3",
+        "Throw the net onto a school: the fish under it hold still for a few seconds. Hold left mouse or SPACE to haul before they swim off. Ease off when the catch surges or the line snaps; let go too long and fish slip out.")) + "</li>" +
+      "<li>" + AUI.esc(AUI.tr("how_4",
+        "Fish from any shore, pier or boat deck. The grounds south of the dock have bigger schools (inshore) and more squid (offshore).")) + "</li>" +
+      "<li>" + AUI.esc(AUI.tr("how_5", "Schools drift off after a while, so follow them or find another.")) + "</li>" +
+      "</ol>";
+    html += "</div>";
+    return html;
+  }
+
+  function boatHtml() {
+    var html = '<div class="card">';
+    html += '<p class="card-label">' + AUI.esc(AUI.tr("boat_kicker", "Fishing boat · optional")) + "</p>";
+    if (st.boat) {
+      html += '<div class="card-figure">' + AUI.esc(AUI.trf("boat_left", "%s left", fmtDur(st.bleft))) + "</div>";
+    } else {
+      html += '<div class="card-figure">' + AUI.esc(AUI.tr("boat_dock", "Reefer at the dock")) + "</div>";
+    }
+    html += '<p class="card-sub">' + AUI.esc(AUI.tr("boat_opt",
+      "A boat gets you out to the grounds. Throw the net from its deck.")) + "</p>";
+    if (!st.boat && st.bcompany) {
+      html += '<p class="card-sub">' + AUI.esc(AUI.trf("boat_company",
+        "Company rate %s/h for hired fishermen (normally %s/h).", AUI.money(st.brate), AUI.money(st.blist))) + "</p>";
+    }
+    html += '<div class="hero-acts boat-acts">' + boatActsHtml() + "</div>";
+    html += "</div>";
+    return html;
+  }
+
+  function toolRow() {
+    var broken = st.tdur <= 0;
+    var worn = st.tdur < 40;
+    var cls = !st.tool || broken || st.lost ? " is-off" : "";
+    var meta, value, act = "";
+    if (!st.tool) {
+      meta = "<span>" + AUI.esc(AUI.tr("tool_not_claimed", "Not claimed")) + "</span>";
+      value = AUI.tr("tool_need", "Need one");
+      act = '<button class="btn btn--sm" type="button" data-act="claim_tool"' + (busy ? " disabled" : "") + ">" +
+        AUI.esc(AUI.tr("act_claim", "Claim free net")) + "</button>";
+    } else if (st.lost) {
+      var ba = buyAction();
+      meta = "<span>" + AUI.esc(AUI.tr("tool_missing", "Not in your bag")) + "</span>";
+      value = AUI.tr("tool_missing_short", "Missing");
+      act = '<button class="btn btn--sm" type="button" data-act="buy_tool"' + (ba.disabled || busy ? " disabled" : "") +
+        ">" + AUI.esc(ba.label) + "</button>";
+    } else if (broken) {
+      meta = "<span>" + AUI.esc(AUI.tr("tool_cant", "Can't work until repaired")) + "</span>";
+      value = AUI.tr("tool_broken", "Broken");
+    } else {
+      meta = "<span>" + AUI.esc(worn ? AUI.tr("tool_worn", "Worn") : AUI.tr("tool_ready", "Ready")) + "</span>";
+      value = st.tdur + "%";
+      if (st.tdur < 100) {
+        var q = repairQuote();
+        var short = !canAfford(q);
+        act = '<button class="btn btn--sm" type="button" data-act="repair_tool"' + (short || busy ? " disabled" : "") +
+          ">" + AUI.icon("wrench", "i--sm") + AUI.esc(AUI.trf("act_repair", "Repair · %s", AUI.money(q))) + "</button>";
+      }
+    }
+    var bar = "";
+    if (!AUI.compact() && st.tool && !st.lost) {
+      bar = barHtml(st.tdur, broken ? "bar--danger" : (worn ? "bar--warn" : "bar--ok"));
+    }
+    return '<div class="row' + cls + '">' +
+      mediaHtml("tools/fishing-net.png", "fish", AUI.tr("row_net", "Fishing net")) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("row_net", "Fishing net")) +
+      '</span><div class="row-meta">' + meta + "</div>" + bar + "</div>" +
+      '<div class="row-value">' + AUI.esc(value) + "</div>" +
+      (act ? '<div class="row-action">' + act + "</div>" : "") +
+      "</div>";
+  }
+
+  function compactHowRow() {
+    return '<div class="row">' +
+      '<div class="row-media">' + AUI.icon("info") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("how_1",
+        "Take the net in hand: use it from your bag or type /fish.")) + "</span>" +
+      '<div class="row-meta"><span>' + AUI.esc(AUI.tr("how_2",
+        "Hold right mouse (AIM) to aim. Hold left mouse (FIRE) to wind up, release to throw. The net must land on water.")) +
+      "</span></div></div></div>";
+  }
+
+  function compactBoatRow() {
+    var title = st.boat
+      ? AUI.trf("boat_left", "%s left", fmtDur(st.bleft))
+      : AUI.tr("boat_dock", "Reefer at the dock");
+    return '<div class="row">' +
+      '<div class="row-media">' + AUI.icon("fish") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(title) + "</span>" +
+      '<div class="row-meta"><span>' + AUI.esc(AUI.tr("boat_kicker", "Fishing boat · optional")) +
+      "</span></div></div>" +
+      '<div class="row-action">' + boatActsHtml() + "</div></div>";
+  }
+
+  function clearInsp() {
+    $("insp").classList.add("is-empty");
+    $("inspTitle").textContent = "";
+    $("inspSub").textContent = "";
+    $("inspBody").innerHTML = "";
+    $("inspFoot").innerHTML = "";
+  }
+
+  function hireCardHtml() {
+    var html = '<div class="card"><p class="card-label">' + AUI.esc(AUI.tr("title", "Santa Maria Dock")) + "</p>";
+    html += '<div class="card-figure">' + AUI.esc(AUI.tr("hero_hire", "You don't work here yet")) + "</div>";
+    html += '<p class="card-sub">' + AUI.esc(AUI.tr("hero_hire_body",
+      "Hire as Fisherman at the City Hall Employment Officer, then come back for a free net.")) + "</p></div>";
+    return html;
+  }
+
+  function paintWork() {
+    var html;
+    if (!st.hired) {
+      $("content").innerHTML = hireCardHtml();
+      clearInsp();
+      return;
+    }
+    if (AUI.compact()) {
+      html = '<div class="list">' + compactHowRow() + toolRow() + compactBoatRow() + "</div>";
+    } else {
+      html = '<div class="work-stack">' + howHtml() + '<div class="list">' + toolRow() + "</div>" + boatHtml() + "</div>";
+    }
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+
+  function wageLine() {
+    var w = st.wage;
+    if (!w) return "";
+    var used = num(w.used), nb = num(w.nb);
+    if (used < 1) return AUI.trf("wage_full", "Full rate up to %d perch per 2 hours (a squid counts as 3).", nb || 240);
+    if (nb > 0) {
+      return AUI.trf("wage_drop", "%d of %d perch this 2h · %d%% rate · resets in %s", used, nb, num(w.pct), fmtDur(w.wl));
+    }
+    return AUI.trf("wage_low", "%d perch this 2h · %d%% rate · resets in %s", used, num(w.pct), fmtDur(w.wl));
+  }
+
+  function actButton(id, label, off) {
+    return '<button class="btn btn--sm" type="button" data-act="' + id + '"' + (off || busy ? " disabled" : "") + ">" +
+      AUI.esc(label) + "</button>";
+  }
+
+  function boxRow(packId, fishId, have, need) {
+    var held = st.box.carry === packId;
+    var name = packId === "fish_box" ? AUI.tr("box_fish", "Perch box") : AUI.tr("box_squid", "Squid box");
+    var meta = held ? AUI.tr("carrying", "In your hands")
+      : (have == null ? "…" : AUI.trf("box_have", "%d / %d in bag", num(have), num(need)));
+    var act = held ? actButton("unpack_box", AUI.tr("act_unpack", "Unpack"), false)
+      : actButton(packId === "fish_box" ? "pack_fish" : "pack_squid", AUI.tr("act_pack", "Pack"),
+        have == null || num(have) < num(need) || !!carrying());
+    var bar = have != null && !held && num(need) > 0
+      ? barHtml(Math.floor((Math.min(num(have), num(need)) * 100) / num(need)), num(have) >= num(need) ? "bar--ok" : "") : "";
+    return '<div class="row box-row">' +
+      mediaHtml((FISH[fishId] && FISH[fishId].icon) || "", "package", name) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(name) + "</span>" +
+      '<div class="row-meta row-meta--wrap"><span>' + AUI.esc(meta) + "</span></div>" + bar + "</div>" +
+      '<div class="row-action">' + act + "</div></div>";
+  }
+
+  function paintBoxes() {
+    var b = st.box;
+    if (!b) {
+      $("content").innerHTML = '<div class="skel" style="height:5rem;margin-bottom:var(--s-3)"></div>' +
+        '<div class="skel" style="height:2.75rem;margin-bottom:var(--s-2)"></div>' +
+        '<div class="skel" style="height:2.75rem;width:80%"></div>';
+      clearInsp();
+      return;
+    }
+    var html = '<div class="work-stack">';
+    html += '<div class="card buyer-card"><p class="card-label">' + AUI.esc(AUI.tr("buyer_title", "City Fish Box Buyer")) + "</p>";
+    html += '<p class="card-sub">' + AUI.esc(AUI.trf("buyer_body", "Buys one carried perch box for %s.", AUI.money(num(b.price)))) + "</p>";
+    if (b.left != null) {
+      html += '<p class="muted buyer-left">' + AUI.esc(AUI.trf("buyer_left",
+        "Today: %d of %d left for you · %d of %d left in the city",
+        num(b.left), num(b.cap), num(b.sleft), num(b.scap))) + "</p>";
+    }
+    var why = sellWhy();
+    html += '<div class="hero-acts">' + actButton("sell_box", sellLabel(), !!why) + "</div>";
+    if (why) html += '<p class="card-sub">' + AUI.esc(why) + "</p>";
+    html += "</div>";
+
+    html += '<div class="list">' + boxRow("fish_box", "fish_perch", b.p, b.pn) +
+      boxRow("squid_box", "fish_squid", b.s, b.sn) + "</div>";
+
+    if (st.hired) {
+      html += '<div class="card"><p class="card-label">' + AUI.esc(AUI.tr("wage_title", "Haul wage")) + "</p>";
+      html += '<p class="card-sub">' + AUI.esc(AUI.tr("wage_body",
+        "Paid when a haul lands in your bag: perch and squid each count.")) + "</p>";
+      var wl = wageLine();
+      if (wl) html += '<p class="muted wage-line">' + AUI.esc(wl) + "</p>";
+      var pr = AUI.payRateHtml(st.payRate);
+      if (pr) html += '<div style="margin-top:var(--s-2)">' + pr + "</div>";
+      html += "</div>";
+    }
+
+    html += '<div class="list"><div class="row">' +
+      '<div class="row-media">' + AUI.icon("store") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("gps_stall_note",
+        "Loose fish sell at the Fish Stall, or go to the cannery.")) + "</span></div>" +
+      '<div class="row-action"><button class="btn btn--ghost btn--sm" type="button" data-act="gps_stall">' +
+      AUI.icon("map-pin") + AUI.esc(AUI.tr("gps_stall", "Fish Stall")) + "</button></div></div></div>";
+    html += "</div>";
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+
+  function paintCareer() {
+    var html = '<p class="muted career-note" style="margin:0 0 var(--s-3);font-size:var(--fs-meta)">' +
+      AUI.esc(AUI.tr("ranks_note", "Higher grades ease the strain of a surge, raise squid odds and pay a higher haul wage.")) + " " +
+      AUI.esc(AUI.tr("xp_how", "Job XP for every haul with fish.")) + "</p>";
+    html += '<div class="list ladder">';
+    for (var i = 0; i < GRADES.length; i++) {
+      var g = GRADES[i];
+      var you = st.hired && g.rank === st.rank;
+      var done = st.hired && g.rank < st.rank;
+      var perk = perkText(g.rank);
+      html += '<div class="row' + (done ? " is-off" : "") + '" ' + (you ? 'aria-current="true"' : "") + ">" +
+        '<div class="row-media">' + (you ? AUI.icon("circle-check") : '<span class="num">' + g.rank + "</span>") + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.trf("grade_n", "G%d", g.rank)) + " · " + AUI.esc(gradeName(g)) +
+        (you ? ' <span class="badge badge--quiet">' + AUI.esc(AUI.tr("you", "You")) + "</span>" : "") + "</span>" +
+        '<div class="row-meta row-meta--wrap"><span>' + AUI.esc(perk) + "</span></div></div>" +
+        '<div class="row-value">' + g.xp + " <small>" + AUI.esc(AUI.tr("xp", "XP")) + "</small></div></div>";
+    }
+    html += "</div>";
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+
+  function paintLoading() {
+    var sk = "";
+    for (var i = 0; i < 5; i++) {
+      sk += '<div class="skel" style="height:' + (i === 0 ? "5" : "2.75") + 'rem;margin-bottom:var(--s-3);width:100%"></div>';
+    }
+    $("content").innerHTML = sk;
+    clearInsp();
+  }
+
+  function actionHolds(a) {
+    return !!(a && (a.id === "sell_box" || a.id === "repair_tool" || a.id === "buy_tool"));
+  }
+
+  function freshMain() {
+    var old = $("btnMain");
+    var btn = document.createElement("button");
+    btn.className = "btn btn--primary btn--lg";
+    btn.id = "btnMain";
+    btn.type = "button";
+    old.parentNode.replaceChild(btn, old);
+    return btn;
+  }
+
+  function bindMain(a) {
+    var btn = $("btnMain");
+    var want = actionHolds(a);
+    if (btn.__hold && !want) btn = freshMain();
+    if (!a || !a.id) {
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = false;
+    btn.textContent = busy ? AUI.tr("working", "Working…") : a.label;
+    btn.disabled = !!a.disabled || busy;
+    btn.classList.toggle("is-busy", busy);
+    if (want) AUI.hold(btn, "quick", function () { fire(a.id); });
+  }
+
+  function bindRowHolds() {
+    var nodes = document.querySelectorAll('[data-act="repair_tool"], [data-act="buy_tool"], [data-act="rent_boat"], [data-act="extend_boat"], [data-act="return_boat"], [data-act="sell_box"]');
+    for (var i = 0; i < nodes.length; i++) {
+      (function (btn) {
+        var id = btn.getAttribute("data-act");
+        AUI.hold(btn, "quick", function () { fire(id); });
+      })(nodes[i]);
+    }
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    if (st.loading || !st.loaded) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+      bindMain(null);
+      return;
+    }
+    if (view === "career") {
+      var line = !st.hired ? AUI.tr("pf_career_hire", "Hire at City Hall to climb grades.")
+        : (st.max || st.nx == null)
+          ? AUI.trf("pf_career_top", "Grade %d · %s — top of the ladder", st.rank, st.rn)
+          : AUI.trf("pf_career_xp", "%d XP to %s", st.nx - st.jxp, st.nn || "");
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(line) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      bindMain(null);
+      return;
+    }
+    var a = currentAction();
+    var holdVerb = "";
+    if (a && a.id === "sell_box") holdVerb = AUI.tr("key_hold_sell", "hold to sell");
+    else if (a && a.id === "repair_tool") holdVerb = AUI.tr("key_hold_repair", "hold to repair");
+    else if (a && a.id === "buy_tool") holdVerb = AUI.tr("key_hold_buy", "hold to buy");
+    var keys = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span>" +
+      (a && a.id && !a.disabled ? (holdVerb
+        ? "<span><kbd>Enter</kbd> " + AUI.esc(holdVerb) + "</span>"
+        : "<span><kbd>Enter</kbd> " + AUI.esc(AUI.tr("key_confirm", "confirm")) + "</span>") : "") + "</span>";
+    if (a && a.why) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(a.why) + "</span>" + keys;
+    } else if (a && a.info) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(a.info) + "</span>" + keys;
+    } else if (a && a.id === "claim_tool") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("pf_claim",
+        "One free tool. Repair it here when it wears down.")) + "</span>" + keys;
+    } else if (a && a.id === "buy_tool") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_buy",
+        "Lost it or left it somewhere? Buy a new one here.")) + "</span>" + keys;
+    } else if (a && a.note) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(a.note) + "</span>" + keys;
+    } else if (a && a.id === "gps_cityhall") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_hire_work",
+        "Hire at City Hall, then come back for your free tool.")) + "</span>" + keys;
+    } else {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("pf_fish",
+        "Every haul that lands in your bag pays a wage.")) + "</span>" + keys;
+    }
+    bindMain(a);
+  }
+
+  function paint() {
+    paintStatic();
+    paintChrome();
+    if (st.loading || !st.loaded) paintLoading();
+    else if (view === "career") paintCareer();
+    else if (view === "boxes") paintBoxes();
+    else paintWork();
+    paintFooter();
+    bindRowHolds();
+  }
+
+  function fire(id) {
+    if (busy || !id) return;
+    var a = currentAction();
+    if ((id === "repair_tool" || id === "buy_tool") && a && a.id === id && a.disabled) return;
+    if (id === "rent_boat" && (st.boat || !canAfford(rateCents()))) return;
+    if (id === "extend_boat" && !canAfford(rateCents())) return;
+    if (id === "sell_box" && (!st.box || sellWhy())) return;
+    sendAction(id);
+  }
+
+  AUI.onMessage("rp_fish", function (d) {
+    if (d.op === "close") return;
+    if (d.op === "open") {
+      busy = false;
+      view = "work";
+      applyState(d);
+      paint();
+      return;
+    }
+    if (d.op === "state") {
+      busy = false;
+      applyState(d);
+      paint();
+      return;
+    }
+    if (d.op === "result") {
+      busy = false;
+      applyState(d);
+      paint();
+      var body = d.detail_body != null ? d.detail_body : d.body;
+      var title = d.detail_title || "";
+      var text = String(body || title || "").trim();
+      if (text) AUI.toast($("toasts"), text, d.ok === false ? "warn" : "ok");
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "inspBack") { view = "work"; paint(); return; }
+    if (b.id === "btnGrade") { view = "career"; paint(); return; }
+    if (b.dataset.view) { view = b.dataset.view; paint(); return; }
+    if (b.id === "btnMain") {
+      // Hold actions fire from AUI.hold; plain ones (claim net, City Hall GPS)
+      // fire on click.
+      var act = currentAction();
+      if (act && act.id && !act.disabled && !actionHolds(act)) fire(act.id);
+      return;
+    }
+    if (b.dataset.act === "buy_tool") return;
+    if (b.dataset.act) { fire(b.dataset.act); return; }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (view === "career" || view === "boxes") { view = "work"; paint(); return; }
+      close();
+      return;
+    }
+    if (e.key === "Enter") {
+      var active = document.activeElement;
+      if (active && active.tagName === "BUTTON" && active.id !== "btnMain") return;
+      if (view === "career") return;
+      var main = $("btnMain");
+      if (main && main.__hold && !main.hidden) return;
+      var act = currentAction();
+      if (act && act.id && !act.disabled && !busy) { e.preventDefault(); fire(act.id); }
+    }
+  }, true);
+
+  var wasCompact = AUI.compact();
+  addEventListener("resize", function () {
+    var now = AUI.compact();
+    if (now !== wasCompact) {
+      wasCompact = now;
+      paint();
+    }
+  });
+  document.addEventListener("aurion-asset-root", function () {
+    if (st.loaded) paint();
+  });
+
+  paint();
+  AUI.holdKey("Enter", function () { return $("btnMain"); });
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.factions.locker.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Locker</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--sheet { --owner: #2864AA; }
+  .panel--sheet .pbody { flex-direction: column; }
+  .lk-body { flex: 1; min-height: 0; overflow-y: auto; }
+  .lk-sec {
+    display: flex; align-items: center; gap: var(--s-3); min-width: 0;
+    margin: var(--s-4) var(--s-4) var(--s-2);
+  }
+  .lk-sec:first-child { margin-top: var(--s-3); }
+  .lk-sec .section-title { margin: 0; flex: 1; min-width: 0; }
+  .lk-sec .lk-note { flex: none; font-size: var(--fs-meta); color: var(--text-3); }
+  .lk-body .list { padding-top: 0; }
+  .lk-body .row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lk-note { font-size: var(--fs-meta); color: var(--text-3); }
+  .lk-why { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-meta); color: var(--warn); }
+  .skin-media { position: relative; overflow: hidden; }
+  .skin-media img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: center top;
+  }
+  .skin-media .skin-num {
+    font-family: var(--font-mono); font-size: var(--fs-cap);
+    color: var(--text-3); font-variant-numeric: tabular-nums;
+  }
+  .row.is-on .row-title { color: var(--accent-hi); }
+  html[data-compact] .lk-sec { margin: var(--s-1) var(--s-3); }
+  html[data-compact] .lk-why { display: none; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" role="dialog" aria-modal="true" aria-labelledby="lkTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Locker</p>
+        <h1 class="ph-title" id="lkTitle">Locker</h1>
+      </div>
+      <div class="ph-meters">
+        <div class="meter">
+          <span class="meter-label" id="lblRank">Rank</span>
+          <span class="meter-value" id="mRank"></span>
+        </div>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <div class="lk-body" id="body"></div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions"></div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = {
+    slug: "",
+    title: "",
+    color_hex: "#2864AA",
+    on_duty: false,
+    rank: 0,
+    rank_name: "",
+    can_respawn: false,
+    respawn_rank_name: "",
+    worn_skin: null,
+    skins: [],
+    accessories: [],
+    loading: true,
+    busy: false,
+    opened: false,
+    lastToast: "",
+    lastToastAt: 0
+  };
+
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1500) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  function skinName(s) {
+    return s.name ? String(s.name) : AUI.trf("skin_n", "Skin %s", s.id);
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("lock");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("lblRank").textContent = AUI.tr("rank", "Rank");
+    $("eyebrow").textContent = (st.slug ? st.slug.toUpperCase() + " · " : "") + AUI.tr("eyebrow", "Locker");
+    $("lkTitle").textContent = st.title || AUI.tr("title", "Locker");
+    document.title = st.title || AUI.tr("title", "Locker");
+    var panel = document.querySelector(".panel--sheet");
+    if (panel && st.color_hex) panel.style.setProperty("--owner", st.color_hex);
+  }
+
+  function secHead(title, note) {
+    return '<div class="lk-sec"><p class="section-title">' + AUI.esc(title) + "</p>" +
+      (note ? '<span class="lk-note">' + AUI.esc(note) + "</span>" : "") + "</div>";
+  }
+
+  function dutySection() {
+    var state = st.on_duty ? AUI.tr("on_duty", "On duty") : AUI.tr("off_duty", "Off duty");
+    var btn = st.on_duty ? AUI.tr("clock_off", "Clock off") : AUI.tr("clock_on", "Clock on");
+    return secHead(AUI.tr("duty", "Duty"), state) +
+      '<div class="list"><div class="row">' +
+      '<div class="row-media">' + AUI.icon(st.on_duty ? "circle-dot" : "clock") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(state) + "</span>" +
+      '<div class="row-meta"><span>' +
+      AUI.esc(st.on_duty ? AUI.tr("duty_hint_on", "You are on duty.") : AUI.tr("duty_hint_off", "Clock on to work.")) +
+      "</span></div></div>" +
+      '<div class="row-action"><button type="button" class="btn btn--sm btn--primary" data-act="toggle"' +
+      (st.busy || st.loading ? " disabled" : "") + ">" + AUI.esc(btn) + "</button></div>" +
+      "</div></div>";
+  }
+
+  function skinRow(s) {
+    var worn = st.worn_skin != null && Number(st.worn_skin) === Number(s.id);
+    var off = !st.on_duty || st.loading || st.busy;
+    var img = s.part
+      ? AUI.asset("rp-characters", "client/images/parts/" + Number(s.part) + ".png")
+      : AUI.asset("rp-biz", "client/images/skins/" + s.id + ".png");
+    var fallback = s.part ? AUI.icon("shirt") : ('<span class="skin-num">' + Number(s.id) + "</span>");
+    return '<button type="button" class="row' + (worn ? " is-on" : "") + '" data-skin="' + Number(s.id) + '"' +
+      ' aria-pressed="' + (worn ? "true" : "false") + '"' + (off ? " disabled" : "") + ">" +
+      '<div class="row-media skin-media">' + fallback +
+      '<img src="' + AUI.esc(img) + '" alt="" loading="lazy" ' +
+      'onerror="this.style.display=\'none\'"></div>' +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(skinName(s)) + "</span></div>" +
+      (worn ? '<div class="row-value">' + AUI.esc(AUI.tr("worn", "Worn")) + "</div>" : "") +
+      "</button>";
+  }
+
+  function clothingSection() {
+    var head = secHead(AUI.tr("clothing", "Clothing"),
+      st.on_duty ? "" : AUI.tr("clothing_off", "Clock on to change clothes."));
+    var html = head + '<div class="list">';
+    for (var i = 0; i < st.skins.length; i++) html += skinRow(st.skins[i]);
+    var off = !st.on_duty || st.loading || st.busy;
+    var hasCiv = st.worn_skin != null;
+    html += '<button type="button" class="row" data-act="civilian"' +
+      (off || !hasCiv ? " disabled" : "") + ">" +
+      '<div class="row-media">' + AUI.icon("shirt") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("own_clothes", "Own clothes")) + "</span>" +
+      '<div class="row-meta"><span>' +
+      AUI.esc(AUI.tr("own_hint", "Back to the clothes you wore before duty.")) + "</span></div></div></button>";
+    return html + "</div>";
+  }
+
+  function accessoryRow(a) {
+    var owned = !!a.owned;
+    var off = owned || st.loading || st.busy;
+    var action = owned
+      ? '<div class="row-value">' + AUI.esc(AUI.tr("acc_owned", "Owned")) + "</div>"
+      : '<div class="row-action"><span class="btn btn--sm">' + AUI.esc(AUI.tr("acc_take", "Take")) + "</span></div>";
+    return '<button type="button" class="row' + (owned ? " is-off" : "") + '" data-acc="' + AUI.esc(a.id) + '"' +
+      (off ? " disabled" : "") + ">" +
+      '<div class="row-media">' + AUI.icon("shield") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(a.name || a.id) + "</span></div>" +
+      action + "</button>";
+  }
+
+  function accessoriesSection() {
+    if (!st.accessories.length) return "";
+    var html = secHead(AUI.tr("accessories", "Accessories"),
+      AUI.tr("acc_hint", "Department gear, yours to keep."));
+    html += '<div class="list">';
+    for (var i = 0; i < st.accessories.length; i++) html += accessoryRow(st.accessories[i]);
+    return html + "</div>";
+  }
+
+  function respawnSection() {
+    var why = st.can_respawn ? AUI.tr("respawn_hint", "Clears every empty faction unit from the streets.")
+      : AUI.trf("respawn_rank", "Requires %s.", st.respawn_rank_name || "");
+    return secHead(AUI.tr("respawn", "Respawn faction vehicles")) +
+      '<div class="list"><div class="row' + (st.can_respawn ? "" : " is-off") + '">' +
+      '<div class="row-media">' + AUI.icon("car-front") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("respawn", "Respawn faction vehicles")) + "</span>" +
+      '<div class="row-meta"><span class="' + (st.can_respawn ? "" : "lk-why") + '">' + AUI.esc(why) + "</span></div></div>" +
+      '<div class="row-action"><button type="button" class="btn btn--sm" id="btnRespawn"' +
+      (st.can_respawn && !st.loading && !st.busy ? "" : " disabled") + ">" +
+      AUI.esc(AUI.tr("respawn_btn", "Respawn")) + "</button></div>" +
+      "</div></div>";
+  }
+
+  function storageSection() {
+    return secHead(AUI.tr("storage", "Storage")) +
+      '<div class="list"><button type="button" class="row" data-act="stash"' +
+      (st.loading || st.busy ? " disabled" : "") + ">" +
+      '<div class="row-media">' + AUI.icon("package") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("storage", "Storage")) + "</span>" +
+      '<div class="row-meta"><span>' +
+      AUI.esc(AUI.tr("storage_hint", "Open the shared locker bag.")) + "</span></div></div>" +
+      '<div class="row-value">' + AUI.icon("chevron-right") + "</div></button></div>";
+  }
+
+  function skeleton() {
+    var sk = "";
+    for (var i = 0; i < 6; i++) {
+      sk += '<div class="row"><div class="row-media skel"></div><div class="row-body">' +
+        '<div class="skel" style="height:.9rem;width:' + (44 + i * 6) + '%"></div>' +
+        '<div class="skel" style="height:.7rem;margin-top:.35rem;width:' + (62 - i * 4) + '%"></div></div></div>';
+    }
+    return '<div class="list">' + sk + "</div>";
+  }
+
+  function paintBody() {
+    var el = $("body");
+    if (st.loading && !st.opened) {
+      el.innerHTML = skeleton();
+      return;
+    }
+    el.innerHTML = dutySection() + clothingSection() + accessoriesSection() +
+      respawnSection() + storageSection();
+    // The respawn row is re-rendered: bind hold-to-confirm on the fresh node.
+    AUI.hold($("btnRespawn"), "quick", doRespawn);
+  }
+
+  function paintFooter() {
+    if (st.loading && !st.opened) {
+      $("pfInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("loading", "Opening the locker...")) + "</span>";
+      return;
+    }
+    var lines = [];
+    if (st.busy) lines.push(AUI.tr("busy", "Working..."));
+    else lines.push(st.on_duty ? AUI.tr("duty_hint_on", "You are on duty.")
+      : AUI.tr("pf_off_duty", "You are off duty."));
+    if (st.can_respawn) lines.push(AUI.tr("pf_ready", "Hold Respawn to clear the streets."));
+    var keys = AUI.compact() ? "" :
+      '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span>" +
+      (st.can_respawn ? '<span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_respawn", "hold to respawn")) + "</span>" : "") +
+      "</span>";
+    $("pfInfo").innerHTML = lines.map(function (l, i) {
+      return '<span class="pf-line' + (i ? " pf-line--2" : "") + '">' + AUI.esc(l) + "</span>";
+    }).join("") + keys;
+  }
+
+  function paint() {
+    paintStatic();
+    $("mRank").textContent = st.loading && !st.opened ? "—" : (st.rank_name || "");
+    paintBody();
+    paintFooter();
+  }
+
+  function doToggle() {
+    if (st.busy || st.loading) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.locker.toggle", {});
+  }
+  function doSkin(id) {
+    if (st.busy || st.loading || !st.on_duty) return;
+    if (st.worn_skin != null && Number(st.worn_skin) === Number(id)) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.locker.skin", { id: Number(id) });
+  }
+  function doCivilian() {
+    if (st.busy || st.loading || !st.on_duty || st.worn_skin == null) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.locker.civilian", {});
+  }
+  function doAccessory(id) {
+    if (st.busy || st.loading) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.locker.accessory", { id: String(id) });
+  }
+  function doRespawn() {
+    if (!st.can_respawn || st.busy || st.loading) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.locker.respawn", {});
+  }
+  function doStash() {
+    if (st.busy || st.loading) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.factions.locker.stash", {});
+  }
+
+  function applyOpen(d) {
+    st.busy = !!d.busy;
+    if (d.title) st.title = d.title;
+    if (d.slug) st.slug = d.slug;
+    if (d.color_hex) st.color_hex = d.color_hex;
+    st.on_duty = !!d.on_duty;
+    st.rank = Number(d.rank) || 0;
+    st.rank_name = d.rank_name || "";
+    st.can_respawn = !!d.can_respawn;
+    st.respawn_rank_name = d.respawn_rank_name || "";
+    st.worn_skin = d.worn_skin != null ? Number(d.worn_skin) : null;
+    st.skins = Array.isArray(d.skins) ? d.skins : [];
+    st.accessories = Array.isArray(d.accessories) ? d.accessories : [];
+    st.loading = d.loading != null ? !!d.loading : false;
+    st.opened = true;
+    paint();
+    if (d.toast && !recentToast(d.toast)) AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+  }
+
+  AUI.onMessage("rp_locker", function (d) {
+    if (d.op === "close") return;
+    applyOpen(d);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "btnClose") { AUI.rpc("rp.factions.locker.close", {}); return; }
+    if (b.dataset.skin) { doSkin(b.dataset.skin); return; }
+    if (b.dataset.acc) { doAccessory(b.dataset.acc); return; }
+    if (b.dataset.act === "toggle") { doToggle(); return; }
+    if (b.dataset.act === "civilian") { doCivilian(); return; }
+    if (b.dataset.act === "stash") { doStash(); return; }
+  });
+
+  // The respawn button is the only hold-to-confirm action (guide §7).
+  AUI.holdKey("Enter", function () {
+    var b = $("btnRespawn");
+    return b && !b.disabled ? b : null;
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      AUI.rpc("rp.factions.locker.close", {});
+      return;
+    }
+  }, true);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

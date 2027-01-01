@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.biz.office","payload":{"action":"close"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .office-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .office-card {
+    display: flex; flex-direction: column; gap: var(--s-2);
+    padding: var(--s-3) var(--s-4); border: 1px solid var(--line);
+    border-radius: var(--r-2); background: var(--ink-1);
+  }
+  .office-card.span2 { grid-column: 1 / -1; }
+  .office-kicker { margin: 0; font-size: var(--fs-meta); color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; }
+  .office-big { margin: 0; font-size: var(--fs-num); font-weight: 600; }
+  .office-note { margin: 0; font-size: var(--fs-meta); color: var(--text-2); }
+  .office-note.is-warn { color: var(--warn); }
+  .office-row { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+  .office-row .btn { flex: 1 1 auto; }
+  .office-danger-zone { margin-top: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+  .office-amt-row { display: flex; gap: var(--s-2); align-items: stretch; }
+  .office-amt-row .field { flex: 1; min-width: 0; }
+  .office-amt-row .btn { flex: none; }
+  .office-amt-row .btn[data-all] { min-width: 3.5rem; }
+  .office-card .field { min-height: var(--ctl-lg); }
+  .office-card .field input { min-height: calc(var(--ctl-lg) - 0.5rem); }
+  .office-shelf { display: flex; flex-direction: column; }
+  .office-shelf .row { padding-inline: 0; }
+  .office-shelf .row-body { gap: 0; }
+  .office-shelf .row-value { color: var(--text-2); }
+  .office-head { display: flex; align-items: center; gap: var(--s-2); }
+  .office-head h3 { margin: 0; font-size: var(--fs-h3); font-weight: 600; }
+  .office-head .spacer { flex: 1; }
+  .office-status { margin: 0; display: flex; align-items: baseline; gap: var(--s-2); }
+  .office-status .price { font-size: var(--fs-num); font-weight: 600; }
+  .office-owner { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-meta); color: var(--text-2); }
+  .office-owner b { color: var(--text); font-weight: 600; }
+  @media (max-width: 40rem) { .office-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--board" role="dialog" aria-modal="true" aria-labelledby="officeTitle">
+  <header class="ph">
+    <div class="ph-mark" id="mark"></div>
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="eyebrow"></p>
+      <h1 class="ph-title" id="officeTitle"></h1>
+    </div>
+    <div class="ph-meters">
+      <div class="meter">
+        <span class="meter-label" id="lblRole"></span>
+        <span class="meter-value" id="mRole">—</span>
+      </div>
+      <div class="meter">
+        <span class="meter-label" id="lblCash"></span>
+        <span class="meter-value num cash" id="mCash">—</span>
+      </div>
+    </div>
+    <button type="button" class="btn-icon ph-close" id="btnClose"></button>
+  </header>
+
+  <div class="pbody">
+    <main class="pmain">
+      <div class="toolbar">
+        <h2 class="toolbar-title" id="secTitle"></h2>
+        <span class="toolbar-count" id="statusPill"></span>
+        <span class="toolbar-spacer"></span>
+        <span class="toolbar-count" id="secHint"></span>
+      </div>
+      <div class="scroll"><div class="pad" id="content"></div></div>
+    </main>
+  </div>
+
+  <footer class="pf">
+    <div class="pf-info" id="pfInfo"></div>
+    <div class="pf-actions">
+      <button type="button" class="btn btn--lg" id="btnRefresh"></button>
+      <button type="button" class="btn btn--primary btn--lg" id="btnPrimary" hidden></button>
+    </div>
+  </footer>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var RPC = "rp.biz.office";
+  var st = {
+    open: false, loading: true, busy: false, data: null, body: "",
+    confirm: null, amtW: "", amtD: "", price: ""
+  };
+  var confirmTimer = null;
+
+  function tr(k, fb) { return AUI.tr(k, fb); }
+  function dis() { return st.busy ? " disabled" : ""; }
+  function disarm() {
+    if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
+    st.confirm = null;
+  }
+  function has(a) {
+    var list = st.data && st.data.actions;
+    return Array.isArray(list) && list.indexOf(a) >= 0;
+  }
+  function esc(v) { return AUI.esc(v); }
+  function money(cents) { return AUI.money(cents || 0); }
+
+  function send(action, extra) {
+    if (st.busy) return;
+    var p = { action: action };
+    if (extra) for (var k in extra) {
+      if (Object.prototype.hasOwnProperty.call(extra, k)) p[k] = extra[k];
+    }
+    st.busy = true;
+    st.body = "";
+    paint();
+    AUI.rpc(RPC, p);
+  }
+
+  function inputValue(el) {
+    if (!el) return "";
+    return String(el.value || "").replace(/[^0-9.]/g, "");
+  }
+  function dollars(cents) {
+    var n = Math.max(0, Math.round(Number(cents) || 0)) / 100;
+    return n.toFixed(2);
+  }
+
+  function act(action) {
+    if (st.busy) return;
+    if (action === "unlist" || action === "city") {
+      if (st.confirm !== action) {
+        st.confirm = action;
+        if (confirmTimer) clearTimeout(confirmTimer);
+        confirmTimer = setTimeout(function () {
+          if (st.confirm !== action) return;
+          st.confirm = null;
+          paint();
+        }, 3000);
+        paint();
+        return;
+      }
+      disarm();
+    }
+    if (action === "withdraw") {
+      send("withdraw", { amount: inputValue($("amtW")) || "all" });
+      return;
+    }
+    if (action === "deposit") {
+      send("deposit", { amount: inputValue($("amtD")) || "all" });
+      return;
+    }
+    if (action === "list") {
+      var price = inputValue($("price"));
+      if (!price) {
+        AUI.toast($("toasts"), tr("office_price_ph", "Price in dollars"));
+        return;
+      }
+      send("list", { price: price });
+      return;
+    }
+    if (action === "buy" || action === "rent") {
+      send(action);
+      return;
+    }
+    if (action === "lock" || action === "unlock") {
+      send(action);
+      return;
+    }
+    if (action === "unlist" || action === "city") {
+      send(action);
+      return;
+    }
+    if (action === "refresh") send("refresh");
+  }
+
+  function statusLabel(d) {
+    if (d.status === "sale") return tr("office_for_sale", "For sale");
+    if (d.status === "rent") return tr("office_for_rent", "For rent");
+    return tr("office_not_listed", "Not for sale");
+  }
+
+  function ownerLabel(d) {
+    return d.owner_name || (d.owner_kind === "char"
+      ? AUI.trf("office_owner_char", "Character #%d", Number(d.owner_id) || 0)
+      : tr("office_owner_city", "City"));
+  }
+
+  function brandLine(d) {
+    var b = d && d.org_brand;
+    if (!b || !b.name) return "";
+    var stars = Math.max(0, Math.floor(Number(b.stars) || 0));
+    var bits = [];
+    if (b.company_type) bits.push(esc(b.company_type));
+    if (stars > 0) bits.push(stars + "★");
+    var html = "";
+    if (bits.length) {
+      html += '<p class="office-note">' + bits.join(" · ") + "</p>";
+    }
+    if (b.motto) {
+      html += '<p class="office-note">' + esc(tr("office_org_motto", "Motto")) + ": " + esc(b.motto) + "</p>";
+    }
+    return html;
+  }
+
+  function visitorCard(d) {
+    var price = Math.floor(Number(d.price_cents) || 0);
+    var text;
+    if (d.status === "sale") text = tr("office_visitor_sale", "Buy it and run it.");
+    else if (d.status === "rent") text = tr("office_visitor_rent", "Rent it and run it.");
+    else text = tr("office_visitor_none", "This shop isn't for sale or rent right now.");
+    var owner = ownerLabel(d);
+    var html = '<section class="office-card span2">' +
+      '<p class="office-kicker">' + esc(statusLabel(d)) + "</p>" +
+      (price > 0 ? '<p class="office-big num">' + esc(money(price)) +
+        (d.status === "rent" ? '<span class="office-note"> / day</span>' : "") + "</p>" : "") +
+      '<p class="office-note">' + esc(text) + "</p>" +
+      '<div class="office-owner"><span>' + esc(tr("office_owner", "Owner")) +
+      " <b>" + esc(owner) + "</b></span><span>" + esc(tr("tag", "Shop")) + "</span></div>" +
+      brandLine(d);
+    if (d.owner_kind === "city" && d.status === "none") {
+      html += '<p class="office-note">' + esc(tr("office_city_run", "The city runs this shop.")) + "</p>";
+    }
+    return html + "</section>";
+  }
+
+  function tillCard(d) {
+    var till = Math.floor(Number(d.till_cents) || 0);
+    var rentLine = "";
+    if (Number(d.rent_cents) > 0) {
+      var due = Number(d.rent_due_in);
+      var when = (isFinite(due) && due > 0) ? Math.ceil(due / 3600) + " h" : "";
+      rentLine = '<p class="office-note">' + esc(due > 0
+        ? AUI.trf("office_rent_due_in", "Rent %s — due in %s", money(d.rent_cents), when)
+        : AUI.trf("office_rent_due_now", "Rent %s — due now", money(d.rent_cents))) + "</p>";
+    } else if (d.role === "renter") {
+      rentLine = '<p class="office-note">' + esc(tr("office_rent_freehold", "Rent is paid from the till each day.")) + "</p>";
+    }
+    var html = '<section class="office-card">' +
+      '<div class="office-head"><h3>' + esc(tr("office_till", "Till")) + "</h3></div>" +
+      '<p class="office-big num cash">' + esc(money(till)) + "</p>" + rentLine +
+      '<div class="office-amt-row">' +
+      '<label class="field"><span class="sr">' + esc(tr("office_withdraw", "Withdraw")) + "</span>" +
+      '<input id="amtW" type="text" inputmode="decimal" autocomplete="off" value="' + esc(st.amtW) +
+      '" placeholder="' + esc(tr("office_withdraw_ph", "Amount to withdraw")) + '"></label>' +
+      '<button type="button" class="btn" data-all="withdraw">' + esc(tr("office_all", "All")) + "</button>" +
+      '<button type="button" class="btn btn--primary" data-act="withdraw"' + dis() + ">" + esc(tr("office_withdraw", "Withdraw")) + "</button>" +
+      "</div>" +
+      '<div class="office-amt-row">' +
+      '<label class="field"><span class="sr">' + esc(tr("office_deposit", "Deposit")) + "</span>" +
+      '<input id="amtD" type="text" inputmode="decimal" autocomplete="off" value="' + esc(st.amtD) +
+      '" placeholder="' + esc(tr("office_deposit_ph", "Amount to deposit")) + '"></label>' +
+      '<button type="button" class="btn" data-all="deposit">' + esc(tr("office_all", "All")) + "</button>" +
+      '<button type="button" class="btn" data-act="deposit"' + dis() + ">" + esc(tr("office_deposit", "Deposit")) + "</button>" +
+      "</div></section>";
+    return html;
+  }
+
+  function lockCard(d) {
+    var locked = !!d.locked;
+    return '<section class="office-card">' +
+      '<div class="office-head"><h3>' + esc(tr("office_sub", "Shop office")) + "</h3></div>" +
+      '<div class="office-owner"><span>' + esc(tr("office_owner", "Owner")) +
+      " <b>" + esc(ownerLabel(d)) + "</b></span><span>" + esc(statusLabel(d)) + "</span></div>" +
+      brandLine(d) +
+      '<p class="office-status"><span class="badge ' + (locked ? "badge--warn" : "badge--ok") + '">' +
+      esc(locked ? tr("office_locked", "Locked") : tr("office_unlocked", "Open")) + "</span></p>" +
+      '<div class="office-row"><button type="button" class="btn" data-act="' +
+      (locked ? "unlock" : "lock") + '"' + dis() + ">" +
+      esc(locked ? tr("office_unlock", "Unlock shop") : tr("office_lock", "Lock shop")) +
+      "</button></div></section>";
+  }
+
+  function shelfCard(d) {
+    var rows = Array.isArray(d.stock) ? d.stock : [];
+    var body;
+    if (d.stock_mode !== "bag") {
+      body = '<p class="office-note">' + esc(tr("office_shelf_infinite", "The city mints this stock (no shelf).")) + "</p>";
+    } else if (d.stock_error) {
+      body = '<p class="office-note is-warn">' + esc(tr("office_shelf_error", "Couldn't read the shelf. Refresh in a moment.")) + "</p>";
+    } else if (!rows.length) {
+      body = '<p class="office-note">' + esc(tr("office_shelf_empty", "Nothing on the shelf.")) + "</p>";
+    } else {
+      body = '<div class="office-shelf list">' + rows.map(function (r) {
+        return '<div class="row"><div class="row-body"><span class="row-title">' +
+          esc(r.name || r.id) + '</span></div><div class="row-value num">' +
+          Math.floor(Number(r.n) || 0) + "</div></div>";
+      }).join("") + "</div>";
+    }
+    return '<section class="office-card span2"><div class="office-head"><h3>' +
+      esc(tr("office_shelf", "Shelf")) + "</h3></div>" + body + "</section>";
+  }
+
+  function listingCard(d) {
+    var listed = !!d.listed_sale;
+    var canSell = d.role === "owner" || d.role === "ceo";
+    var tillTxt = money(d.till_cents);
+    var cityNote = '<p class="office-note">' + esc(AUI.trf("office_sell_city_note", "Returns the shop to the city for $0. Your till (%s) is paid out automatically.", tillTxt)) + "</p>";
+    var cityBtn = '<div class="office-danger-zone">' + cityNote +
+      '<button type="button" class="btn btn--danger btn--block" data-act="city"' + dis() + ">" +
+      esc(st.confirm === "city"
+        ? AUI.trf("office_confirm_city", "Tap again to return for %s (deed $0 + till)", tillTxt)
+        : tr("office_sell_city", "Return to city ($0 + till)")) +
+      "</button></div>";
+    var html = '<section class="office-card span2"><div class="office-head"><h3>' +
+      esc(tr("office_listing", "Listing")) + "</h3></div>";
+    if (listed) {
+      html += '<p class="office-big num">' + esc(money(d.list_cents)) + "</p>" +
+        '<p class="office-note">' + esc(AUI.trf("office_listed_for", "Listed for %s", money(d.list_cents))) + "</p>";
+      if (canSell) {
+        html += '<div class="office-row">' +
+          '<button type="button" class="btn" data-act="unlist"' + dis() + ">" +
+          esc(st.confirm === "unlist" ? tr("office_confirm_unlist", "Tap again to unlist") : tr("office_unlist", "Unlist")) +
+          "</button></div>" + cityBtn;
+      }
+    } else if (canSell) {
+      html += '<label class="field"><span class="sr">' + esc(tr("office_list_price", "Asking price")) + "</span>" +
+        '<input id="price" type="text" inputmode="decimal" autocomplete="off" value="' + esc(st.price) +
+        '" placeholder="' + esc(tr("office_price_ph", "Price in dollars")) + '"></label>' +
+        '<div class="office-row"><button type="button" class="btn btn--primary" data-act="list"' + dis() + ">" +
+        esc(tr("office_list", "List for sale")) + "</button></div>" + cityBtn;
+    } else if (d.role === "renter") {
+      html += '<p class="office-note is-warn">' + esc(tr("office_renter_note", "A rented shop can't be listed.")) + "</p>" + cityBtn;
+    }
+    html += '<p class="office-note">' + esc(tr("office_commands_note", "Restock, staff and crew actions stay chat commands.")) + "</p>";
+    return html + "</section>";
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("store");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", tr("aria_close", "Close"));
+    $("lblRole").textContent = tr("office_role", "You are");
+    $("lblCash").textContent = tr("meter_cash", "Cash");
+    $("eyebrow").textContent = tr("office_eyebrow", "24/7 · Office");
+    $("secTitle").textContent = tr("office_title", "Office");
+    $("btnRefresh").innerHTML = AUI.icon("rotate-ccw", "i--sm") + "<span>" + esc(tr("office_refresh", "Refresh")) + "</span>";
+    document.title = tr("office_title", "Office");
+    $("btnPrimary").hidden = true;
+  }
+
+  function paintPrimary(d) {
+    var b = $("btnPrimary");
+    b.hidden = true;
+    b.disabled = true;
+    b.textContent = "";
+    if (!d) return;
+    if (d.role === "visitor" && has("buy")) {
+      b.hidden = false;
+      b.innerHTML = esc(AUI.trf("office_buy_price", "Buy for %s", money(d.price_cents)));
+      b.onclick = function () { act("buy"); };
+    } else if (d.role === "visitor" && has("rent")) {
+      b.hidden = false;
+      b.innerHTML = esc(AUI.trf("office_rent_price", "Rent for %s / day", money(d.price_cents)));
+      b.onclick = function () { act("rent"); };
+    } else if ((d.role === "owner" || d.role === "ceo") && has("unlist")) {
+      b.hidden = false;
+      b.textContent = st.confirm === "unlist"
+        ? tr("office_confirm_unlist", "Tap again to unlist")
+        : tr("office_unlist", "Unlist");
+      b.onclick = function () { act("unlist"); };
+    } else if ((d.role === "owner" || d.role === "ceo") && has("list")) {
+      b.hidden = false;
+      b.textContent = tr("office_list", "List for sale");
+      b.onclick = function () { act("list"); };
+    }
+    if (!b.hidden) {
+      b.disabled = st.busy;
+      b.setAttribute("aria-label", tr("office_key_primary", "primary"));
+    }
+  }
+
+  function paint() {
+    var d = st.data;
+    paintStatic();
+    if (!st.open || !d || st.loading) {
+      $("officeTitle").textContent = "";
+      $("mRole").textContent = "—";
+      $("mCash").textContent = "—";
+      $("statusPill").textContent = "";
+      $("content").innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("clock", "i--lg") +
+        '</div><p class="empty-title">' + esc(tr("office_loading", "Reading the office…")) + "</p></div>";
+      $("pfInfo").textContent = "";
+      paintPrimary(null);
+      return;
+    }
+    $("officeTitle").textContent = d.title || "";
+    $("mRole").textContent = tr("office_role_" + d.role, d.role);
+    $("mCash").textContent = money(d.cash);
+    $("statusPill").textContent = statusLabel(d);
+    $("secHint").textContent = d.busy ? tr("office_working", "Working…") : "";
+    var html = '<div class="office-grid">';
+    if (d.role === "visitor") {
+      html += visitorCard(d);
+    } else {
+      html += tillCard(d) + lockCard(d) + shelfCard(d) + listingCard(d);
+    }
+    html += "</div>";
+    $("content").innerHTML = html;
+    $("pfInfo").textContent = st.body || "";
+    paintPrimary(d);
+  }
+
+  function take(d) {
+    st.open = true;
+    st.loading = false;
+    st.data = d;
+    st.busy = !!d.busy;
+    st.body = d.body ? String(d.body) : "";
+    disarm();
+    // Keep the typed amounts, but seed "All" values when empty.
+    paint();
+    if (d.op === "office_result" && st.body) AUI.toast($("toasts"), st.body);
+  }
+
+  AUI.onMessage("rp_biz", function (d) {
+    if (d.op === "close") {
+      st.open = false;
+      st.data = null;
+      st.body = "";
+      paint();
+      return;
+    }
+    if (d.op === "office_open" || d.op === "office_data" || d.op === "office_result") {
+      take(d);
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") {
+      AUI.rpc(RPC, { action: "close" });
+      return;
+    }
+    if (b.id === "btnRefresh") { act("refresh"); return; }
+    if (b.id === "btnPrimary") return;
+    if (b.dataset.act) { act(b.dataset.act); return; }
+    if (b.dataset.all === "withdraw") {
+      st.amtW = dollars(st.data && st.data.till_cents);
+      if ($("amtW")) $("amtW").value = st.amtW;
+      return;
+    }
+    if (b.dataset.all === "deposit") {
+      st.amtD = dollars(st.data && st.data.cash);
+      if ($("amtD")) $("amtD").value = st.amtD;
+    }
+  });
+
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t) return;
+    if (t.id === "amtW") st.amtW = inputValue(t);
+    else if (t.id === "amtD") st.amtD = inputValue(t);
+    else if (t.id === "price") st.price = inputValue(t);
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (st.confirm) {
+        disarm();
+        paint();
+        return;
+      }
+      AUI.rpc(RPC, { action: "close" });
+      return;
+    }
+    if (e.key === "Enter" && !AUI.typing()) {
+      var b = $("btnPrimary");
+      if (b && !b.hidden && !b.disabled) {
+        e.preventDefault();
+        b.click();
+      }
+    }
+  }, true);
+
+  paintStatic();
+  paint();
+  AUI.post({ event: "ui_message", name: "rp.biz.ready", payload: "" });
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

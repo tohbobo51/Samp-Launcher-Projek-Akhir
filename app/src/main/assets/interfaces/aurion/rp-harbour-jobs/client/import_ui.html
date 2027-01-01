@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.harbour.import.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import Terminal</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--imp { --owner: #5b6f8a; width: min(40rem, 92vw); max-height: 86vh; }
+  .imp-body { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); overflow: auto; }
+  .imp-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
+  .imp-h { font-size: var(--fs-cap); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3); margin: 0; }
+  .imp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-sm); background: var(--surface-1); border: 1px solid var(--line); }
+  .imp-row.is-mine { border-color: var(--accent); }
+  .imp-meta { font-size: var(--fs-meta); color: var(--text-2); }
+  .imp-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .imp-hint { color: var(--text-3); font-size: var(--fs-meta); }
+  .imp-bar { height: 0.55rem; border-radius: 99px; background: var(--surface-1); border: 1px solid var(--line); overflow: hidden; }
+  .imp-bar > i { display: block; height: 100%; background: var(--accent); width: 0%; transition: width 0.2s ease; }
+  .imp-bar.is-full > i { background: #4ade80; }
+  .imp-lane { display: grid; grid-template-columns: 1fr 7rem auto; align-items: center; gap: var(--s-2); }
+  .imp-toast { margin: 0 var(--s-3) var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); font-size: var(--fs-meta); display: none; }
+  .imp-toast.is-show { display: block; }
+  .imp-toast.is-ok { background: rgba(70, 180, 110, 0.16); border: 1px solid rgba(70, 180, 110, 0.45); color: var(--text-1); }
+  .imp-toast.is-err { background: rgba(220, 80, 70, 0.18); border: 1px solid rgba(220, 80, 70, 0.5); color: var(--text-1); }
+  .imp-act { min-height: 2.75rem; min-width: 9rem; }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--imp" id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+  <header class="ph">
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="eyebrow">Ocean Docks · Import hall</p>
+      <h1 class="ph-title" id="title">Import Bay</h1>
+    </div>
+    <div style="display:flex;align-items:center;gap:var(--s-2);margin-left:auto;">
+      <button class="btn btn--ghost btn--sm" id="btnClose" title="Close">✕</button>
+    </div>
+  </header>
+
+  <div class="imp-toast" id="toastBox"></div>
+
+  <div class="imp-body">
+    <section class="imp-card">
+      <h2 class="imp-h" id="boxHead">Container</h2>
+      <div id="boxBox"></div>
+    </section>
+    <section class="imp-card">
+      <h2 class="imp-h" id="lanesHead">Lane pallets</h2>
+      <div id="lanesBox" style="display:flex;flex-direction:column;gap:var(--s-2);"></div>
+    </section>
+  </div>
+</section>
+</div>
+
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var st = { bay: 0, n: 0, row: null, lane: null, lanes: [], tr: {} };
+  var busy = false;
+  function $(id) { return document.getElementById(id); }
+  function rpc(name, data) { AUI.rpc("rp.harbour.import." + name, data || {}); }
+  function clearToast() {
+    var tb = $("toastBox");
+    if (!tb) return;
+    tb.textContent = "";
+    tb.className = "imp-toast";
+  }
+  function close() { clearToast(); rpc("close", {}); }
+  function T(k, fb) { return (st.tr && st.tr[k]) ? String(st.tr[k]) : fb; }
+  function F(k, fb) {
+    var args = Array.prototype.slice.call(arguments, 2), i = 0;
+    return T(k, fb).replace(/%%|%[sd]/g, function (m) {
+      if (m === "%%") return "%";
+      var v = args[i++];
+      return v === undefined || v === null ? "" : String(v);
+    });
+  }
+  function laneName(l) { return l ? T(l.key, String(l.id || "")) : ""; }
+
+  function paint() {
+    $("title").textContent = F("imp.title", "Import Bay %d", st.n || 0);
+    $("eyebrow").textContent = T("imp.eyebrow", "Ocean Docks · Import hall");
+    $("boxHead").textContent = T("imp.box_head", "Container");
+    $("lanesHead").textContent = T("imp.lanes_head", "Lane pallets");
+
+    var row = st.row, lanes = st.lanes || [];
+    var mine = st.lane ? lanes[st.lane - 1] : null;
+    var dest = row ? (row.consignee_name || laneName(mine) || "") : "";
+    var h = "";
+    if (!row || row.flow !== "in") {
+      h = '<div class="imp-hint">' + AUI.esc(F("imp.empty", "No container on bay %d. A dock handler brings one from the yard.", st.n || 0)) + '</div>';
+    } else {
+      var total = Number(row.total) || 0, left = Number(row.remaining) || 0;
+      var done = Math.max(0, total - left);
+      var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      var sub, btn = "", hint = "";
+      if (row.held || row.tampered) {
+        sub = T("imp.held_sub", "Held for staff: the seal does not match the manifest.");
+      } else if (row.state === "bay") {
+        sub = F("imp.sealed_sub", "Sealed %s · %d crates · for %s", row.seal || "-", total, dest);
+        btn = '<button class="btn btn--primary imp-act" data-act="seal">' + AUI.esc(T("imp.seal_btn", "Break Seal")) + '</button>';
+        hint = T("imp.hint_seal", "Check the seal and break it to open the box.");
+      } else if (row.state === "open" && left > 0) {
+        sub = F("imp.open_sub", "Open · %d of %d crates left · for %s", left, total, dest);
+        hint = F("imp.hint_take", "Take crates at the container doors [E] and carry each to the %s pallet [E on the pallet].", laneName(mine));
+      } else {
+        sub = T("imp.stripped_sub", "Stripped. A handler takes the empty box away.");
+        hint = T("imp.hint_stripped", "Nothing left in this box.");
+      }
+      h = '<div class="imp-row"><div><strong>' + AUI.esc(row.id) + '</strong>' +
+        '<div class="imp-meta">' + AUI.esc(sub) + '</div></div>' + btn + '</div>' +
+        '<div class="imp-bar' + (total > 0 && left === 0 ? ' is-full' : '') + '"><i style="width:' + pct + '%"></i></div>' +
+        (hint ? '<div class="imp-hint">' + AUI.esc(hint) + '</div>' : '');
+    }
+    $("boxBox").innerHTML = h;
+
+    var lh = "";
+    for (var i = 0; i < lanes.length; i++) {
+      var l = lanes[i], have = Number(l.have) || 0, cap = Number(l.cap) || 4;
+      var full = have >= cap, isMine = st.lane === l.lane;
+      lh += '<div class="imp-row imp-lane' + (isMine ? ' is-mine' : '') + '">' +
+        '<div><strong>' + AUI.esc(laneName(l)) + '</strong></div>' +
+        '<div class="imp-bar' + (full ? ' is-full' : '') + '"><i style="width:' + Math.min(100, Math.round(have / cap * 100)) + '%"></i></div>' +
+        '<span class="badge imp-mono">' + have + '/' + cap +
+        (full ? ' · ' + AUI.esc(T("imp.lane_full", "Full")) : (isMine ? ' · ' + AUI.esc(T("imp.your_lane", "This box")) : '')) +
+        '</span></div>';
+    }
+    lh += '<div class="imp-hint">' + AUI.esc(T("imp.hint_carry", "Full pallets (4 crates) go by forklift to the HFC warehouse store.")) + '</div>';
+    $("lanesBox").innerHTML = lh;
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (!btn || busy) return;
+    busy = true;
+    btn.disabled = true;
+    rpc("act", { act: btn.getAttribute("data-act") });
+    setTimeout(function () { busy = false; }, 900);
+  });
+
+  $("btnClose").addEventListener("click", close);
+  window.addEventListener("pagehide", clearToast);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+  }, true);
+
+  AUI.onMessage("rp_harbour_import", function (d) {
+    if (!d || typeof d !== "object") return;
+    if (d.op === "close") {
+      clearToast();
+      return;
+    }
+    if (d.op === "toast") {
+      var tb = $("toastBox");
+      tb.textContent = String(d.msg || "");
+      tb.className = "imp-toast is-show " + (d.ok ? "is-ok" : "is-err");
+      return;
+    }
+    if (d.op === "open" || d.op === "state") {
+      if (d.op === "open") clearToast();
+      st.bay = Number(d.bay) || st.bay;
+      st.n = Number(d.n) || st.n;
+      st.row = d.row || null;
+      st.lane = Number(d.lane) || null;
+      st.lanes = d.lanes || [];
+      if (d.tr) st.tr = d.tr;
+      busy = false;
+      paint();
+    }
+  });
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

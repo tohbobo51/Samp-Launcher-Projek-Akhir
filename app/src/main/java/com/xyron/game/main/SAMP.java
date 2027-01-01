@@ -108,6 +108,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private static final String BANK_OVERLAY_URL = "file:///android_asset/interfaces/bank/index.html";
     private static final String WEAPON_WHEEL_OVERLAY_URL = "file:///android_asset/interfaces/weapon_wheel/index.html";
     private static final String SHOP_OVERLAY_URL = "file:///android_asset/interfaces/toko/index.html";
+    private static final String AURION_OVERLAY_URL = "file:///android_asset/interfaces/aurion/host.html";
     private static final long AUTOMATIC_PAUSE_RESUME_SUPPRESSION_RELEASE_DELAY_MS = 1600L;
     private static final long[] NATIVE_MENU_RESUME_AFTER_BACKGROUND_DELAYS_MS = new long[]{220L, 760L, 1420L, 2200L};
     private static final long NATIVE_MENU_RESUME_AFTER_SYSTEM_UI_DELAY_MS = 450L;
@@ -168,6 +169,9 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private volatile boolean authOverlayPending;
     private WebView webBank;
     private boolean bankOverlayVisible = false;
+    private WebView webAurion;
+    private boolean aurionOverlayVisible = false;
+    private volatile String lastAurionPacket;
     private volatile String lastBankResultPacket;
     private boolean fullMapOverlayActive = false;
     private float fullMapPlayerX = 0.0f;
@@ -1699,6 +1703,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                 hideWeaponWheelOverlayInternal();
                 hideShopOverlayInternal();
                 hideBankOverlayInternal();
+            hideAurionOverlayInternal();
                 setOverlayBlurEnabledInternal(false);
                 hideHudSettingsPanel();
                 hud1 = hud_main.findViewById(R.id.hud);
@@ -2206,6 +2211,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             hideShopOverlayInternal();
             hideMapOverlayInternal();
             hideWeaponWheelOverlayInternal();
+            hideAurionOverlayInternal();
             if (webBank == null) {
                 webBank = new WebView(this);
                 android.webkit.WebSettings ws = webBank.getSettings();
@@ -2252,6 +2258,68 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         bankOverlayVisible = false;
         if (webBank != null) {
             webBank.setVisibility(View.GONE);
+        }
+        refreshRuntimeChrome();
+    }
+
+    public void showAurionOverlay(String packetJson) {
+        if (packetJson != null && !packetJson.isEmpty()) {
+            lastAurionPacket = packetJson;
+        }
+        runOnUiThread(() -> {
+            if (hud_main == null) return;
+            hideHudSettingsPanel();
+            hidePhoneOverlayInternal();
+            hideInventoryOverlayInternal();
+            hideShopOverlayInternal();
+            hideBankOverlayInternal();
+            hideMapOverlayInternal();
+            hideWeaponWheelOverlayInternal();
+            if (webAurion == null) {
+                webAurion = new WebView(this);
+                android.webkit.WebSettings ws = webAurion.getSettings();
+                ws.setJavaScriptEnabled(true);
+                ws.setDomStorageEnabled(true);
+                ws.setAllowFileAccess(true);
+                ws.setAllowContentAccess(true);
+                ws.setAllowFileAccessFromFileURLs(true);
+                ws.setAllowUniversalAccessFromFileURLs(true);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    ws.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                }
+                webAurion.setBackgroundColor(Color.TRANSPARENT);
+                webAurion.addJavascriptInterface(runtimeOverlayBridge, "Android");
+                webAurion.addJavascriptInterface(runtimeOverlayBridge, "XyronBridge");
+                webAurion.setWebViewClient(new android.webkit.WebViewClient() {
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        if (lastAurionPacket != null) {
+                            evaluateOverlayJavascript(view, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastAurionPacket) + ");");
+                        }
+                    }
+                });
+                ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                );
+                hud_main.addView(webAurion, lp);
+                webAurion.loadUrl(AURION_OVERLAY_URL);
+            }
+            aurionOverlayVisible = true;
+            webAurion.setVisibility(View.VISIBLE);
+            webAurion.setElevation(920f);
+            webAurion.bringToFront();
+            refreshRuntimeChrome();
+            if (lastAurionPacket != null) {
+                evaluateOverlayJavascript(webAurion, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(lastAurionPacket) + ");");
+            }
+        });
+    }
+
+    private void hideAurionOverlayInternal() {
+        aurionOverlayVisible = false;
+        if (webAurion != null) {
+            webAurion.setVisibility(View.GONE);
         }
         refreshRuntimeChrome();
     }
@@ -2518,6 +2586,14 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
             hideShopOverlay();
             return true;
         }
+        if (aurionOverlayVisible) {
+            if (webAurion != null) {
+                evaluateOverlayJavascript(webAurion, "window.XyronCloseAurionHost&&window.XyronCloseAurionHost();");
+            } else {
+                hideAurionOverlayInternal();
+            }
+            return true;
+        }
         if (bankOverlayVisible) {
             hideBankOverlayInternal();
             sendCustomPacketSafe(16, "{\"act\":\"close_session\"}");
@@ -2549,6 +2625,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         destroyWebView(webWeaponWheel);
         destroyWebView(webshop);
         destroyWebView(webBank);
+        destroyWebView(webAurion);
     }
 
     private void destroyWebView(WebView webView) {
@@ -2616,6 +2693,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
     private boolean isAnyModalOverlayVisible() {
         return fullMapOverlayActive
                 || bankOverlayVisible
+                || aurionOverlayVisible
                 || isAuthOverlayVisible()
                 || isPhoneOverlayVisible()
                 || isInventoryOverlayVisible()
@@ -2678,6 +2756,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                         || child == framewebWeaponWheel
                         || child == framewebshop
                         || child == webBank
+                        || child == webAurion
                         || child == webAuth
                         || child == overlayBlurScrim
                         || child.getId() == R.id.hud_settings_panel;
@@ -3471,6 +3550,11 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
         }
 
         @JavascriptInterface
+        public void closeAurionUi() {
+            runOnUiThread(() -> hideAurionOverlayInternal());
+        }
+
+        @JavascriptInterface
         public void closeBank() {
             runOnUiThread(() -> {
                 hideBankOverlayInternal();
@@ -3865,6 +3949,18 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                     lastAtmPacket = forwardPayload;
                 } else if (evId == 44) {
                     lastBankResultPacket = forwardPayload;
+                } else if (evId == 45) {
+                    if (dataObj != null && "close".equalsIgnoreCase(dataObj.optString("op", ""))) {
+                        runOnUiThread(() -> hideAurionOverlayInternal());
+                    } else {
+                        showAurionOverlay(forwardPayload);
+                    }
+                } else if (evId == 46) {
+                    runOnUiThread(() -> {
+                        if (webAurion != null && aurionOverlayVisible) {
+                            evaluateOverlayJavascript(webAurion, "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(forwardPayload) + ");");
+                        }
+                    });
                 } else if (evId == 36) {
                     Log.i(TAG, "onServerEvent EV_AUTH_OPEN len=" + forwardPayload.length());
                     showAuthOverlay(forwardPayload);
@@ -3894,6 +3990,8 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                         showShopOverlay("{\"eventId\":24,\"data\":{\"mode\":\"" + uiName + "\"}}");
                     } else if ("bank_teller".equals(uiName) || "bank_atm".equals(uiName)) {
                         showBankOverlay();
+                    } else if (uiName.matches("^(body|medical|mdc|alpr|forensics|evidence|armory|locker|faction|fleet|pharmacy|veh|garage|paint|tune|mechanic|hood|dealer|clothes|furniture|home|furnish|furnish_mode|warehouse|drone|cinecam|cine_hud|graffiti|fisherman|miner|lumber|mill|farmer|rancher|courier|harbour|bus|trucker|sweeper|shipper)$")) {
+                        showAurionOverlay("{\"eventId\":45,\"data\":" + dataObj.toString() + "}");
                     } else if (!uiName.isEmpty()) {
                         showPhoneOverlayOnApp(uiName);
                     }
@@ -3931,7 +4029,7 @@ public class SAMP extends com.raiferoleplay.game.game.SAMP implements CustomKeyb
                             "window.XyronOnServerPacket&&window.XyronOnServerPacket(" + JSONObject.quote(forwardPayload) + ");"
                     ));
                 }
-                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23 || evId == 26 || evId == 28 || evId == 29 || evId == 30 || evId == 33 || evId == 39 || evId == 40 || evId == 41 || evId == 44) {
+                if (evId == 3 || evId == 6 || evId == 13 || evId == 15 || evId == 18 || evId == 21 || evId == 23 || evId == 26 || evId == 28 || evId == 29 || evId == 30 || evId == 33 || evId == 39 || evId == 40 || evId == 41 || evId == 44 || evId == 47 || evId == 48 || evId == 50 || evId == 52) {
                     runOnUiThread(() -> {
                         if (webcell != null && webcellcarregada && phoneOverlayConfigured) {
                             if (evId == 23) lastIncomingAirdropPacket = null;

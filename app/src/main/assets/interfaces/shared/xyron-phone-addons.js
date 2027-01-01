@@ -35,7 +35,7 @@
         wifi: false,
         wifiToggle: false,
         usedToday: 0,
-        usage: { wa: 0, x: 0, yt: 0, gojek: 0, bank: 0, gps: 0, call: 0, vc: 0 },
+        usage: { wa: 0, x: 0, crypto: 0, darkchat: 0, invoice: 0, gojek: 0, bank: 0, gps: 0, call: 0, vc: 0 },
         wibOffsetSec: 7 * 3600,
         hasWibSync: false,
         weather: 'Cerah',
@@ -110,23 +110,6 @@
         } catch (_) {}
     }
 
-    function ensureYouTubeApi(cb) {
-        if (window.YT && window.YT.Player) {
-            cb();
-            return;
-        }
-        const prev = window.onYouTubeIframeAPIReady;
-        window.onYouTubeIframeAPIReady = () => {
-            if (typeof prev === 'function') prev();
-            cb();
-        };
-        if (!document.getElementById('xy-yt-api-script')) {
-            const sc = document.createElement('script');
-            sc.id = 'xy-yt-api-script';
-            sc.src = 'https://www.youtube.com/iframe_api';
-            document.head.appendChild(sc);
-        }
-    }
 
     function requireInternet(appKey) {
         if (appKey === 'camera' || appKey === 'airdrop') return true;
@@ -235,7 +218,6 @@
         fmtQuota,
         getWibClockStr,
         playShutterSound,
-        ensureYouTubeApi,
         requireInternet,
         startCall,
         endCall,

@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.medical.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character Body</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Left-docked medical sheet: right 70% stays transparent so the live 3D front
+     inspection camera and ALPR-style ui.worldTag leader callouts remain clear. */
+  html, body { background: transparent !important; }
+
+  .stage {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    justify-content: flex-start;
+    align-items: stretch;
+    padding: var(--s-4);
+  }
+
+  .panel--med {
+    --owner: #C83E3B;
+    width: min(23.5rem, 92vw);
+    max-height: calc(100vh - 2rem);
+    display: flex;
+    flex-direction: column;
+    background: rgba(14, 17, 21, 0.90);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52);
+  }
+  .panel--med .pbody {
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Compact hero: mini anatomical silhouette + subject vitals side-by-side */
+  .med-hero {
+    flex: none;
+    display: grid;
+    grid-template-columns: 6.2rem 1fr;
+    gap: var(--s-3);
+    align-items: center;
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .med-mini-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0.45rem 0.35rem 0.35rem;
+    border-radius: var(--r-2);
+    background:
+      radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.04), transparent 70%),
+      linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+      var(--ink-2);
+    background-size: 100% 100%, 10px 10px, 10px 10px, 100% 100%;
+    border: 1px solid var(--line-2);
+  }
+  .med-svg {
+    width: 100%;
+    max-width: 5.1rem;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+  .med-svg .bp {
+    cursor: pointer;
+    stroke-width: 2.2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    transition: fill 0.16s ease, stroke 0.16s ease, filter 0.16s ease;
+  }
+  .med-svg .bp:hover { filter: brightness(1.2); }
+  .med-svg .bp[data-sev="normal"]   { fill: rgba(109, 200, 134, 0.20); stroke: rgba(109, 200, 134, 0.78); }
+  .med-svg .bp[data-sev="minor"]    { fill: rgba(242, 193, 78, 0.28);  stroke: rgba(242, 193, 78, 0.94); }
+  .med-svg .bp[data-sev="moderate"] { fill: rgba(240, 138, 60, 0.36);  stroke: rgba(240, 138, 60, 0.96); }
+  .med-svg .bp[data-sev="severe"]   {
+    fill: rgba(242, 92, 75, 0.44);
+    stroke: #f25c4b;
+    filter: drop-shadow(0 0 5px rgba(242, 92, 75, 0.5));
+  }
+  .med-svg .bp.is-bleeding { animation: medPulse 1.4s ease-in-out infinite; }
+  .med-svg .bp.is-active   { stroke-width: 3.4; stroke: #ffffff; filter: brightness(1.25); }
+  .med-svg .anat-line {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.15);
+    stroke-width: 1.2;
+    pointer-events: none;
+  }
+
+  @keyframes medPulse {
+    0%, 100% { fill-opacity: 0.92; }
+    50%      { fill-opacity: 0.38; }
+  }
+
+  .med-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .med-subject {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+  }
+  .med-name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: var(--fs-h2);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .med-badge-sev {
+    flex: none;
+    font-size: 0.68rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .med-badge-sev[data-st="healthy"]  { background: rgba(109, 200, 134, 0.18); color: #8fe0a5; }
+  .med-badge-sev[data-st="injured"]  { background: rgba(242, 193, 78, 0.18);  color: #f6d178; }
+  .med-badge-sev[data-st="bleeding"] { background: rgba(240, 138, 60, 0.22);  color: #f7a76c; }
+  .med-badge-sev[data-st="critical"],
+  .med-badge-sev[data-st="downed"]   { background: rgba(242, 92, 75, 0.24);   color: #ff9d90; }
+
+  .med-vitals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+  .med-stat {
+    display: flex;
+    flex-direction: column;
+    padding: 0.3rem 0.45rem;
+    border-radius: var(--r-2);
+    background: var(--ink-2);
+    border: 1px solid var(--line);
+  }
+  .med-stat-k {
+    font-size: 0.64rem;
+    color: var(--text-3);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .med-stat-v {
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .med-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.55rem;
+    font-size: 0.66rem;
+    color: var(--text-3);
+  }
+  .med-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .med-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .med-dot--normal   { background: #6dc886; }
+  .med-dot--minor    { background: #f2c14e; }
+  .med-dot--moderate { background: #f08a3c; }
+  .med-dot--severe   { background: #f25c4b; }
+
+  /* 7-part detailed condition list */
+  .med-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: var(--s-3) var(--s-4);
+    min-width: 0;
+  }
+  .med-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--r-2);
+    background: var(--ink-2);
+    border: 1px solid var(--line-2);
+    border-left-width: 3px;
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .med-row[data-sev="normal"]   { border-left-color: #6dc886; }
+  .med-row[data-sev="minor"]    { border-left-color: #f2c14e; }
+  .med-row[data-sev="moderate"] { border-left-color: #f08a3c; }
+  .med-row[data-sev="severe"]   { border-left-color: #f25c4b; background: rgba(242, 92, 75, 0.09); }
+  .med-row.is-active            { border-color: var(--text-2); }
+
+  .med-part {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 0.84rem;
+    color: var(--text-1);
+  }
+  .med-cond {
+    font-size: 0.77rem;
+    color: var(--text-2);
+    line-height: 1.3;
+  }
+  .med-row[data-sev="normal"] .med-cond { color: var(--text-3); }
+  .med-row[data-sev="severe"] .med-cond { color: #ffaaa0; font-weight: 500; }
+
+  /* Browser-only ?preview=1 mockup of the live 3D front camera + ALPR world tags */
+  .preview-3d {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(circle at 64% 48%, rgba(44, 62, 82, 0.55), rgba(11, 14, 19, 0.96) 65%),
+      #0b0e13;
+    pointer-events: none;
+  }
+  html.is-preview .preview-3d { display: block; }
+  .preview-3d-label {
+    position: absolute;
+    right: 1.5rem;
+    bottom: 1.2rem;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.35);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .alpr-mock {
+    position: absolute;
+    font-family: var(--font-mono, monospace);
+    padding: 0.4rem 0.55rem;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 90, 72, 0.9);
+    background: rgba(24, 9, 8, 0.92);
+    color: #ff887d;
+    font-size: 0.72rem;
+    line-height: 1.3;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .alpr-mock--amber {
+    border-color: rgba(242, 193, 78, 0.85);
+    background: rgba(21, 18, 8, 0.92);
+    color: #f6d478;
+  }
+  .alpr-mock--orange {
+    border-color: rgba(240, 138, 60, 0.9);
+    background: rgba(24, 16, 8, 0.92);
+    color: #ffb057;
+  }
+  .alpr-mock-title { font-weight: 700; font-size: 0.78rem; letter-spacing: 0.04em; }
+  .alpr-mock-chips { display: flex; gap: 0.25rem; margin-top: 0.25rem; }
+  .alpr-chip {
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 0.08rem 0.32rem;
+    border-radius: 3px;
+    background: rgba(255, 90, 72, 0.18);
+    color: #ff6b5e;
+  }
+  .alpr-chip--amber { background: rgba(242, 193, 78, 0.18); color: #f6d478; }
+  .alpr-chip--orange { background: rgba(240, 138, 60, 0.2); color: #ffb057; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .med-svg .bp.is-bleeding { animation: none; }
+  }
+</style>
+</head>
+<body>
+<!-- Browser-only visual mockup of the live 3D front camera + ALPR world tags -->
+<div class="preview-3d" aria-hidden="true">
+  <svg style="position:absolute;left:50%;top:50%;transform:translate(-18%,-50%);width:34rem;height:36rem;overflow:visible;" viewBox="0 0 520 520">
+    <!-- Faint 3D ped stand-in -->
+    <g opacity="0.22" fill="#9fb6cc" stroke="#cde0f2" stroke-width="1.5">
+      <path d="M260,72 C274,72 282,82 281,97 C280,108 274,117 268,122 L269,133 C263,135 257,135 251,133 L252,122 C246,117 240,108 239,97 C238,82 246,72 260,72 Z" />
+      <path d="M249,136 C256,138 264,138 271,136 L293,142 C299,144 303,148 304,154 L299,192 C296,207 292,223 289,243 L231,243 C228,223 224,207 221,192 L216,154 C217,148 221,144 227,142 Z" />
+      <path d="M214,151 C205,153 198,161 195,174 L188,214 L179,264 C175,272 170,282 172,292 C174,299 179,300 182,295 L185,285 L187,294 C189,297 193,295 193,289 L192,270 L202,224 L213,192 Z" />
+      <path d="M306,151 C315,153 322,161 325,174 L332,214 L341,264 C345,272 350,282 348,292 C346,299 341,300 338,295 L335,285 L333,294 C331,297 327,295 327,289 L328,270 L318,224 L307,192 Z" />
+      <path d="M231,247 L289,247 C293,256 296,265 296,274 L264,292 C261,294 259,294 256,292 L224,274 C224,265 227,256 231,247 Z" />
+      <path d="M224,278 L256,296 L254,354 C253,364 253,372 252,382 C251,400 248,424 245,448 L248,460 C249,464 244,466 236,466 C226,466 221,463 223,458 L230,446 C227,424 224,402 225,384 C226,372 228,362 227,352 C223,328 222,302 224,278 Z" />
+      <path d="M296,278 L264,296 L266,354 C267,364 267,372 268,382 C269,400 272,424 275,448 L272,460 C271,464 276,466 284,466 C294,466 299,463 297,458 L290,446 C293,424 296,402 295,384 C294,372 292,362 293,352 C297,328 298,302 296,278 Z" />
+    </g>
+    <!-- Mock ALPR leader lines & anchor dots -->
+    <g stroke-width="1.5" fill="none">
+      <line x1="260" y1="96" x2="345" y2="54" stroke="#ff5a48" />
+      <circle cx="260" cy="96" r="4" fill="#ff5a48" />
+      <line x1="264" y1="184" x2="365" y2="164" stroke="#f2c14e" />
+      <circle cx="264" cy="184" r="4" fill="#f2c14e" />
+      <line x1="196" y1="210" x2="112" y2="195" stroke="#f08a3c" />
+      <circle cx="196" cy="210" r="4" fill="#f08a3c" />
+      <line x1="238" y1="364" x2="128" y2="378" stroke="#ff5a48" />
+      <circle cx="238" cy="364" r="4" fill="#ff5a48" />
+    </g>
+  </svg>
+  <div class="alpr-mock" style="left:66%;top:14%;">
+    <div class="alpr-mock-title">HEAD</div>
+    <div>GSW, Vital Wound (2)</div>
+    <div class="alpr-mock-chips"><span class="alpr-chip">VITAL x2</span><span class="alpr-chip">UNBANDAGED</span></div>
+  </div>
+  <div class="alpr-mock alpr-mock--amber" style="left:69%;top:32%;">
+    <div class="alpr-mock-title">TORSO</div>
+    <div>GSW, Flesh Wound (3)</div>
+    <div class="alpr-mock-chips"><span class="alpr-chip alpr-chip--amber">FLESH x3</span><span class="alpr-chip alpr-chip--amber">BANDAGED</span></div>
+  </div>
+  <div class="alpr-mock alpr-mock--orange" style="left:41%;top:38%;">
+    <div class="alpr-mock-title">RIGHT ARM</div>
+    <div>Burns</div>
+    <div class="alpr-mock-chips"><span class="alpr-chip alpr-chip--orange">BURNS</span></div>
+  </div>
+  <div class="alpr-mock" style="left:41%;top:66%;">
+    <div class="alpr-mock-title">RIGHT LEG</div>
+    <div>Broken Bone</div>
+    <div class="alpr-mock-chips"><span class="alpr-chip">BROKEN</span></div>
+  </div>
+  <div class="preview-3d-label">LIVE 3D FRONT CAMERA + ALPR WORLD TAGS (IN-GAME)</div>
+</div>
+
+<div class="stage">
+  <section class="panel panel--sheet panel--med" role="dialog" aria-modal="true" aria-labelledby="medTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Character Body</p>
+        <h1 class="ph-title" id="medTitle">Character Body</h1>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <div class="med-hero">
+        <div class="med-mini-wrap">
+          <svg class="med-svg" viewBox="0 0 220 420" aria-label="Body diagram">
+            <path class="bp" data-part="head" data-sev="normal"
+              d="M110,14 C124,14 132,24 131,39 C130,50 124,59 118,64 L119,75 C113,77 107,77 101,75 L102,64 C96,59 90,50 89,39 C88,24 96,14 110,14 Z" />
+            <path class="bp" data-part="torso" data-sev="normal"
+              d="M99,78 C106,80 114,80 121,78 L143,84 C149,86 153,90 154,96 L149,134 C146,149 142,165 139,185 L81,185 C78,165 74,149 71,134 L66,96 C67,90 71,86 77,84 Z" />
+            <path class="bp" data-part="right_arm" data-sev="normal"
+              d="M64,93 C55,95 48,103 45,116 L38,156 L29,206 C25,214 20,224 22,234 C24,241 29,242 32,237 L35,227 L37,236 C39,239 43,237 43,231 L42,212 L52,166 L63,134 Z" />
+            <path class="bp" data-part="left_arm" data-sev="normal"
+              d="M156,93 C165,95 172,103 175,116 L182,156 L191,206 C195,214 200,224 198,234 C196,241 191,242 188,237 L185,227 L183,236 C181,239 177,237 177,231 L178,212 L168,166 L157,134 Z" />
+            <path class="bp" data-part="groin" data-sev="normal"
+              d="M81,189 L139,189 C143,198 146,207 146,216 L114,234 C111,236 109,236 106,234 L74,216 C74,207 77,198 81,189 Z" />
+            <path class="bp" data-part="right_leg" data-sev="normal"
+              d="M74,220 L106,238 L104,296 C103,306 103,314 102,324 C101,342 98,366 95,390 L98,402 C99,406 94,408 86,408 C76,408 71,405 73,400 L80,388 C77,366 74,344 75,326 C76,314 78,304 77,294 C73,270 72,244 74,220 Z" />
+            <path class="bp" data-part="left_leg" data-sev="normal"
+              d="M146,220 L114,238 L116,296 C117,306 117,314 118,324 C119,342 122,366 125,390 L122,402 C121,406 126,408 134,408 C144,408 149,405 147,400 L140,388 C143,366 146,344 145,326 C144,314 142,304 143,294 C147,270 148,244 146,220 Z" />
+            <path class="anat-line" d="M84,96 Q110,104 136,96" />
+            <path class="anat-line" d="M110,98 L110,174" />
+          </svg>
+        </div>
+
+        <div class="med-meta">
+          <div class="med-subject">
+            <h2 class="med-name" id="subject">&mdash;</h2>
+            <span class="med-badge-sev" id="statusBadge" data-st="healthy">Healthy</span>
+          </div>
+          <div class="med-vitals" id="vitals"></div>
+          <div class="med-legend" aria-hidden="true">
+            <span><i class="med-dot med-dot--normal"></i>Normal</span>
+            <span><i class="med-dot med-dot--minor"></i>Flesh</span>
+            <span><i class="med-dot med-dot--moderate"></i>Trauma</span>
+            <span><i class="med-dot med-dot--severe"></i>Vital</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="med-list" id="partList" aria-live="polite"></div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfHint"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--primary" id="btnCloseFoot">Close</button>
+      </div>
+    </footer>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var activePart = null;
+
+  function tr(ui, key, fallback) {
+    if (ui && ui[key] != null) return String(ui[key]);
+    return fallback;
+  }
+
+  function closePanel() {
+    try {
+      parent.postMessage({ event: "ui_message", name: "rp.medical.close", payload: "" }, "*");
+    } catch (e) {}
+    try {
+      if (window.AUI && AUI.rpc) AUI.rpc("rp.medical.close", {});
+    } catch (e) {}
+  }
+
+  function setHighlight(key) {
+    activePart = (activePart === key) ? null : key;
+    var els = document.querySelectorAll("[data-part]");
+    for (var i = 0; i < els.length; i++) {
+      els[i].classList.toggle("is-active", els[i].getAttribute("data-part") === activePart);
+    }
+  }
+
+  function render(data) {
+    if (!data || data.type !== "rp_medical") return;
+    if (data.op === "close") return;
+    var ui = data.ui || {};
+
+    $("mark").innerHTML = (window.AUI && AUI.icon) ? AUI.icon("activity") : "+";
+    $("btnClose").innerHTML = (window.AUI && AUI.icon) ? AUI.icon("x") : "×";
+    $("btnClose").setAttribute("aria-label", tr(ui, "aria_close", "Close"));
+    $("btnCloseFoot").textContent = tr(ui, "close", "Close");
+
+    $("eyebrow").textContent = data.is_self
+      ? tr(ui, "eyebrow_self", "Character Body")
+      : tr(ui, "eyebrow", "Medical Inspection");
+    $("medTitle").textContent = tr(ui, "doc_title", "Character Body");
+    $("subject").textContent = data.target_name || "—";
+
+    var stKey = data.status || "healthy";
+    var badge = $("statusBadge");
+    badge.setAttribute("data-st", stKey);
+    badge.textContent = tr(ui, "status_" + stKey, stKey);
+
+    var bleedLabel = tr(ui, "bleed_none", "None");
+    if (data.bleed_state === "active") bleedLabel = tr(ui, "bleed_active", "Active");
+    else if (data.bleed_state === "bandaged") bleedLabel = tr(ui, "bleed_bandaged", "Bandaged");
+
+    $("vitals").innerHTML =
+      '<div class="med-stat"><span class="med-stat-k">' + tr(ui, "label_hp", "HP") + '</span><span class="med-stat-v">' + Math.max(0, Number(data.hp) || 0) + '</span></div>' +
+      '<div class="med-stat"><span class="med-stat-k">' + tr(ui, "label_armor", "Armor") + '</span><span class="med-stat-v">' + Math.max(0, Number(data.armor) || 0) + '</span></div>' +
+      '<div class="med-stat"><span class="med-stat-k">' + tr(ui, "label_bleed", "Bleed") + '</span><span class="med-stat-v">' + bleedLabel + '</span></div>';
+
+    var parts = Array.isArray(data.parts) ? data.parts : [];
+    var list = $("partList");
+    list.innerHTML = "";
+    var anyInjury = false;
+
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      var sev = p.severity || "normal";
+      if (sev !== "normal") anyInjury = true;
+      var isBleeding = p.bleeding === "unbandaged";
+
+      var svgPart = document.querySelector('.med-svg [data-part="' + p.key + '"]');
+      if (svgPart) {
+        svgPart.setAttribute("data-sev", sev);
+        svgPart.classList.toggle("is-bleeding", isBleeding);
+      }
+
+      var row = document.createElement("div");
+      row.className = "med-row";
+      row.setAttribute("data-part", p.key);
+      row.setAttribute("data-sev", sev);
+      row.innerHTML = '<div class="med-part"></div><div class="med-cond"></div>';
+      row.querySelector(".med-part").textContent = p.label || p.key;
+      row.querySelector(".med-cond").textContent = p.condition || "Normal";
+      (function (k) {
+        row.addEventListener("click", function () { setHighlight(k); });
+      })(p.key);
+      list.appendChild(row);
+    }
+
+    if (data.bleed_state === "active") {
+      $("pfHint").textContent = tr(ui, "hint_bandage", "Use a Bandage to stop active bleeding.");
+    } else if (data.has_severe) {
+      $("pfHint").textContent = tr(ui, "hint_ems", "Visit All Saints Hospital or call EMS (911).");
+    } else if (anyInjury) {
+      $("pfHint").textContent = tr(ui, "hint_minor", "No active bleeding. EMS (911) or All Saints Hospital can treat the rest.");
+    } else {
+      $("pfHint").textContent = tr(ui, "hint_healthy", "No active injuries recorded.");
+    }
+  }
+
+  var svgParts = document.querySelectorAll(".med-svg [data-part]");
+  for (var i = 0; i < svgParts.length; i++) {
+    (function (el) {
+      el.addEventListener("click", function () {
+        setHighlight(el.getAttribute("data-part"));
+      });
+    })(svgParts[i]);
+  }
+
+  $("btnClose").addEventListener("click", closePanel);
+  $("btnCloseFoot").addEventListener("click", closePanel);
+  // The page has keyboard focus while open, so the client's own toggle never
+  // sees the key. e.repeat: still held from opening the panel.
+  var toggleKey = "O";
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closePanel(); return; }
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (toggleKey && AUI.keyLabel(e) === toggleKey) {
+      e.preventDefault();
+      closePanel();
+    }
+  });
+
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (typeof d === "string") {
+      try { d = JSON.parse(d); } catch (e) { return; }
+    }
+    if (!d || d.type !== "rp_medical") return;
+    if (d.op === "keybind") {
+      if (typeof d.key === "string") toggleKey = d.key.toUpperCase();
+      return;
+    }
+    render(d);
+  });
+
+  if (/[?&]preview=1\b/.test(window.location.search || "")) {
+    document.documentElement.classList.add("is-preview");
+    render({
+      type: "rp_medical", op: "open", is_self: true,
+      target_name: "John_Doe", hp: 42, armor: 0,
+      status: "bleeding", bleed_state: "active", has_severe: true,
+      ui: {
+        doc_title: "Character Body", eyebrow_self: "Character Body",
+        status_bleeding: "Bleeding", label_hp: "HP", label_armor: "Armor",
+        label_bleed: "Bleed", bleed_active: "Active",
+        hint_bandage: "Use a Bandage from your bag to stop active bleeding.",
+        close: "Close"
+      },
+      parts: [
+        { key: "head",      label: "Head (Kepala)",                 condition: "GSW, Vital Wound (2), Bleeding (Unbandaged)", severity: "severe",   bleeding: "unbandaged" },
+        { key: "torso",     label: "Torso (Dada, Perut, Punggung)", condition: "GSW, Flesh Wound (3), Bleeding (Bandaged)",   severity: "minor",    bleeding: "bandaged" },
+        { key: "right_arm", label: "Right Arm (Tangan Kanan)",      condition: "Burns",                                       severity: "moderate", bleeding: "none" },
+        { key: "left_arm",  label: "Left Arm (Tangan Kiri)",        condition: "Dislocation",                                 severity: "moderate", bleeding: "none" },
+        { key: "right_leg", label: "Right Leg (Kaki Kanan)",        condition: "Broken Bone",                                 severity: "severe",   bleeding: "none" },
+        { key: "left_leg",  label: "Left Leg (Kaki Kiri)",          condition: "Normal",                                      severity: "normal",   bleeding: "none" },
+        { key: "groin",     label: "Groin (Selangkangan)",          condition: "Normal",                                      severity: "normal",   bleeding: "none" }
+      ]
+    });
+  }
+})();
+</script>
+</body>
+</html>

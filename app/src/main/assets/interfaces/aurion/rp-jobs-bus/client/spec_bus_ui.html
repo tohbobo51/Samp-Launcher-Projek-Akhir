@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bus Spectate</title>
+<style>
+  :root {
+    --fg: #f4ecdd;
+    --dim: #b5a994;
+    --faint: #7b7160;
+    --line: rgba(255, 228, 188, .10);
+    --line2: rgba(255, 228, 188, .20);
+    --accent: #ff9b21;
+    --accent-soft: rgba(255, 155, 33, .14);
+    --accent-line: rgba(255, 155, 33, .55);
+    --surface: rgba(18, 15, 11, .90);
+    --surface-deep: rgba(10, 8, 6, .94);
+    --card: rgba(255, 228, 188, .04);
+    --danger: #e5533d;
+    --danger-soft: rgba(229, 83, 61, .16);
+    --ok: #78c87a;
+    --ok-soft: rgba(120, 200, 122, .15);
+    --warn: #f0b144;
+    --warn-soft: rgba(240, 177, 68, .15);
+    --info: #8ec5ff;
+    --info-soft: rgba(142, 197, 255, .15);
+    --display: "Bahnschrift", "Bahnschrift SemiCondensed", "Oswald",
+               "Roboto Condensed", "Arial Narrow", "Segoe UI Semibold", "Segoe UI", sans-serif;
+    --mono: Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace;
+    --ease: cubic-bezier(.2, .75, .2, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--fg);
+    font: 400 13px/1.35 "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  #spec-root {
+    display: none;
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+  }
+  #spec-root.on {
+    display: block;
+  }
+
+  /* =========================================================================
+     RIGHT-SIDE COLLAPSIBLE BUS LIST WINDOW
+     ========================================================================= */
+  #list-wrap {
+    position: fixed;
+    right: max(12px, 1.4vmin);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+  }
+
+  #list-panel {
+    pointer-events: auto;
+    width: min(328px, 86vw);
+    max-height: min(680px, calc(100vh - 136px));
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, var(--surface), var(--surface-deep));
+    border: 1px solid var(--line2);
+    border-right: 3px solid var(--accent);
+    border-radius: 10px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, .62);
+    overflow: hidden;
+  }
+  #list-wrap.collapsed #list-panel {
+    display: none;
+  }
+
+  /* Collapsed right-edge handle */
+  #list-tab {
+    pointer-events: auto;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px 9px 12px;
+    margin-right: calc(max(12px, 1.4vmin) * -1);
+    background: linear-gradient(180deg, var(--surface), var(--surface-deep));
+    border: 1px solid var(--line2);
+    border-right: 3px solid var(--accent);
+    border-radius: 9px 0 0 9px;
+    color: var(--fg);
+    font: 600 12px/1 var(--display);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .55);
+    transition: border-color .15s, background .15s, padding-right .15s;
+  }
+  #list-tab:hover {
+    border-color: var(--accent);
+    padding-right: 14px;
+    color: var(--accent);
+  }
+  #list-wrap.collapsed #list-tab {
+    display: flex;
+  }
+  .tab-chev {
+    color: var(--accent);
+    font-size: 14px;
+    line-height: 1;
+  }
+  .tab-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+  }
+
+  /* Panel Header */
+  .lp-head {
+    flex: none;
+    padding: 10px 12px 9px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(255, 228, 188, .025);
+  }
+  .lp-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+  .lp-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--display);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(255, 155, 33, .75);
+    flex: none;
+  }
+  .lp-count {
+    color: var(--dim);
+    letter-spacing: .05em;
+    font-weight: 500;
+  }
+  .lp-collapse-btn {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid var(--line2);
+    background: rgba(255, 228, 188, .05);
+    color: var(--dim);
+    font: 600 11px/1 var(--display);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .lp-collapse-btn:hover {
+    border-color: var(--accent-line);
+    color: var(--fg);
+    background: var(--accent-soft);
+  }
+
+  /* Current bus summary card */
+  .cur-card {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 9px;
+    margin-top: 4px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+  }
+  .cur-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .cur-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .cur-name {
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cur-veh {
+    flex: none;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+  }
+  .cur-spd {
+    flex: none;
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ok);
+  }
+  .cur-spd.slow { color: var(--warn); }
+  .cur-spd.stop { color: var(--dim); }
+  .cur-spd.stuck { color: var(--danger); }
+
+  .cur-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--dim);
+  }
+  .cur-stop {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cur-coords {
+    flex: none;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--faint);
+  }
+
+  /* Line filter bar */
+  .filter-bar {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(255, 228, 188, .018);
+  }
+  .flt-btn {
+    pointer-events: auto;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid var(--line2);
+    background: rgba(255, 228, 188, .04);
+    color: var(--dim);
+    font: 600 11px/1 var(--display);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color .14s, color .14s, background .14s;
+  }
+  .flt-btn:hover {
+    border-color: var(--accent-line);
+    color: var(--fg);
+  }
+  .flt-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  /* Scrollable Bus List */
+  .bus-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 7px 10px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .bus-list::-webkit-scrollbar { width: 5px; }
+  .bus-list::-webkit-scrollbar-track { background: transparent; }
+  .bus-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 228, 188, .18);
+    border-radius: 4px;
+  }
+
+  .bus-item {
+    pointer-events: auto;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 28px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    text-align: left;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    color: var(--fg);
+    cursor: pointer;
+    transition: border-color .13s, background .13s, transform .1s;
+  }
+  .bus-item:hover {
+    border-color: var(--accent-line);
+    background: rgba(255, 155, 33, .08);
+  }
+  .bus-item.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px rgba(255, 155, 33, .22);
+  }
+
+  .line-pill {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 13px/1 var(--display);
+    color: #fff;
+    background: #3a5b88;
+    border: 1px solid rgba(255, 255, 255, .20);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+    flex: none;
+  }
+  .line-pill.sm {
+    width: 22px;
+    height: 22px;
+    font-size: 11.5px;
+    border-radius: 5px;
+  }
+
+  .bi-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .bi-top {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+  .bi-name {
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bi-veh {
+    flex: none;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+  }
+  .bi-stop {
+    font-size: 11px;
+    color: var(--dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bi-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex: none;
+  }
+  .bi-spd {
+    font-family: var(--display);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ok);
+  }
+  .bi-spd.slow { color: var(--warn); }
+  .bi-spd.stop { color: var(--dim); }
+  .bi-spd.stuck { color: var(--danger); }
+
+  .bi-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font: 600 9.5px/1.2 var(--display);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    border: 1px solid var(--line2);
+    background: rgba(255, 228, 188, .05);
+    color: var(--dim);
+  }
+  .bi-tag.ok { color: var(--ok); border-color: rgba(120, 200, 122, .45); background: var(--ok-soft); }
+  .bi-tag.info { color: var(--info); border-color: rgba(142, 197, 255, .45); background: var(--info-soft); }
+  .bi-tag.warn { color: var(--warn); border-color: rgba(240, 177, 68, .5); background: var(--warn-soft); }
+  .bi-tag.danger { color: var(--danger); border-color: rgba(229, 83, 61, .5); background: var(--danger-soft); }
+
+  .empty-msg {
+    padding: 20px 10px;
+    text-align: center;
+    color: var(--faint);
+    font-size: 12px;
+  }
+
+  /* =========================================================================
+     BOTTOM-CENTER CONTROL DOCK (matches player spectate dock)
+     ========================================================================= */
+  #dock-wrap {
+    position: fixed;
+    bottom: max(14px, 1.8vmin);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+    max-width: 96vw;
+  }
+
+  #dock {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: linear-gradient(180deg, var(--surface), var(--surface-deep));
+    border: 1px solid var(--line2);
+    border-radius: 10px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .62);
+  }
+
+  .dock-btn {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 0 11px;
+    font: 600 12px/1 var(--display);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--fg);
+    background: rgba(255, 228, 188, .06);
+    border: 1px solid var(--line2);
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color .14s, color .14s, background .14s;
+  }
+  .dock-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .dock-btn.active {
+    border-color: var(--accent-line);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .dock-btn.hidden {
+    display: none;
+  }
+  .dock-btn.exit {
+    color: var(--danger);
+    border-color: rgba(229, 83, 61, .35);
+    background: var(--danger-soft);
+  }
+  .dock-btn.exit:hover {
+    border-color: var(--danger);
+    background: rgba(229, 83, 61, .28);
+    color: #ff806c;
+  }
+
+  .dock-sep {
+    width: 1px;
+    height: 22px;
+    background: var(--line2);
+    margin: 0 2px;
+    flex: none;
+  }
+
+  .dock-target {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px;
+    min-width: 120px;
+    max-width: 230px;
+  }
+  .dock-name {
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dock-meta {
+    flex: none;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .dock-hint {
+    font-family: var(--display);
+    font-size: 11px;
+    letter-spacing: .04em;
+    color: rgba(244, 236, 221, .72);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .95);
+    white-space: nowrap;
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .dock-btn { min-height: 44px; padding: 0 13px; font-size: 13px; }
+    .bus-item { padding: 10px; }
+    .lp-collapse-btn { height: 32px; padding: 0 10px; font-size: 12px; }
+    #list-tab { padding: 12px 14px; font-size: 13px; }
+    .dock-hint { display: none; }
+    .dock-target { display: none; }
+  }
+
+  @media (max-width: 720px) {
+    .dock-target { display: none; }
+    #list-panel { width: min(280px, 84vw); }
+  }
+</style>
+</head>
+<body>
+<div id="spec-root" aria-hidden="true">
+
+  <!-- Right-side collapsible bus list window -->
+  <aside id="list-wrap">
+    <button type="button" id="list-tab" title="Expand bus list">
+      <span class="tab-chev">&#9664;</span>
+      <span>Buses</span>
+      <span class="tab-count" id="tab-count"></span>
+    </button>
+
+    <section id="list-panel" aria-label="NPC bus list">
+      <header class="lp-head">
+        <div class="lp-top">
+          <div class="lp-eyebrow">
+            <span class="live-dot"></span>
+            <span>Bus Spectate</span>
+            <span class="lp-count" id="lp-count"></span>
+          </div>
+          <button type="button" class="lp-collapse-btn" id="btn-collapse" title="Collapse bus list">
+            Hide &#9654;
+          </button>
+        </div>
+
+        <div class="cur-card">
+          <div class="cur-row">
+            <div class="cur-title">
+              <span class="line-pill sm" id="cur-pill">?</span>
+              <span class="cur-name" id="cur-name">—</span>
+              <span class="cur-veh" id="cur-veh"></span>
+            </div>
+            <span class="cur-spd" id="cur-spd">—</span>
+          </div>
+          <div class="cur-sub">
+            <span class="cur-stop" id="cur-stop">—</span>
+            <span class="cur-coords" id="cur-coords"></span>
+          </div>
+        </div>
+      </header>
+
+      <div class="filter-bar" id="filter-bar"></div>
+      <div class="bus-list" id="bus-list"></div>
+    </section>
+  </aside>
+
+  <!-- Bottom-center navigation & action dock -->
+  <div id="dock-wrap">
+    <nav id="dock" aria-label="Bus spectate controls">
+      <button type="button" class="dock-btn" data-op="prev" title="Previous bus (Left arrow)">&#9664; Prev</button>
+      <div class="dock-target" title="Currently spectating bus">
+        <span class="dock-name" id="dock-name">—</span>
+        <span class="dock-meta" id="dock-meta"></span>
+      </div>
+      <button type="button" class="dock-btn" data-op="next" title="Next bus (Right arrow)">Next &#9654;</button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button type="button" class="dock-btn active" id="btn-toggle-list" title="Toggle bus list (Tab)">Buses</button>
+      <button type="button" class="dock-btn" data-op="respawn" id="btn-respawn" title="Respawn current bus (/busrespawn)">Respawn</button>
+      <button type="button" class="dock-btn exit" data-op="off" title="Exit bus spectate (Backspace)">Exit</button>
+    </nav>
+    <div class="dock-hint">&larr; / &rarr; cycle &middot; Tab bus list &middot; Backspace exit &middot; C cursor</div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  var root = document.getElementById("spec-root");
+  var listWrap = document.getElementById("list-wrap");
+  var btnCollapse = document.getElementById("btn-collapse");
+  var btnListTab = document.getElementById("list-tab");
+  var btnToggleList = document.getElementById("btn-toggle-list");
+  var btnRespawn = document.getElementById("btn-respawn");
+
+  var elTabCount = document.getElementById("tab-count");
+  var elLpCount = document.getElementById("lp-count");
+  var elCurPill = document.getElementById("cur-pill");
+  var elCurName = document.getElementById("cur-name");
+  var elCurVeh = document.getElementById("cur-veh");
+  var elCurSpd = document.getElementById("cur-spd");
+  var elCurStop = document.getElementById("cur-stop");
+  var elCurCoords = document.getElementById("cur-coords");
+
+  var elFilterBar = document.getElementById("filter-bar");
+  var elBusList = document.getElementById("bus-list");
+
+  var elDockName = document.getElementById("dock-name");
+  var elDockMeta = document.getElementById("dock-meta");
+
+  var STORAGE_KEY = "rp.bus.spec.collapsed";
+  var collapsed = false;
+  try {
+    collapsed = localStorage.getItem(STORAGE_KEY) === "1";
+  } catch (e) {}
+
+  var filterLine = 0; // 0 = All
+  var lastCurVeh = null;
+  var lastData = null;
+
+  function applyCollapsed() {
+    listWrap.classList.toggle("collapsed", collapsed);
+    btnToggleList.classList.toggle("active", !collapsed);
+    btnToggleList.setAttribute("aria-pressed", collapsed ? "false" : "true");
+    try {
+      localStorage.setItem(STORAGE_KEY, collapsed ? "1" : "0");
+    } catch (e) {}
+  }
+  applyCollapsed();
+
+  btnCollapse.addEventListener("click", function () {
+    collapsed = true;
+    applyCollapsed();
+  });
+  btnListTab.addEventListener("click", function () {
+    collapsed = false;
+    applyCollapsed();
+  });
+  btnToggleList.addEventListener("click", function () {
+    collapsed = !collapsed;
+    applyCollapsed();
+  });
+
+  function sendCmd(obj) {
+    try {
+      parent.postMessage({
+        event: "script_rpc",
+        name: "rp.bus.spec.cmd",
+        payload: JSON.stringify(obj)
+      }, "*");
+    } catch (e) {}
+  }
+
+  var dockButtons = document.querySelectorAll("#dock button[data-op]");
+  for (var i = 0; i < dockButtons.length; i++) {
+    dockButtons[i].addEventListener("click", function (ev) {
+      var op = ev.currentTarget.getAttribute("data-op");
+      if (op) sendCmd({ op: op });
+    });
+  }
+
+  function hexColor(c) {
+    if (typeof c === "number" && isFinite(c)) {
+      var h = (Math.floor(c) & 0xffffff).toString(16);
+      while (h.length < 6) h = "0" + h;
+      return "#" + h;
+    }
+    if (typeof c === "string" && c.charAt(0) === "#") return c;
+    return "#3a5b88";
+  }
+
+  function prettyStop(s) {
+    if (!s) return "—";
+    return String(s).replace(/_/g, " ").replace(/\b\w/g, function (m) { return m.toUpperCase(); });
+  }
+
+  function speedClass(b) {
+    var spd = Number(b.spd) || 0;
+    var stall = Number(b.stall) || 0;
+    if (b.st === "stuck" || (b.st === "drive" && spd < 2 && stall >= 25)) return "stuck";
+    if (b.st === "dwell" || b.st === "zone" || b.st === "hold") return "stop";
+    if (spd < 8) return "slow";
+    return "";
+  }
+
+  function stateBadge(b) {
+    var stall = Number(b.stall) || 0;
+    if (b.st === "stuck" || (b.st === "drive" && (Number(b.spd) || 0) < 2 && stall >= 25)) {
+      return { text: "Stuck " + stall + "s", cls: "danger" };
+    }
+    if (b.st === "dwell") return { text: "Boarding", cls: "info" };
+    if (b.st === "hold") return { text: "Headway", cls: "info" };
+    if (b.st === "zone") return { text: "Zone Wait", cls: "warn" };
+    return { text: "Driving", cls: "ok" };
+  }
+
+  function renderFilters(buses) {
+    var seen = {};
+    var lines = [];
+    for (var i = 0; i < buses.length; i++) {
+      var ln = Number(buses[i].line) || 0;
+      if (ln > 0 && !seen[ln]) {
+        seen[ln] = true;
+        lines.push({ line: ln, letter: buses[i].let || String(ln) });
+      }
+    }
+    lines.sort(function (a, b) { return a.line - b.line; });
+
+    elFilterBar.innerHTML = "";
+    function makeBtn(label, val) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "flt-btn" + (filterLine === val ? " active" : "");
+      b.textContent = label;
+      b.addEventListener("click", function () {
+        filterLine = val;
+        if (lastData) renderList(lastData);
+      });
+      elFilterBar.appendChild(b);
+    }
+    makeBtn("All (" + buses.length + ")", 0);
+    for (var j = 0; j < lines.length; j++) {
+      makeBtn(lines[j].letter, lines[j].line);
+    }
+  }
+
+  function renderList(d) {
+    var buses = Array.isArray(d.buses) ? d.buses : [];
+    renderFilters(buses);
+
+    var curVeh = Number(d.cur) || 0;
+    var scrollPos = elBusList.scrollTop;
+    elBusList.innerHTML = "";
+
+    var shown = 0;
+    var activeEl = null;
+    for (var i = 0; i < buses.length; i++) {
+      var b = buses[i];
+      if (filterLine > 0 && Number(b.line) !== filterLine) continue;
+      shown++;
+
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bus-item" + (Number(b.veh) === curVeh ? " active" : "");
+      btn.setAttribute("data-veh", String(b.veh));
+
+      var pill = document.createElement("span");
+      pill.className = "line-pill";
+      pill.style.background = hexColor(b.col);
+      pill.textContent = b.let || String(b.line || "?");
+
+      var main = document.createElement("span");
+      main.className = "bi-main";
+
+      var top = document.createElement("span");
+      top.className = "bi-top";
+      var nm = document.createElement("span");
+      nm.className = "bi-name";
+      nm.textContent = b.name || ("Line " + (b.line || "?"));
+      var vh = document.createElement("span");
+      vh.className = "bi-veh";
+      vh.textContent = "#" + b.veh;
+      top.appendChild(nm);
+      top.appendChild(vh);
+
+      var stp = document.createElement("span");
+      stp.className = "bi-stop";
+      stp.textContent = "\u2192 " + prettyStop(b.stop);
+
+      main.appendChild(top);
+      main.appendChild(stp);
+
+      var right = document.createElement("span");
+      right.className = "bi-right";
+      var spd = document.createElement("span");
+      spd.className = "bi-spd " + speedClass(b);
+      spd.textContent = Math.round(Number(b.spd) || 0) + " km/h";
+
+      var tagInfo = stateBadge(b);
+      var tag = document.createElement("span");
+      tag.className = "bi-tag " + tagInfo.cls;
+      tag.textContent = tagInfo.text;
+
+      right.appendChild(spd);
+      right.appendChild(tag);
+
+      btn.appendChild(pill);
+      btn.appendChild(main);
+      btn.appendChild(right);
+
+      (function (vehId) {
+        btn.addEventListener("click", function () {
+          sendCmd({ op: "pick", veh: vehId });
+        });
+      })(Number(b.veh));
+
+      elBusList.appendChild(btn);
+      if (Number(b.veh) === curVeh) activeEl = btn;
+    }
+
+    if (shown === 0) {
+      var empty = document.createElement("div");
+      empty.className = "empty-msg";
+      empty.textContent = "No active buses in this filter.";
+      elBusList.appendChild(empty);
+    }
+
+    if (curVeh !== lastCurVeh && activeEl && activeEl.scrollIntoView) {
+      lastCurVeh = curVeh;
+      try { activeEl.scrollIntoView({ block: "nearest" }); } catch (e) {}
+    } else {
+      elBusList.scrollTop = scrollPos;
+    }
+  }
+
+  function hide() {
+    lastCurVeh = null;
+    lastData = null;
+    root.classList.remove("on");
+    root.setAttribute("aria-hidden", "true");
+  }
+
+  function show(d) {
+    if (!d) return;
+    lastData = d;
+    var buses = Array.isArray(d.buses) ? d.buses : [];
+    var curVeh = Number(d.cur) || 0;
+    var cur = null;
+    for (var i = 0; i < buses.length; i++) {
+      if (Number(buses[i].veh) === curVeh) { cur = buses[i]; break; }
+    }
+
+    var countText = (d.n && d.idx) ? (d.idx + " / " + d.n) : (buses.length ? String(buses.length) : "");
+    elLpCount.textContent = countText;
+    elTabCount.textContent = countText;
+    elDockMeta.textContent = countText;
+
+    if (btnRespawn) {
+      btnRespawn.classList.toggle("hidden", d.can_respawn === false);
+    }
+
+    if (cur) {
+      var label = (cur.name || ("Line " + cur.line)) + " #" + cur.veh;
+      elDockName.textContent = label;
+      elCurPill.textContent = cur.let || String(cur.line || "?");
+      elCurPill.style.background = hexColor(cur.col);
+      elCurName.textContent = cur.name || ("Line " + cur.line);
+      elCurVeh.textContent = "#" + cur.veh;
+      elCurSpd.textContent = Math.round(Number(cur.spd) || 0) + " km/h";
+      elCurSpd.className = "cur-spd " + speedClass(cur);
+      var tag = stateBadge(cur);
+      elCurStop.textContent = tag.text + " \u00b7 \u2192 " + prettyStop(cur.stop);
+      if (cur.x != null && cur.y != null && cur.z != null) {
+        elCurCoords.textContent = cur.x + ", " + cur.y + ", " + cur.z;
+      } else {
+        elCurCoords.textContent = "";
+      }
+    } else {
+      elDockName.textContent = curVeh ? ("Bus #" + curVeh) : "—";
+      elCurPill.textContent = "?";
+      elCurName.textContent = "—";
+      elCurVeh.textContent = "";
+      elCurSpd.textContent = "—";
+      elCurStop.textContent = "—";
+      elCurCoords.textContent = "";
+    }
+
+    renderList(d);
+
+    root.classList.add("on");
+    root.setAttribute("aria-hidden", "false");
+  }
+
+  function handle(raw) {
+    if (raw == null || raw === "") return;
+    var d = null;
+    if (typeof raw === "object") {
+      d = raw;
+    } else if (typeof raw === "string") {
+      var s = raw.trim();
+      if (s === "hide") { hide(); return; }
+      if (s.charAt(0) === "{") {
+        try { d = JSON.parse(s); } catch (e) { d = null; }
+      }
+    }
+    if (!d) return;
+    if (d.type && d.type !== "rp.bus.spec") return;
+    if (d.channel && d.channel !== "rp.bus.spec") return;
+    if (d.op === "hide" || d.op === "close") {
+      hide();
+      return;
+    }
+    if (d.op === "toggle_list") {
+      collapsed = !collapsed;
+      applyCollapsed();
+      return;
+    }
+    if (d.op === "tick") show(d);
+  }
+
+  window.addEventListener("message", function (ev) {
+    var data = ev && ev.data;
+    if (data == null) return;
+    if (typeof data === "string") {
+      handle(data);
+      return;
+    }
+    if (data.type === "rp.bus.spec" || data.channel === "rp.bus.spec") {
+      handle(data.payload != null ? data.payload : data);
+      return;
+    }
+    if (data.op === "tick" || data.op === "hide" || data.op === "close" || data.op === "toggle_list") {
+      handle(data);
+    }
+  });
+
+  try { parent.postMessage({ event: "panel_ready" }, "*"); } catch (e) {}
+})();
+</script>
+</body>
+</html>

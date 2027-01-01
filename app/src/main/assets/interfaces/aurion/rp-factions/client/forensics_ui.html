@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.factions.forensics.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firearms inspection</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css.
+     The card is the crime lab's field worksheet: subject facts on top, one
+     block per firearm, each serial read out as a stamped plate. */
+  .panel--sheet { --owner: #2864AA; }
+  .panel--sheet .pbody { flex-direction: column; }
+  .fx-main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+  .fx-facts { flex: none; padding: var(--s-3) var(--s-4) 0; }
+  .fx-subject-row { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
+  .fx-subject {
+    margin: 0; min-width: 0; font-family: var(--font-display); font-weight: 600;
+    font-size: var(--fs-h2); line-height: 1.15;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .fx-facts .kv { margin-top: var(--s-2); }
+  .fx-facts .kv > dt, .fx-facts .kv > dd { padding: 0.3125rem 0; font-size: var(--fs-meta); }
+  .fx-body {
+    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    padding: var(--s-3) var(--s-4) var(--s-4);
+    display: flex; flex-direction: column; gap: var(--s-3);
+  }
+  .fx-gun {
+    display: flex; flex-direction: column; gap: var(--s-2); flex: none;
+    padding: var(--s-3); border-radius: var(--r-3);
+    background: var(--ink-2); border: 1px solid var(--line-2);
+  }
+  .fx-gun-head { display: flex; align-items: flex-start; gap: var(--s-3); min-width: 0; }
+  .fx-gun-title { flex: 1; min-width: 0; }
+  .fx-gun-name {
+    margin: 0; font-family: var(--font-display); font-weight: 600; font-size: var(--fs-row);
+    line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .fx-gun-meta {
+    display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: 0.125rem;
+    font-size: var(--fs-cap); color: var(--text-3);
+  }
+  .fx-gun-meta .num { color: var(--text-2); }
+  .fx-copy { flex: none; }
+  .fx-plates { display: flex; flex-direction: column; gap: var(--s-2); }
+  .fx-plate {
+    display: flex; align-items: center; gap: var(--s-3);
+    padding: var(--s-2) var(--s-3); border-radius: var(--r-2);
+    background: var(--ink-1); border: 1px solid var(--line);
+  }
+  .fx-plate-label {
+    flex: none; font-size: var(--fs-cap); color: var(--text-3);
+    letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  .fx-plate-serial {
+    flex: 1; min-width: 0;
+    font-family: var(--font-mono); font-size: var(--fs-row);
+    letter-spacing: 0.06em; font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .fx-plate[data-status="intact"] { border-color: rgba(109, 200, 134, 0.34); }
+  .fx-plate[data-status="scrubbed"] { border-color: rgba(242, 92, 75, 0.42); background: var(--danger-soft); }
+  .fx-plate[data-status="scrubbed"] .fx-plate-label { color: #ff9d90; }
+  .fx-plate[data-status="scrubbed"] .fx-plate-serial {
+    color: var(--danger);
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+  }
+  .fx-plate .badge { flex: none; }
+  .fx-gun.is-ghost { border-color: rgba(242, 92, 75, 0.4); }
+  html[data-input="touch"] .fx-copy { min-height: var(--ctl); padding: 0 var(--s-3); }
+  html[data-input="touch"] .fx-plate { min-height: var(--ctl); }
+  html[data-input="touch"] .fx-plate .badge { font-size: var(--fs-meta); }
+  html[data-compact] .fx-facts { padding: var(--s-2) var(--s-3) 0; }
+  html[data-compact] .fx-facts .kv > dt, html[data-compact] .fx-facts .kv > dd { padding: 0.125rem 0; }
+  html[data-compact] .fx-body { padding: var(--s-2) var(--s-3) var(--s-3); gap: var(--s-2); }
+  html[data-compact] .fx-gun { padding: var(--s-2); }
+  html[data-compact] .fx-plate { padding: var(--s-1) var(--s-2); }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-gun, .fx-plate { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" role="dialog" aria-modal="true" aria-labelledby="fxTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">LSPD Crime Lab</p>
+        <h1 class="ph-title" id="fxTitle">Firearms inspection</h1>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <div class="fx-main">
+        <div class="fx-facts" id="facts">
+          <div class="fx-subject-row">
+            <h2 class="fx-subject" id="subject">&mdash;</h2>
+            <span class="badge badge--quiet" id="mode"></span>
+          </div>
+          <dl class="kv" id="caseInfo"></dl>
+        </div>
+        <div class="fx-body" id="body" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--primary btn--lg" id="btnCloseFoot">Close</button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = {
+    mode: "target",
+    subject: "",
+    subject_char: null,
+    officer: "",
+    dept: "",
+    color_hex: "#2864AA",
+    at: 0,
+    ghosts: 0,
+    weapons: [],
+    loading: true,
+    lastToast: "",
+    lastToastAt: 0
+  };
+
+  function safeText(v) {
+    return v == null ? "" : String(v);
+  }
+  function safeArray(v) {
+    return Array.isArray(v) ? v : [];
+  }
+  function normStatus(v) {
+    return v === "intact" ? "intact" : "scrubbed";
+  }
+
+  function when(at) {
+    var n = Number(at) || 0;
+    if (!n) return "";
+    var d = new Date(n * 1000);
+    var lang = document.documentElement.lang || "en";
+    try {
+      return d.toLocaleString(lang === "id" ? "id-ID" : "en-GB",
+        { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return d.toISOString().slice(0, 16).replace("T", " ");
+    }
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("flask-conical");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    var dept = st.dept || AUI.tr("crime_lab", "LSPD Crime Lab");
+    var lab = AUI.tr("crime_lab", "LSPD Crime Lab");
+    $("eyebrow").textContent = dept === lab ? lab : dept + " · " + lab;
+    $("fxTitle").textContent = AUI.tr("title", "Firearms inspection");
+    document.title = AUI.tr("title", "Firearms inspection");
+    $("btnCloseFoot").textContent = AUI.tr("close", "Close");
+    var panel = document.querySelector(".panel--sheet");
+    if (panel && st.color_hex) panel.style.setProperty("--owner", st.color_hex);
+  }
+
+  function paintFacts() {
+    $("subject").textContent = st.subject || AUI.tr("unknown_subject", "Unknown subject");
+    $("subject").title = st.subject || "";
+    $("mode").textContent = st.mode === "self"
+      ? AUI.tr("mode_self", "Self inspection")
+      : AUI.tr("mode_target", "Field inspection");
+    var rows = [];
+    if (st.officer) {
+      rows.push('<dt>' + AUI.esc(AUI.tr("officer", "Officer")) + '</dt><dd>' +
+        AUI.esc(st.officer) + "</dd>");
+    }
+    if (st.at) {
+      rows.push('<dt>' + AUI.esc(AUI.tr("case", "Case")) + '</dt><dd class="num">' +
+        AUI.esc(when(st.at)) + "</dd>");
+    }
+    $("caseInfo").innerHTML = rows.join("");
+  }
+
+  function plateHtml(p) {
+    var status = normStatus(p && p.status);
+    var serial = status === "intact" && p && p.serial ? safeText(p.serial) : "";
+    var shown = serial || "████-████";
+    var stamp = status === "intact"
+      ? '<span class="badge badge--ok">' + AUI.esc(AUI.tr("intact", "REGISTERED / INTACT")) + "</span>"
+      : '<span class="badge badge--danger">' + AUI.esc(AUI.tr("scrubbed", "OBLITERATED — GHOST WEAPON")) + "</span>";
+    return '<div class="fx-plate" data-status="' + status + '">' +
+      '<span class="fx-plate-label">' + AUI.esc(AUI.tr("serial", "Serial")) + "</span>" +
+      '<span class="fx-plate-serial"' +
+        (serial ? "" : ' aria-label="' + AUI.esc(AUI.tr("serial_missing", "No serial on the frame.")) + '"') +
+        ">" + AUI.esc(shown) + "</span>" + stamp + "</div>";
+  }
+
+  function gunHtml(w, idx) {
+    var plates = safeArray(w && w.plates).map(plateHtml);
+    var intact = safeArray(w && w.plates).some(function (p) {
+      return normStatus(p && p.status) === "intact" && p.serial;
+    });
+    var amount = Math.max(1, Math.floor(Number(w && w.amount) || 1));
+    var ghost = safeArray(w && w.plates).some(function (p) {
+      return normStatus(p && p.status) === "scrubbed";
+    });
+    return '<article class="fx-gun' + (ghost ? " is-ghost" : "") + '" data-w="' + idx + '">' +
+      '<div class="fx-gun-head"><div class="fx-gun-title">' +
+        '<h2 class="fx-gun-name">' + AUI.esc(safeText(w && w.name) || safeText(w && w.item_id)) + "</h2>" +
+        '<div class="fx-gun-meta">' +
+          '<span>' + AUI.esc(AUI.tr("item_id", "Item ID")) + "</span>" +
+          '<span class="num">' + AUI.esc(safeText(w && w.item_id)) + "</span>" +
+          '<span class="num">' + AUI.esc(AUI.trf("amount", "×%s", amount)) + "</span>" +
+        "</div></div>" +
+        '<button type="button" class="btn btn--sm fx-copy" data-copy="' + idx + '"' +
+          (intact ? "" : " disabled") + ">" + AUI.esc(AUI.tr("copy", "Copy serial")) + "</button>" +
+      "</div>" +
+      '<div class="fx-plates">' + (plates.join("") || plateHtml(null)) + "</div>" +
+    "</article>";
+  }
+
+  function skelHtml() {
+    var s = "";
+    for (var i = 0; i < 2; i++) {
+      s += '<div class="fx-gun"><div class="fx-gun-head"><div class="fx-gun-title">' +
+        '<div class="skel" style="height:1rem;width:' + (44 + i * 9) + '%"></div>' +
+        '<div class="skel" style="height:.7rem;margin-top:.4rem;width:60%"></div></div></div>' +
+        '<div class="fx-plates"><div class="fx-plate"><div class="skel" style="height:1rem;flex:1"></div></div>' +
+        (i ? "" : '<div class="fx-plate"><div class="skel" style="height:1rem;flex:1"></div></div>') +
+        "</div></div>";
+    }
+    return s;
+  }
+
+  function paintBody() {
+    var el = $("body");
+    if (st.loading) {
+      el.innerHTML = skelHtml();
+      return;
+    }
+    if (!st.weapons.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("search") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("empty_title", "No firearms on record")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("empty_text", "Close this card and inspect a bag or a person again.")) +
+        "</p></div>";
+      return;
+    }
+    el.innerHTML = st.weapons.map(gunHtml).join("");
+  }
+
+  function keys(parts) {
+    var s = '<span class="keys">';
+    parts.forEach(function (p) { s += "<span><kbd>" + AUI.esc(p[0]) + "</kbd> " + AUI.esc(p[1]) + "</span>"; });
+    return s + "</span>";
+  }
+
+  function intactCount() {
+    var n = 0;
+    st.weapons.forEach(function (w) {
+      safeArray(w && w.plates).forEach(function (p) {
+        if (normStatus(p && p.status) === "intact" && p.serial) n++;
+      });
+    });
+    return n;
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Reading the serials...")) + "</span>";
+      return;
+    }
+    var line;
+    if (!st.weapons.length) {
+      line = "";
+    } else if (st.ghosts > 0) {
+      line = AUI.trf("summary", "%s firearms - %s with the serial obliterated", st.weapons.length, st.ghosts);
+    } else {
+      line = AUI.tr("all_clean", "Every serial is intact and on the registry.");
+    }
+    var hint = st.weapons.length
+      ? keys([["C", AUI.tr("key_copy", "copy serial")], ["Esc", AUI.tr("key_close", "close")]])
+      : (AUI.compact() ? "" : keys([["Esc", AUI.tr("key_close", "close")]]));
+    info.innerHTML = (line ? '<span class="pf-line">' + AUI.esc(line) + "</span>" : "") +
+      (AUI.compact() ? "" : hint);
+  }
+
+  function paint() {
+    paintStatic();
+    paintFacts();
+    paintBody();
+    paintFooter();
+  }
+
+  function recentToast(text) {
+    var now = Date.now();
+    if (text === st.lastToast && now - st.lastToastAt < 1200) return true;
+    st.lastToast = text;
+    st.lastToastAt = now;
+    return false;
+  }
+
+  function applyOpen(d) {
+    st.mode = d && d.mode === "self" ? "self" : "target";
+    st.subject = safeText(d && d.subject);
+    st.subject_char = d && d.subject_char != null ? Number(d.subject_char) : null;
+    st.officer = safeText(d && d.officer);
+    st.dept = safeText(d && d.dept);
+    st.color_hex = safeText(d && d.color_hex) || st.color_hex;
+    st.at = Number(d && d.at) || 0;
+    st.ghosts = Math.max(0, Math.floor(Number(d && d.ghosts) || 0));
+    st.weapons = safeArray(d && d.weapons);
+    st.loading = false;
+    paint();
+    if (d && d.toast && !recentToast(d.toast)) AUI.toast($("toasts"), d.toast, d.toast_tone || "ok");
+  }
+
+  AUI.onMessage("rp_forensics", function (d) {
+    if (d && d.op === "close") return;
+    applyOpen(d);
+  });
+
+  function serialsOf(w) {
+    var out = [];
+    safeArray(w && w.plates).forEach(function (p) {
+      if (normStatus(p && p.status) === "intact" && p.serial) out.push(safeText(p.serial));
+    });
+    return out;
+  }
+
+  function copyText(text, done) {
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      ta.remove();
+      done(ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+      return;
+    }
+    fallback();
+  }
+
+  function copyGun(idx) {
+    var w = st.weapons[idx];
+    var list = serialsOf(w);
+    if (!list.length) return;
+    copyText(list.join(", "), function (ok) {
+      AUI.toast($("toasts"), ok ? AUI.tr("copied", "Serial copied.")
+        : AUI.tr("copy_failed", "Couldn't copy. Read it off the card."), ok ? "ok" : "warn");
+    });
+  }
+
+  function copyFirst() {
+    for (var i = 0; i < st.weapons.length; i++) {
+      if (serialsOf(st.weapons[i]).length) { copyGun(i); return; }
+    }
+  }
+
+  function requestClose() {
+    AUI.rpc("rp.factions.forensics.close", {});
+  }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose" || b.id === "btnCloseFoot") { requestClose(); return; }
+    if (b.dataset.copy != null) copyGun(Number(b.dataset.copy));
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      requestClose();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "c" || e.key === "C") { e.preventDefault(); copyFirst(); }
+  }, true);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

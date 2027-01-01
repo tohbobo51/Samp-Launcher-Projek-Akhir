@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.biz.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showroom</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--side { --owner: #8b3038; }
+  .dealer-bar { padding-inline: var(--s-3); }
+  .dealer-bar .field { flex: 1; min-width: 0; }
+  .dealer-bar .meter { min-width: 0; }
+  .fleet-bar {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    padding: var(--s-2) var(--s-3);
+    border-bottom: 1px solid var(--line);
+    background: var(--ink-1);
+  }
+  .fleet-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+    font-size: var(--fs-cap);
+    color: var(--text-2);
+  }
+  .fleet-meta .num { font-weight: 600; color: var(--text); }
+  .fleet-meta .cash { color: var(--cash); }
+  .row.is-off .row-meta { color: var(--text-3); }
+  .row.is-off .row-media { opacity: 0.55; }
+  .paint {
+    flex: none;
+    padding: var(--s-2) var(--s-3);
+    border-top: 1px solid var(--line);
+  }
+  .paint.paint--step {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--s-3) var(--s-4) var(--s-4);
+    border-top: 0;
+  }
+  .paint .section-title { margin: 0 0 var(--s-2); }
+  .paint.paint--step .wells { margin-bottom: var(--s-2); }
+  html[data-compact] .dealer-bar { display: none; }
+  html[data-compact] .fleet-bar { padding: var(--s-1) var(--s-2); gap: var(--s-1); }
+  html[data-compact] .paint:not(.paint--step) { display: none; }
+  html[data-compact] .paint.paint--step { padding: var(--s-2) var(--s-3); }
+  html[data-compact] .list { padding: var(--s-1); }
+  html[data-compact] .row { min-height: var(--ctl); padding: var(--s-1) var(--s-2); }
+  html[data-compact] .swatches { --cols: 4; }
+  html[data-compact] .swatch { min-width: var(--ctl); }
+  html[data-compact] .swatch .swatch-chip { min-width: var(--ctl); min-height: var(--ctl); width: 100%; }
+  html[data-compact] .swatch-name { display: block; white-space: normal; overflow: visible; }
+  html[data-compact] .well-label { white-space: normal; overflow: visible; }
+  html[data-compact] .pf-line { white-space: normal; overflow: visible; text-overflow: unset; }
+  html[data-compact] .pf-actions .btn--primary { min-width: 0; }
+</style>
+</head>
+<body>
+<div class="stage stage--side">
+  <section class="panel panel--side" role="dialog" aria-modal="true" aria-labelledby="dealTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow"></p>
+        <h1 class="ph-title" id="dealTitle"></h1>
+      </div>
+      <div class="ph-meters">
+        <div class="meter">
+          <span class="meter-label" id="lblCash">Cash</span>
+          <span class="meter-value num cash" id="mCash"></span>
+        </div>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div class="fleet-bar" id="fleetBar" hidden>
+          <div class="seg seg--fill" id="buyForSeg" role="group" aria-label="Purchase for">
+            <button type="button" data-buyfor="personal" aria-pressed="true" id="btnForPersonal">Personal</button>
+            <button type="button" data-buyfor="org" aria-pressed="false" id="btnForCompany">
+              <span id="lblForCompany">Company Fleet</span>
+              <span class="seg-n" id="segFleetN"></span>
+            </button>
+          </div>
+          <div class="fleet-meta" id="fleetMeta">
+            <span id="fleetMetaCount"></span>
+            <span id="fleetMetaBank"></span>
+          </div>
+        </div>
+        <div class="toolbar dealer-bar">
+          <label class="field">
+            <span id="icoSearch"></span>
+            <input id="find" type="text" placeholder="" autocomplete="off">
+            <button type="button" class="btn-icon" id="findClear" aria-label="Clear search" hidden></button>
+          </label>
+          <div class="meter" id="ownedMeter">
+            <span class="meter-label" id="lblOwned">Owned</span>
+            <span class="meter-value num" id="mOwned"></span>
+          </div>
+        </div>
+        <div class="scroll" id="list"></div>
+        <div class="paint" id="paint">
+          <div id="paintHead"></div>
+          <div class="wells" id="wells" role="group" aria-label="Paint slot"></div>
+          <div class="swatches" id="swatches" role="listbox" aria-label="Colours"></div>
+        </div>
+      </main>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn" id="btnPaint" hidden>Paint</button>
+        <button type="button" class="btn btn--primary btn--lg" id="btnBuy"></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var PALETTE = [
+    { rgb: 0xF5F5F5, key: "color_white", fallback: "White" },
+    { rgb: 0xA5A9A7, key: "color_silver", fallback: "Silver" },
+    { rgb: 0x5B5D5E, key: "color_gunmetal", fallback: "Gunmetal" },
+    { rgb: 0x111111, key: "color_black", fallback: "Black" },
+    { rgb: 0x840410, key: "color_cherry", fallback: "Cherry red" },
+    { rgb: 0x5D1B20, key: "color_maroon", fallback: "Maroon" },
+    { rgb: 0x1B376D, key: "color_navy", fallback: "Navy" },
+    { rgb: 0x2A77A1, key: "color_blue", fallback: "Blue" },
+    { rgb: 0x335F3F, key: "color_racing", fallback: "Racing green" },
+    { rgb: 0xF2E6C9, key: "color_cream", fallback: "Cream" },
+    { rgb: 0x9C8D71, key: "color_sand", fallback: "Sand" },
+    { rgb: 0x4D322F, key: "color_brown", fallback: "Brown" },
+    { rgb: 0xD78E10, key: "color_amber", fallback: "Amber" },
+    { rgb: 0xFFD200, key: "color_yellow", fallback: "Yellow" },
+    { rgb: 0x00A3A1, key: "color_teal", fallback: "Teal" }
+  ];
+  var byRgb = {};
+  PALETTE.forEach(function (p) { byRgb[p.rgb] = p; });
+
+  var st = {
+    cars: [],
+    cash: 0,
+    sel: 0,
+    slot: 1,
+    c1: 0,
+    c2: 0,
+    colors: [],
+    owned: 0,
+    cap: 2,
+    orgFleet: null,
+    buyFor: "personal",
+    find: "",
+    loading: true,
+    busy: false,
+    paintOpen: false,
+    justBought: 0,
+    title: "",
+    name: "",
+    opened: false
+  };
+
+  function close() {
+    AUI.rpc("rp.biz.close", {});
+  }
+  function sendAction(action, extra) {
+    var payload = { action: action };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
+    AUI.rpc("rp.biz.action", payload);
+  }
+  function asCars(v) {
+    if (Array.isArray(v)) return v;
+    if (!v || typeof v !== "object") return [];
+    var keys = Object.keys(v);
+    keys.sort(function (a, b) { return Number(a) - Number(b); });
+    var out = [];
+    for (var i = 0; i < keys.length; i++) {
+      var row = v[keys[i]];
+      if (row && typeof row === "object") out.push(row);
+    }
+    return out;
+  }
+  function asNums(v) {
+    if (!v || typeof v !== "object") return [];
+    var src = v;
+    if (!Array.isArray(v)) {
+      var keys = Object.keys(v);
+      keys.sort(function (a, b) { return Number(a) - Number(b); });
+      src = [];
+      for (var k = 0; k < keys.length; k++) src.push(v[keys[k]]);
+    }
+    var out = [];
+    for (var i = 0; i < src.length; i++) {
+      var n = Number(src[i]);
+      if (isFinite(n)) out.push(Math.floor(n));
+    }
+    return out;
+  }
+  function hex(n) {
+    n = Math.floor(Number(n) || 0);
+    if (n < 0) n = 0;
+    n = n % 16777216;
+    var s = n.toString(16).toUpperCase();
+    while (s.length < 6) s = "0" + s;
+    return "#" + s;
+  }
+  function colorName(rgb) {
+    var p = byRgb[rgb];
+    if (p) return AUI.tr(p.key, p.fallback);
+    return AUI.tr("dealer_paint_fallback", "Paint");
+  }
+  function livePalette() {
+    if (!st.colors.length) return PALETTE;
+    var out = [];
+    for (var i = 0; i < st.colors.length; i++) {
+      var rgb = Math.floor(Number(st.colors[i]) || 0);
+      out.push(byRgb[rgb] || { rgb: rgb, key: "", fallback: colorName(rgb) });
+    }
+    return out;
+  }
+  function carName(c) {
+    var n = c && c.name;
+    if (n && String(n) !== "" && String(n) !== ("#" + c.model) && !/^id\s+\d+$/i.test(String(n))) return n;
+    return AUI.tr("dealer_unknown", "Unknown car");
+  }
+  function carByModel(model) {
+    var list = st.cars || [];
+    for (var i = 0; i < list.length; i++) if (Number(list[i].model) === Number(model)) return list[i];
+    return null;
+  }
+  function catalogIdx(model) {
+    var list = st.cars || [];
+    for (var i = 0; i < list.length; i++) if (Number(list[i].model) === Number(model)) return i + 1;
+    return 1;
+  }
+  function filtered() {
+    var q = st.find.trim().toLowerCase();
+    if (!q) return st.cars || [];
+    return (st.cars || []).filter(function (c) {
+      return carName(c).toLowerCase().indexOf(q) !== -1;
+    });
+  }
+  function current() {
+    return carByModel(st.sel) || (st.cars && st.cars[0]) || null;
+  }
+  function lotNames() {
+    var names = [];
+    (st.cars || []).forEach(function (c) { names.push(carName(c)); });
+    return names.join(", ");
+  }
+  function canBuyOrg() {
+    return !!(st.orgFleet && st.orgFleet.can_buy && st.orgFleet.org_id > 0);
+  }
+  function isOrgMode() {
+    return st.buyFor === "org" && canBuyOrg();
+  }
+  function orgBankKnown() {
+    return !!(st.orgFleet && st.orgFleet.bank_cents != null && isFinite(Number(st.orgFleet.bank_cents)));
+  }
+  function whyBuy(cur) {
+    if (!cur) return AUI.tr("dealer_pick", "Pick a car. You see it on the podium.");
+    if (isOrgMode()) {
+      if (st.orgFleet.count >= st.orgFleet.cap) {
+        return AUI.trf("dealer_why_fleet_cap", "Your company fleet is full (%s vehicles max).", st.orgFleet.cap);
+      }
+      if (orgBankKnown() && st.orgFleet.bank_cents < cur.cents) {
+        return AUI.trf("dealer_why_org_short", "Company Bank needs %s more.", AUI.money(cur.cents - st.orgFleet.bank_cents));
+      }
+      return "";
+    }
+    if (st.owned >= st.cap) return AUI.trf("dealer_why_cap", "You already own %s vehicles.", st.cap);
+    if (st.cash < cur.cents) return AUI.trf("dealer_why_short", "You’re %s short.", AUI.money(cur.cents - st.cash));
+    return "";
+  }
+  function canBuy(cur) {
+    return !!(cur && !st.loading && !st.busy && !whyBuy(cur));
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("car-front");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    var ico = $("icoSearch");
+    if (ico && ico.tagName !== "svg") ico.outerHTML = AUI.icon("search", "i--sm");
+    $("findClear").innerHTML = AUI.icon("x", "i--sm");
+    $("findClear").setAttribute("aria-label", AUI.tr("dealer_search_clear", "Clear search"));
+    $("buyForSeg").setAttribute("aria-label", AUI.tr("dealer_buy_for_aria", "Purchase for"));
+    $("btnForPersonal").textContent = AUI.tr("dealer_for_personal", "Personal");
+    $("lblForCompany").textContent = AUI.tr("dealer_for_company", "Company Fleet");
+    $("find").setAttribute("aria-label", AUI.tr("dealer_search_aria", "Search"));
+    $("btnPaint").textContent = AUI.tr("dealer_paint", "Paint");
+    $("wells").setAttribute("aria-label", AUI.tr("dealer_paint", "Paint"));
+    $("swatches").setAttribute("aria-label", AUI.tr("dealer_colours", "Colours"));
+    document.title = AUI.tr("dealer_title", "Showroom");
+  }
+
+  function paintHead() {
+    $("eyebrow").textContent = st.name || AUI.tr("dealer_eyebrow", "Car dealer · cash only");
+    $("dealTitle").textContent = st.title || AUI.tr("dealer_title", "Showroom");
+    $("find").placeholder = st.loading
+      ? AUI.tr("dealer_search_aria", "Search")
+      : AUI.trf("dealer_search_ph", "Search %d cars", (st.cars || []).length);
+    var field = $("find") && $("find").closest ? $("find").closest(".field") : null;
+    if (field) field.hidden = !!st.paintOpen;
+    $("find").disabled = !!st.paintOpen;
+  }
+
+  function paintFleetBar() {
+    var bar = $("fleetBar");
+    var show = canBuyOrg() && !st.loading;
+    bar.hidden = !show;
+    if (!show) return;
+    var orgOn = isOrgMode();
+    $("btnForPersonal").setAttribute("aria-pressed", orgOn ? "false" : "true");
+    $("btnForCompany").setAttribute("aria-pressed", orgOn ? "true" : "false");
+    $("btnForPersonal").disabled = st.busy;
+    $("btnForCompany").disabled = st.busy;
+    var ratio = st.orgFleet.count + "/" + st.orgFleet.cap;
+    $("segFleetN").textContent = ratio;
+    $("fleetMetaCount").innerHTML = AUI.esc(AUI.tr("dealer_fleet", "Fleet")) +
+      ' <span class="num">' + AUI.esc(ratio) + "</span>";
+    var bankText = orgBankKnown()
+      ? AUI.money(st.orgFleet.bank_cents)
+      : AUI.tr("dealer_org_bank_unknown", "Unknown");
+    $("fleetMetaBank").innerHTML = AUI.esc(AUI.tr("dealer_org_bank", "Company Bank")) +
+      ' <span class="num' + (orgBankKnown() ? " cash" : "") + '">' + AUI.esc(bankText) + "</span>";
+  }
+
+  function paintMeters() {
+    var orgOn = isOrgMode();
+    $("lblCash").textContent = orgOn
+      ? AUI.tr("dealer_org_bank", "Company Bank")
+      : AUI.tr("meter_cash", "Cash");
+    $("lblOwned").textContent = orgOn
+      ? AUI.tr("dealer_fleet", "Fleet")
+      : AUI.tr("dealer_owned", "Owned");
+    if (!st.opened || st.loading) {
+      $("mCash").textContent = "—";
+      $("mOwned").textContent = "—";
+      return;
+    }
+    if (orgOn) {
+      $("mCash").textContent = orgBankKnown()
+        ? AUI.money(st.orgFleet.bank_cents)
+        : AUI.tr("dealer_org_bank_unknown", "Unknown");
+      $("mOwned").textContent = st.orgFleet.count + " / " + st.orgFleet.cap;
+      return;
+    }
+    $("mCash").textContent = AUI.money(st.cash);
+    $("mOwned").textContent = st.owned + " / " + st.cap;
+  }
+
+  function rowHtml(c) {
+    var on = Number(c.model) === Number(st.sel);
+    var short = isOrgMode()
+      ? (orgBankKnown() && st.orgFleet.bank_cents < c.cents)
+      : (st.cash < c.cents);
+    var seats = Math.floor(Number(c.seats) || 0);
+    var speed = Math.floor(Number(c.speed) || 0);
+    var trunk = Math.floor(Number(c.trunk) || 0);
+    return '<button type="button" class="row' + (short ? " is-off" : "") + '" data-model="' + c.model +
+      '" role="option" aria-selected="' + on + '">' +
+      '<div class="row-media">' + AUI.icon("car-front") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(carName(c)) + "</span>" +
+      '<div class="row-meta row-meta--wrap">' +
+      "<span>" + AUI.esc(AUI.trf("dealer_seats", "%d seats", seats)) + "</span>" +
+      "<span>" + AUI.esc(AUI.trf("dealer_speed", "%d km/h", speed)) + "</span>" +
+      "<span>" + AUI.esc(AUI.trf("dealer_trunk", "%d kg trunk", trunk)) + "</span></div></div>" +
+      '<div class="row-value">' + AUI.money(c.cents) + "</div></button>";
+  }
+
+  function paintList() {
+    var el = $("list");
+    if (st.loading) {
+      var sk = "";
+      for (var i = 0; i < 5; i++) {
+        sk += '<div class="row"><div class="row-media skel"></div><div class="row-body">' +
+          '<div class="skel" style="height:.9rem;width:' + (42 + i * 6) + '%"></div></div>' +
+          '<div class="skel" style="width:4.5rem;height:1rem"></div></div>';
+      }
+      el.innerHTML = '<div class="list">' + sk + "</div>";
+      return;
+    }
+    var list = filtered();
+    if (!list.length) {
+      var q = st.find.trim();
+      if (q) {
+        el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("car-front") +
+          "</div><p class=\"empty-title\">" + AUI.esc(AUI.trf("dealer_empty_title", "Nothing called “%s” here", q)) + "</p>" +
+          "<p class=\"empty-text\">" + AUI.esc(AUI.trf("dealer_empty_text", "This lot sells %s.", lotNames())) + "</p>" +
+          '<div class="empty-actions"><button type="button" class="btn" data-clearfind>' +
+          AUI.esc(AUI.tr("dealer_search_clear", "Clear search")) + "</button></div></div>";
+      } else {
+        el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("car-front") +
+          "</div><p class=\"empty-title\">" + AUI.esc(AUI.tr("dealer_no_cars", "Nothing on the lot right now. Come back later.")) +
+          "</p></div>";
+      }
+      return;
+    }
+    el.innerHTML = '<div class="list" role="listbox" aria-label="' + AUI.esc(AUI.tr("dealer_showroom_aria", "Showroom")) + '">' +
+      list.map(rowHtml).join("") + "</div>";
+    requestAnimationFrame(function () {
+      var on = el.querySelector('[aria-selected="true"]');
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  function paintPaint() {
+    var host = $("paint"), list = $("list"), head = $("paintHead"), chips = $("swatches");
+    if (st.loading) {
+      host.classList.remove("paint--step");
+      list.hidden = false;
+      head.innerHTML = "";
+      $("wells").innerHTML =
+        '<div class="well"><span class="swatch-chip skel"></span><span class="skel" style="height:.7rem;width:4rem"></span></div>' +
+        '<div class="well"><span class="swatch-chip skel"></span><span class="skel" style="height:.7rem;width:5rem"></span></div>';
+      chips.hidden = true;
+      chips.innerHTML = "";
+      host.hidden = false;
+      return;
+    }
+    host.hidden = false;
+    host.classList.toggle("paint--step", st.paintOpen);
+    list.hidden = !!st.paintOpen;
+    if (st.paintOpen) {
+      head.innerHTML = '<div class="section-title">' + AUI.esc(AUI.tr("dealer_paint", "Paint")) +
+        '<button type="button" class="btn btn--sm" data-paintback>' + AUI.esc(AUI.tr("dealer_cars_back", "Cars")) +
+        "</button></div>";
+    } else {
+      head.innerHTML = '<div class="section-title">' + AUI.esc(AUI.tr("dealer_paint", "Paint")) +
+        '<button type="button" class="btn btn--sm" data-paintmore>' + AUI.esc(AUI.tr("dealer_more_colours", "More colours")) +
+        "</button></div>";
+    }
+    $("wells").innerHTML =
+      '<button type="button" class="well" data-slot="1" aria-pressed="' + (st.slot === 1) + '" aria-label="' +
+        AUI.esc(AUI.trf("dealer_primary_name", "Primary · %s", colorName(st.c1))) + '">' +
+        '<span class="swatch-chip" style="--c:' + hex(st.c1) + '"></span>' +
+        '<span class="well-label">' + AUI.esc(AUI.trf("dealer_primary_name", "Primary · %s", colorName(st.c1))) +
+        "</span></button>" +
+      '<button type="button" class="well" data-slot="2" aria-pressed="' + (st.slot === 2) + '" aria-label="' +
+        AUI.esc(AUI.trf("dealer_secondary_name", "Secondary · %s", colorName(st.c2))) + '">' +
+        '<span class="swatch-chip" style="--c:' + hex(st.c2) + '"></span>' +
+        '<span class="well-label">' + AUI.esc(AUI.trf("dealer_secondary_name", "Secondary · %s", colorName(st.c2))) +
+        "</span></button>";
+    chips.hidden = !st.paintOpen;
+    if (!st.paintOpen) { chips.innerHTML = ""; return; }
+    var curSlot = st.slot === 2 ? st.c2 : st.c1;
+    chips.innerHTML = livePalette().map(function (p) {
+      var on = p.rgb === curSlot;
+      var lab = p.key ? AUI.tr(p.key, p.fallback) : (p.fallback || colorName(p.rgb));
+      return '<button type="button" class="swatch" data-rgb="' + p.rgb +
+        '" aria-label="' + AUI.esc(lab) + '" aria-pressed="' + on + '"' +
+        (st.busy ? " disabled" : "") + ' style="--c:' + hex(p.rgb) + '">' +
+        '<span class="swatch-chip"></span>' +
+        '<span class="swatch-name">' + AUI.esc(lab) + "</span></button>";
+    }).join("");
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo"), buy = $("btnBuy"), cur = current();
+    var paintBtn = $("btnPaint");
+    AUI.hold(buy, "quick", doBuy);
+    paintBtn.hidden = !AUI.compact() || !!st.paintOpen || st.loading;
+    paintBtn.disabled = st.busy;
+    if (st.loading) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("dealer_loading", "Loading the lot…")) + "</span>";
+      buy.textContent = AUI.tr("dealer_buy", "Buy");
+      buy.disabled = true;
+      buy.classList.remove("is-busy");
+      return;
+    }
+    if (!cur) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("dealer_pick", "Pick a car. You see it on the podium.")) + "</span>";
+      buy.textContent = AUI.tr("dealer_buy", "Buy");
+      buy.disabled = true;
+      return;
+    }
+    var why = whyBuy(cur);
+    var orgOn = isOrgMode();
+    var again = !orgOn && st.justBought && Number(cur.model) === Number(st.justBought);
+    var cents = AUI.money(cur.cents);
+    if (orgOn) {
+      buy.innerHTML = AUI.esc(AUI.trf("dealer_buy_fleet_name", "Buy Fleet · %s", cents));
+    } else {
+      buy.innerHTML = again
+        ? AUI.esc(AUI.trf("dealer_buy_another", "Buy another · %s", cents))
+        : AUI.esc(AUI.trf("dealer_buy_name", "Buy %s · %s", carName(cur), cents));
+    }
+    buy.disabled = !!why || st.busy;
+    buy.classList.toggle("is-busy", st.busy);
+    if (why) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+      return;
+    }
+    // The slot wells right above already name the paint colours, and with two
+    // colours the line is too long for the footer. State only what is new.
+    var happen = (orgOn && !orgBankKnown())
+      ? AUI.esc(AUI.tr("dealer_org_bank_check", "Company Bank balance is checked when you pay."))
+      : (again ? "" : AUI.esc(AUI.tr("dealer_parks", "Parks outside.")));
+    if (AUI.compact()) {
+      var owned = orgOn
+        ? AUI.esc(AUI.tr("dealer_fleet", "Fleet") + " " + st.orgFleet.count + "/" + st.orgFleet.cap + ".")
+        : AUI.esc(AUI.trf("dealer_owned_of", "%s of %s.", st.owned, st.cap));
+      happen = happen ? owned + " " + happen : owned;
+    }
+    info.innerHTML = '<span class="pf-line">' + happen + "</span>" +
+      '<span class="keys"><span><kbd>↑</kbd><kbd>↓</kbd> ' + AUI.esc(AUI.tr("dealer_key_browse", "browse")) +
+      "</span><span><kbd>Enter</kbd> " + AUI.esc(AUI.tr("dealer_key_buy", "hold to buy")) + "</span></span>";
+  }
+
+  function paint() {
+    $("findClear").hidden = !st.find;
+    if ($("find") && $("find").value !== st.find) $("find").value = st.find;
+    paintHead();
+    paintFleetBar();
+    paintMeters();
+    paintList();
+    paintPaint();
+    paintFooter();
+  }
+
+  function select(model) {
+    if (st.loading || st.busy) return;
+    st.sel = Number(model) || st.sel;
+    paint();
+    sendAction("dealer_preview", { idx: catalogIdx(st.sel) });
+  }
+
+  function step(dir) {
+    var list = filtered();
+    if (!list.length || st.loading || st.busy) return;
+    var i = 0;
+    for (var n = 0; n < list.length; n++) if (Number(list[n].model) === Number(st.sel)) i = n;
+    i = (i + dir + list.length) % list.length;
+    select(list[i].model);
+  }
+
+  function doBuy() {
+    var cur = current();
+    if (!canBuy(cur)) return;
+    st.busy = true;
+    paint();
+    if (isOrgMode()) {
+      sendAction("dealer_buy", {
+        model: cur.model,
+        buy_for: "org",
+        org_id: st.orgFleet.org_id
+      });
+      return;
+    }
+    sendAction("dealer_buy", { model: cur.model });
+  }
+
+  function apply(d) {
+    st.busy = !!(d && d.busy);
+    st.loading = !!(d && d.loading);
+    if (d.title) st.title = d.title;
+    if (d.name) st.name = d.name;
+    if (d.cars != null) st.cars = asCars(d.cars);
+    if (d.cash != null) st.cash = Number(d.cash) || 0;
+    if (d.owned != null) st.owned = Math.floor(Number(d.owned) || 0);
+    if (d.owned_count != null) st.owned = Math.floor(Number(d.owned_count) || 0);
+    if (d.cap != null) st.cap = Math.floor(Number(d.cap) || 2);
+    if (Object.prototype.hasOwnProperty.call(d, "org_fleet") || d.op === "dealer_open") {
+      var f = d.org_fleet;
+      if (f && typeof f === "object" && f.can_buy && Math.floor(Number(f.org_id) || 0) > 0) {
+        var fCount = f.count != null ? f.count : f.owned;
+        var fBank = f.bank_cents;
+        st.orgFleet = {
+          org_id: Math.floor(Number(f.org_id) || 0),
+          can_buy: true,
+          count: Math.floor(Number(fCount) || 0),
+          cap: Math.floor(Number(f.cap) || 3),
+          bank_cents: (fBank != null && isFinite(Number(fBank))) ? Math.floor(Number(fBank)) : null
+        };
+      } else {
+        st.orgFleet = null;
+        st.buyFor = "personal";
+      }
+    }
+    if (d.just_bought != null) st.justBought = Math.floor(Number(d.just_bought) || 0);
+    if (d.model != null) st.sel = Number(d.model) || st.sel;
+    if (d.idx != null && (!d.model || !carByModel(d.model))) {
+      var i = Math.floor(Number(d.idx) || 1) - 1;
+      if (st.cars[i]) st.sel = st.cars[i].model;
+    }
+    if (!st.sel && st.cars[0]) st.sel = st.cars[0].model;
+    if (d.colors != null) st.colors = asNums(d.colors);
+    if (d.c1 != null) st.c1 = Math.floor(Number(d.c1) || 0);
+    if (d.c2 != null) st.c2 = Math.floor(Number(d.c2) || 0);
+    st.opened = true;
+    paintStatic();
+    paint();
+    if (d.ok && (d.result || d.body)) {
+      var cur = current();
+      AUI.toast($("toasts"), AUI.trf("dealer_toast_bought", "Bought %s — it’s on the lot", cur ? carName(cur) : ""), "ok");
+    } else if (d.body && !d.ok) {
+      AUI.toast($("toasts"), String(d.body), "danger");
+    }
+  }
+
+  AUI.onMessage("rp_biz", function (data) {
+    if (data.op === "close") {
+      st.loading = false;
+      st.opened = false;
+      st.busy = false;
+      st.paintOpen = false;
+      st.orgFleet = null;
+      st.buyFor = "personal";
+      return;
+    }
+    if (data.kind === "dealer" || data.op === "dealer_open") apply(data);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "btnPaint") { st.paintOpen = true; paint(); return; }
+    if (b.dataset.buyfor) {
+      if (st.busy || st.loading) return;
+      var mode = b.dataset.buyfor === "org" && canBuyOrg() ? "org" : "personal";
+      if (mode !== st.buyFor) {
+        st.buyFor = mode;
+        paint();
+      }
+      return;
+    }
+    if (b.id === "findClear" || b.hasAttribute("data-clearfind")) { st.find = ""; paint(); return; }
+    if (b.hasAttribute("data-paintback")) { st.paintOpen = false; paint(); return; }
+    if (b.hasAttribute("data-paintmore")) { st.paintOpen = true; paint(); return; }
+    if (b.dataset.slot) {
+      st.slot = Number(b.dataset.slot) === 2 ? 2 : 1;
+      st.paintOpen = true;
+      paint();
+      return;
+    }
+    if (b.dataset.rgb) {
+      if (st.busy || st.loading) return;
+      var rgb = Math.floor(Number(b.dataset.rgb) || 0);
+      if (st.slot === 2) st.c2 = rgb; else st.c1 = rgb;
+      paint();
+      sendAction("dealer_color", { slot: st.slot, rgb: rgb });
+      return;
+    }
+    if (b.dataset.model) { select(b.dataset.model); }
+  });
+
+  $("find").addEventListener("input", function () { st.find = this.value; paint(); });
+  $("find").addEventListener("focus", function () { AUI.typing(); });
+
+  window.addEventListener("keydown", function (e) {
+    var typing = AUI.typing();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (st.paintOpen) { st.paintOpen = false; paint(); return; }
+      if (st.find) { st.find = ""; paint(); $("find").blur(); return; }
+      close();
+      return;
+    }
+    if (typing) return;
+    if (e.key === "/") { e.preventDefault(); if ($("find") && !AUI.compact()) $("find").focus(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); step(1); return; }
+    if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); step(-1); return; }
+  }, true);
+
+  window.addEventListener("resize", function () {
+    if (st.opened) paintFooter();
+  });
+
+  AUI.holdKey("Enter", function () { return $("btnBuy"); });
+  paintStatic();
+  paint();
+  AUI.post({ event: "ui_message", name: "rp.biz.ready", payload: "" });
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

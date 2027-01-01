@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creator Studio HUD</title>
+<style>
+  :root {
+    --fg: #f4ecdd;
+    --dim: rgba(244, 236, 221, .72);
+    --faint: rgba(244, 236, 221, .42);
+    --accent: #ff9b21;
+    --bg: rgba(14, 13, 12, .72);
+    --line: rgba(255, 235, 200, .16);
+    --display: "Bahnschrift", "Bahnschrift SemiCondensed", "Oswald", "Roboto Condensed", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  /* Same scale as aurion.css: rem follows the window height. */
+  html { font-size: clamp(16px, calc(100vh / 45), 24px); }
+  html, body {
+    width: 100%; height: 100%; margin: 0; padding: 0;
+    background: transparent; color: var(--fg);
+    font: 500 12px/1.25 "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none; -webkit-user-select: none;
+  }
+
+  #root { position: fixed; inset: 0; display: none; }
+  #root.on { display: block; }
+
+  /* ---- 2.39:1 Cinema Letterbox (stays in Clean Mode) ---- */
+  .cinema-bar {
+    position: fixed; left: 0; right: 0; height: 12.2vh;
+    background: #000; display: none; z-index: 2;
+  }
+  .cinema-bar.top { top: 0; }
+  .cinema-bar.bot { bottom: 0; }
+  #root.frame-cinema .cinema-bar { display: block; }
+
+  /* ---- 9:16 Vertical TikTok/Reels Safe-Zone Guide (hides in Clean Mode) ---- */
+  #vframe {
+    position: fixed; inset: 0; display: none; z-index: 1;
+  }
+  #root.frame-vertical:not(.clean) #vframe { display: block; }
+  .v-mask {
+    position: fixed; top: 0; bottom: 0;
+    width: max(0px, calc((100vw - 56.25vh) / 2));
+    background: rgba(8, 8, 8, .58);
+  }
+  .v-mask.left  { left: 0;  border-right: 1px solid rgba(255, 155, 33, .45); }
+  .v-mask.right { right: 0; border-left:  1px solid rgba(255, 155, 33, .45); }
+  .v-safe {
+    position: fixed; top: 8vh; bottom: 18vh;
+    left: 50%; transform: translateX(-50%);
+    width: min(100vw, 56.25vh);
+    border-top: 1px dashed rgba(255, 255, 255, .22);
+    border-bottom: 1px dashed rgba(255, 255, 255, .22);
+  }
+  .v-safe::after {
+    content: "9:16 SAFE ZONE";
+    position: absolute; top: 6px; left: 8px;
+    font: 600 10px/1 var(--display); letter-spacing: .12em;
+    color: rgba(255, 155, 33, .78);
+  }
+
+  /* ---- Composition Grids (hide in Clean Mode) ---- */
+  #grid-thirds, #grid-center {
+    position: fixed; inset: 0; display: none; z-index: 1;
+  }
+  #root.grid-thirds:not(.clean) #grid-thirds { display: block; }
+  #root.grid-center:not(.clean) #grid-center { display: block; }
+  .g-h, .g-v { position: absolute; background: rgba(255, 255, 255, .18); }
+  .g-h { left: 0; right: 0; height: 1px; }
+  .g-v { top: 0; bottom: 0; width: 1px; }
+  .g-h1 { top: 33.333%; } .g-h2 { top: 66.666%; }
+  .g-v1 { left: 33.333%; } .g-v2 { left: 66.666%; }
+
+  .c-mark {
+    position: fixed; left: 50%; top: 50%; width: 22px; height: 22px;
+    transform: translate(-50%, -50%);
+  }
+  .c-mark::before, .c-mark::after {
+    content: ""; position: absolute; background: rgba(255, 255, 255, .42);
+  }
+  .c-mark::before { left: 50%; top: 0; width: 1px; height: 22px; transform: translateX(-50%); }
+  .c-mark::after  { top: 50%; left: 0; height: 1px; width: 22px; transform: translateY(-50%); }
+
+  /* ---- AurionRP Watermark (ON by default, stays in Clean Mode) ---- */
+  #watermark {
+    position: fixed;
+    right: max(18px, 2vw);
+    bottom: max(16px, 2vh);
+    z-index: 4;
+    display: none;
+    align-items: center; gap: 7px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(12, 11, 10, .38);
+    border: 1px solid rgba(255, 235, 200, .14);
+    font: 600 11px/1 var(--display);
+    letter-spacing: .16em;
+    color: rgba(244, 236, 221, .78);
+    text-transform: uppercase;
+  }
+  #root.wm-on #watermark { display: flex; }
+  #root.frame-cinema #watermark { bottom: calc(12.2vh + 12px); }
+  #root.frame-vertical #watermark {
+    right: calc(max(0px, (100vw - 56.25vh) / 2) + 12px);
+  }
+  .wm-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(255, 155, 33, .65);
+  }
+
+  /* ---- Bottom-centre bar: state + the keys that work now ---- */
+  #bar {
+    position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%);
+    z-index: 5;
+    display: flex; flex-direction: column; align-items: center; gap: .5rem;
+    padding: .625rem 1rem; border-radius: .5rem;
+    background: rgba(14, 13, 12, .86);
+    border: 1px solid var(--line);
+    font-size: .875rem; white-space: nowrap;
+  }
+  #root.clean #bar, #root.touch #keys { display: none; }
+  #root.drawer #keys, #root.drawer #dot { display: none; }
+  .bar-row { display: flex; align-items: center; gap: 1rem; }
+  .bar-row b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  #state { color: var(--dim); }
+  #b-mode { font: 700 1rem/1 var(--display); color: var(--fg); }
+  #keys { color: var(--dim); }
+  #keys span { display: inline-flex; align-items: center; gap: .375rem; }
+  #keys span[hidden] { display: none; }
+  #keys kbd {
+    min-width: 1.5rem; padding: .1875rem .375rem; text-align: center;
+    border-radius: .25rem; background: rgba(255, 255, 255, .16);
+    color: var(--fg); font: 600 .8125rem/1.1 var(--display);
+  }
+
+  /* Aim point for L (lock target) */
+  #dot {
+    position: fixed; left: 50%; top: 50%; width: 6px; height: 6px;
+    margin: -3px 0 0 -3px; border-radius: 50%; z-index: 3;
+    background: rgba(255, 255, 255, .85); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
+  }
+  #root.clean #dot { display: none; }
+
+  /* ---- Countdown (center) ---- */
+  #countdown {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 8; display: none;
+    font: 700 84px/1 var(--display);
+    color: var(--accent);
+    text-shadow: 0 6px 28px rgba(0, 0, 0, .85);
+  }
+  #countdown.on { display: block; }
+
+  /* ---- Toast ---- */
+  #toast {
+    position: fixed; left: 50%; bottom: 7rem;
+    transform: translateX(-50%);
+    z-index: 7; display: none;
+    padding: .5rem 1rem; border-radius: .5rem;
+    background: rgba(14, 13, 12, .92);
+    border: 1px solid rgba(255, 155, 33, .45);
+    color: var(--fg); font-size: 1rem; font-weight: 500;
+  }
+  #toast.on { display: block; }
+  #root.clean #toast:not(.force) { display: none; }
+
+  /* ---- Touch Quick Buttons (Android) ---- */
+  #touch-bar {
+    position: fixed; right: 16px; top: 16px;
+    z-index: 6; display: none; gap: 8px;
+    pointer-events: auto;
+  }
+  #root.touch:not(.clean) #touch-bar { display: flex; }
+  .tbtn {
+    pointer-events: auto;
+    padding: 9px 14px; border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg); color: var(--fg);
+    font: 600 12px/1 var(--display); letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .tbtn[hidden] { display: none; }
+  .tbtn.primary { background: var(--accent); color: #16120c; border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="cinema-bar top"></div>
+  <div class="cinema-bar bot"></div>
+
+  <div id="vframe">
+    <div class="v-mask left"></div>
+    <div class="v-mask right"></div>
+    <div class="v-safe"></div>
+  </div>
+
+  <div id="grid-thirds">
+    <div class="g-h g-h1"></div><div class="g-h g-h2"></div>
+    <div class="g-v g-v1"></div><div class="g-v g-v2"></div>
+  </div>
+  <div id="grid-center"><div class="c-mark"></div></div>
+
+  <div id="dot"></div>
+  <div id="bar">
+    <div class="bar-row" id="state">
+      <span id="b-mode">Free camera</span>
+      <span>Lens <b id="b-lens">50 mm</b></span>
+      <span>Speed <b id="b-spd">10 m/s</b></span>
+      <span>Target <b id="b-tgt">none</b></span>
+      <span>Points <b id="b-kf">0</b></span>
+    </div>
+    <div class="bar-row" id="keys">
+      <span><kbd>Tab</kbd>Studio</span>
+      <span id="k-play" hidden><kbd>P</kbd><i id="k-play-t" style="font-style:normal"></i></span>
+      <span><kbd>K</kbd>Add point</span>
+      <span><kbd>L</kbd>Lock target</span>
+      <span><kbd>[</kbd><kbd>]</kbd>Zoom</span>
+      <span><kbd>F</kbd>Photo</span>
+      <span><kbd>H</kbd>Hide</span>
+      <span><kbd>Esc</kbd>Exit</span>
+    </div>
+  </div>
+
+  <div id="touch-bar">
+    <button class="tbtn primary" data-hit="1" onclick="send('toggle_drawer')">Studio</button>
+    <button class="tbtn" data-hit="1" onclick="send('kf_add')">Add point</button>
+    <button class="tbtn" data-hit="1" id="t-play" hidden onclick="send('play')">Play</button>
+    <button class="tbtn" data-hit="1" onclick="send('toggle_clean')">Hide</button>
+    <button class="tbtn" data-hit="1" onclick="send('exit')">Exit</button>
+  </div>
+
+  <div id="watermark"><span class="wm-dot"></span><span>AURION RP</span></div>
+  <div id="countdown">3</div>
+  <div id="toast"></div>
+</div>
+
+<script>
+function send(op, extra) {
+  var payload = Object.assign({ op: op }, extra || {});
+  try {
+    window.parent.postMessage({
+      event: "ui_message",
+      name: "rp.cinecam.cmd",
+      payload: JSON.stringify(payload)
+    }, "*");
+  } catch (e) {}
+}
+
+(function () {
+  var root = document.getElementById("root");
+  function put(id, text) { document.getElementById(id).textContent = text; }
+  var cd    = document.getElementById("countdown");
+  var toast = document.getElementById("toast");
+
+  var modeNames = { free: "Free camera", orbit: "Orbit", vehicle: "On vehicle" };
+  var playNames = { path: "Play path", repeat: "Repeat move", stop: "Stop" };
+
+  window.addEventListener("message", function (ev) {
+    var d = ev && ev.data;
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch (e) { return; } }
+    if (!d || d.type !== "rp_cinecam_hud") return;
+
+    root.classList.toggle("on", !!d.active);
+    root.classList.toggle("clean", !!d.clean);
+    root.classList.toggle("touch", !!d.is_touch);
+    root.classList.toggle("drawer", !!d.drawer);
+    toast.classList.toggle("force", !!d.toast_top);
+    root.classList.toggle("wm-on", d.watermark !== false);
+
+    root.classList.remove("frame-vertical", "frame-cinema");
+    if (d.framing === "vertical") root.classList.add("frame-vertical");
+    else if (d.framing === "cinema") root.classList.add("frame-cinema");
+
+    root.classList.remove("grid-thirds", "grid-center");
+    if (d.grid === "thirds") root.classList.add("grid-thirds");
+    else if (d.grid === "center") root.classList.add("grid-center");
+
+    put("b-mode", modeNames[d.mode] || modeNames.free);
+    put("b-lens", (d.mm || 50) + " mm");
+    put("b-spd", (Number(d.speed) || 10) + " m/s");
+    put("b-tgt", d.target && d.target !== "None" ? d.target : (d.mode === "orbit" ? "you" : "none"));
+    put("b-kf", String(Number(d.kf_count) || 0));
+    put("k-play-t", playNames[d.play] || "");
+    put("t-play", playNames[d.play] || "");
+    document.getElementById("k-play").hidden = !d.play;
+    document.getElementById("t-play").hidden = !d.play;
+
+    if (d.countdown && d.countdown > 0) {
+      cd.textContent = String(d.countdown);
+      cd.classList.add("on");
+    } else {
+      cd.classList.remove("on");
+    }
+
+    if (d.toast && d.toast !== "") {
+      toast.textContent = d.toast;
+      toast.classList.add("on");
+    } else {
+      toast.classList.remove("on");
+    }
+  });
+
+  send("ready_hud");
+})();
+</script>
+</body>
+</html>

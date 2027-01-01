@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.biz.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>24/7</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #39b26a; }
+  .basket-line { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+  .basket-line:last-child { border-bottom: 0; }
+  .basket-line .bl-body { flex: 1; min-width: 0; }
+  .basket-line .bl-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .basket-line .bl-meta { font-size: var(--fs-meta); color: var(--text-2); }
+  .basket-line .bl-total { font-weight: 600; min-width: 4rem; text-align: right; }
+  .basket-sum { margin-top: var(--s-3); }
+  .basket-sum dd.is-bad { color: var(--warn); }
+  #mobileBasket { display: none; }
+  html[data-compact] .inspector { display: none; }
+  html[data-compact] #mobileBasket { display: inline-flex; }
+  html[data-compact] .shop-toolbar { display: none; }
+  .tiles { --cols: 4; }
+  .rail-item .rail-count { margin-left: auto; }
+  .rail-list { scroll-padding-block: 0.75rem; }
+  .rail-item { scroll-margin-block: 0.5rem; }
+  .row-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--board" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+  <header class="ph">
+    <div class="ph-mark" id="mark"></div>
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="eyebrow"></p>
+      <h1 class="ph-title" id="shopTitle"></h1>
+    </div>
+    <div class="ph-meters">
+      <div class="meter">
+        <span class="meter-label" id="lblCash">Cash</span>
+        <span class="meter-value num cash" id="mCash">—</span>
+      </div>
+      <div class="meter" style="min-width:8.5rem">
+        <span class="meter-label" id="lblBag">Bag</span>
+        <span class="meter-value num" id="mBag">—</span>
+        <div class="bar" id="mBagBar"><i></i><b></b></div>
+      </div>
+    </div>
+    <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+  </header>
+
+  <div class="pbody">
+    <nav class="rail" id="railNav" aria-label="Categories">
+      <div class="rail-top">
+        <label class="field">
+          <span id="icoSearch"></span>
+          <input id="find" type="text" placeholder="Search" autocomplete="off">
+          <button type="button" class="btn-icon" id="findClear" aria-label="Clear search" hidden></button>
+        </label>
+      </div>
+      <div class="rail-list" id="rail"></div>
+    </nav>
+
+    <main class="pmain">
+      <div class="toolbar shop-toolbar">
+        <h2 class="toolbar-title" id="secTitle"></h2>
+        <span class="toolbar-count" id="secCount"></span>
+        <span class="toolbar-spacer"></span>
+        <span class="toolbar-count" id="secHint"></span>
+      </div>
+      <div class="scroll" id="content"></div>
+    </main>
+
+    <aside class="inspector" id="insp" aria-label="Basket">
+      <div class="inspector-head">
+        <h2 class="inspector-title" id="basketTitle">Basket</h2>
+        <p class="inspector-sub" id="basketSub"></p>
+      </div>
+      <div class="inspector-body" id="basket"></div>
+    </aside>
+  </div>
+
+  <footer class="pf">
+    <div class="pf-info" id="pfInfo"></div>
+    <div class="pf-actions">
+      <button type="button" class="btn btn--lg" id="mobileBasket"></button>
+      <button type="button" class="btn btn--primary btn--lg" id="btnPay"></button>
+    </div>
+  </footer>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div id="dialogHost"></div>
+</section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ITEMS_RES = "rp-items";
+
+  var CATS = [
+    { group: "essentials", id: "food", icon: "cup-soda", view: "list" },
+    { group: "essentials", id: "gear", icon: "smartphone", view: "list" },
+    { group: "wearables", id: "caps", icon: "cap", view: "tiles" },
+    { group: "wearables", id: "hats", icon: "hat", view: "tiles" },
+    { group: "wearables", id: "helmets", icon: "hard-hat", view: "tiles" },
+    { group: "wearables", id: "hair", icon: "user-round", view: "tiles" },
+    { group: "wearables", id: "glasses", icon: "glasses", view: "tiles" },
+    { group: "wearables", id: "masks", icon: "venetian-mask", view: "tiles" },
+    { group: "wearables", id: "bandanas", icon: "shirt", view: "tiles" },
+    { group: "wearables", id: "watches", icon: "watch", view: "tiles" },
+    { group: "wearables", id: "extras", icon: "sparkles", view: "tiles" }
+  ];
+  var catById = {};
+  CATS.forEach(function (c) { catById[c.id] = c; });
+
+  var st = {
+    cash: 0, bagKg: 0, bagMax: 0,
+    bag: {}, goods: [], byId: {}, goodsBuf: null,
+    cat: "food", find: "", basket: {},
+    busy: false, loading: false, opened: false,
+    title: "", subtitle: "", name: ""
+  };
+
+  function catLabel(c) {
+    return AUI.tr("cat_" + c.id, c.id);
+  }
+  function groupLabel(id) {
+    return AUI.tr("group_" + id, id === "essentials" ? "Essentials" : "Wearables");
+  }
+  function natural(a, b) {
+    return String(a.name || a.id).localeCompare(String(b.name || b.id), "en", { numeric: true });
+  }
+  function haveOf(id) {
+    var n = Number(st.bag && st.bag[id]);
+    if (isNaN(n) || n < 0) n = 0;
+    return Math.floor(n);
+  }
+  function iconRel(g) {
+    var id = g && g.id ? String(g.id) : "";
+    var rel = g && g.icon ? String(g.icon) : "";
+    if (!rel && id.indexOf("toy_") === 0) {
+      rel = "client/images/toys/" + id + ".png";
+    }
+    if (!rel) return "";
+    if (rel.indexOf("client/") !== 0 && rel.indexOf("images/") === 0) rel = "client/" + rel;
+    return rel;
+  }
+  function iconSrc(g) {
+    var rel = iconRel(g);
+    return rel ? AUI.asset(ITEMS_RES, rel) : "";
+  }
+  function goodName(g) {
+    if (!g) return AUI.tr("item_unknown", "Unknown item");
+    if (g.name && g.name !== g.id && g.name !== ("#" + g.id)) return g.name;
+    return g.id || AUI.tr("item_unknown", "Unknown item");
+  }
+  function maxFor(g) {
+    var cap = Math.max(0, Math.floor(Number(g.max_qty) || 20));
+    var stock = (g.stock == null) ? null : Math.floor(Number(g.stock) || 0);
+    if (stock != null) cap = Math.min(cap, Math.max(0, stock));
+    if (Math.floor(Number(g.max_qty) || 20) <= 1) {
+      return haveOf(g.id) ? 0 : (stock === 0 ? 0 : 1);
+    }
+    return cap;
+  }
+  function basketLines() {
+    var out = [];
+    Object.keys(st.basket).forEach(function (id) {
+      var n = st.basket[id];
+      if (n > 0 && st.byId[id]) out.push({ g: st.byId[id], n: n });
+    });
+    return out;
+  }
+  function totals() {
+    var t = { n: 0, cents: 0, kg: 0, lines: 0 };
+    basketLines().forEach(function (l) {
+      t.n += l.n;
+      t.lines++;
+      t.cents += l.n * (Number(l.g.sell) || 0);
+      t.kg += l.n * (Number(l.g.w) || 0);
+    });
+    return t;
+  }
+  function setQty(id, n) {
+    var g = st.byId[id];
+    if (!g) return;
+    n = Math.max(0, Math.min(maxFor(g), Math.floor(Number(n) || 0)));
+    if (n) st.basket[id] = n; else delete st.basket[id];
+    paint();
+  }
+  function liveCats() {
+    return CATS.filter(function (c) {
+      return st.goods.some(function (g) { return g.cat === c.id; });
+    });
+  }
+  function close() {
+    AUI.rpc("rp.biz.close", {});
+  }
+  function sendAction(action, extra) {
+    var payload = { action: action };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
+    AUI.rpc("rp.biz.action", payload);
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("store");
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    var ico = $("icoSearch");
+    if (ico && ico.tagName !== "svg") ico.outerHTML = AUI.icon("search", "i--sm");
+    $("findClear").innerHTML = AUI.icon("x", "i--sm");
+    $("findClear").setAttribute("aria-label", AUI.tr("search_clear", "Clear search"));
+    $("lblCash").textContent = AUI.tr("meter_cash", "Cash");
+    $("lblBag").textContent = AUI.tr("meter_bag", "Bag");
+    $("basketTitle").textContent = AUI.tr("basket", "Basket");
+    $("insp").setAttribute("aria-label", AUI.tr("aria_basket", "Basket"));
+    $("railNav").setAttribute("aria-label", AUI.tr("rail_aria", "Categories"));
+    $("find").setAttribute("aria-label", AUI.tr("search_aria", "Search"));
+    document.title = AUI.tr("doc_title", "24/7");
+  }
+
+  function paintRail() {
+    if (!st.opened || st.loading) {
+      var sk = "";
+      for (var r = 0; r < 8; r++) {
+        sk += '<div class="rail-item"><span class="skel" style="width:1.125rem;height:1.125rem;flex:none"></span><span class="skel" style="height:.7rem;width:' + (40 + r * 5 % 35) + '%"></span></div>';
+      }
+      $("rail").innerHTML = sk;
+      return;
+    }
+    var html = "", group = "";
+    var cats = liveCats();
+    cats.forEach(function (c) {
+      if (c.group !== group) {
+        group = c.group;
+        html += '<div class="rail-group">' + AUI.esc(groupLabel(c.group)) + "</div>";
+      }
+      var n = st.goods.filter(function (g) { return g.cat === c.id; }).length;
+      var inBasket = basketLines().some(function (l) { return l.g.cat === c.id; });
+      var cur = !st.find && st.cat === c.id;
+      html += '<button type="button" class="rail-item" data-cat="' + c.id + '" aria-current="' + cur + '">' +
+        AUI.icon(c.icon) + '<span class="rail-label">' + AUI.esc(catLabel(c)) + "</span>" +
+        (inBasket ? '<span class="dot dot--accent" title="' + AUI.esc(AUI.tr("basket", "Basket")) + '"></span>' : "") +
+        '<span class="rail-count">' + n + "</span></button>";
+    });
+    $("rail").innerHTML = html;
+    var list = $("rail");
+    var curEl = list.querySelector('[aria-current="true"]');
+    if (curEl) {
+      // Keep the active row visible and, when it scrolls, bring its group
+      // heading into view too, so the rail never hides the current section.
+      var head = curEl.previousElementSibling;
+      while (head && !head.classList.contains("rail-group")) head = head.previousElementSibling;
+      var lr = list.getBoundingClientRect();
+      var cr = curEl.getBoundingClientRect();
+      var hr = head ? head.getBoundingClientRect() : cr;
+      var pad = 8;
+      if (hr.top < lr.top + pad) list.scrollTop += (hr.top - lr.top) - pad;
+      else if (cr.bottom > lr.bottom - pad) list.scrollTop += (cr.bottom - lr.bottom) + pad;
+    }
+  }
+
+  function imgHtml(g, hide) {
+    var src = iconSrc(g);
+    if (!src) return "";
+    var onerr = hide
+      ? "this.style.visibility='hidden'"
+      : "this.replaceWith(document.createTextNode('?'))";
+    return '<img alt="" src="' + AUI.esc(src) + '" onerror="' + onerr + '">';
+  }
+
+  function rowHtml(g) {
+    var have = haveOf(g.id), n = st.basket[g.id] || 0, mx = maxFor(g);
+    var capQty = Math.floor(Number(g.max_qty) || 20);
+    var owned = capQty <= 1 && have > 0;
+    var stock = (g.stock == null) ? null : Math.floor(Number(g.stock) || 0);
+    var oos = stock === 0;
+    var stepperOn = !owned && !oos && capQty > 1 && n > 0;
+    var meta = [];
+    if (owned) meta.push('<span class="badge badge--ok">' + AUI.icon("check", "i--sm") + AUI.esc(AUI.tr("owned", "Owned")) + "</span>");
+    else if (oos) meta.push('<span class="badge badge--warn">' + AUI.esc(AUI.tr("out_of_stock", "Out of stock")) + "</span>");
+    else if (have) meta.push("<span>" + AUI.esc(AUI.trf("in_bag", "In bag %d", have)) + "</span>");
+    if (stock != null && stock > 0) {
+      meta.push("<span>" + AUI.esc(AUI.trf("stock_n", "Stock %d", Math.min(stock, capQty))) + "</span>");
+    } else if (capQty > 1 && !stepperOn && !oos) {
+      meta.push('<span class="faint">' + AUI.esc(AUI.trf("limit", "Limit %d", capQty)) + "</span>");
+    }
+    meta.push("<span>" + AUI.esc(AUI.kg(Number(g.w) || 0)) + (capQty > 1 ? " " + AUI.esc(AUI.tr("kg_each", "each")) : "") + "</span>");
+    var act;
+    if (owned) act = "";
+    else if (oos) act = '<button type="button" class="btn stepper-add" disabled>' + AUI.icon("plus") + AUI.esc(AUI.tr("add", "Add")) + "</button>";
+    else if (capQty <= 1) act = n
+      ? '<button type="button" class="btn stepper-add" data-toggle="' + g.id + '" aria-pressed="true">' + AUI.icon("check") + AUI.esc(AUI.tr("added", "Added")) + "</button>"
+      : '<button type="button" class="btn stepper-add" data-toggle="' + g.id + '">' + AUI.icon("plus") + AUI.esc(AUI.tr("add", "Add")) + "</button>";
+    else if (!n) act = '<button type="button" class="btn stepper-add" data-inc="' + g.id + '">' + AUI.icon("plus") + AUI.esc(AUI.tr("add", "Add")) + "</button>";
+    else act = '<div class="stepper" role="group" aria-label="' + AUI.esc(AUI.trf("aria_amount", "Amount of %s", goodName(g))) + '">' +
+      '<button type="button" class="btn-icon dec" data-dec="' + g.id + '" aria-label="' + AUI.esc(AUI.tr("qty_minus", "One less")) + '">' + AUI.icon("minus") + "</button>" +
+      '<span class="stepper-n">' + n + "</span>" +
+      '<button type="button" class="btn-icon inc" data-inc="' + g.id + '" aria-label="' + AUI.esc(AUI.tr("qty_plus", "One more")) + '"' + (n >= mx ? " disabled" : "") + ">" + AUI.icon("plus") + "</button></div>";
+    return '<div class="row' + (owned || oos ? " is-off" : "") + (n ? " is-hot" : "") + '">' +
+      '<div class="row-media">' + imgHtml(g, false) + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(goodName(g)) + '</span><div class="row-meta">' + meta.join("") + "</div></div>" +
+      '<div class="row-value">' + AUI.money(g.sell) + "</div>" +
+      '<div class="row-action">' + act + "</div></div>";
+  }
+
+  function tileHtml(g) {
+    var owned = haveOf(g.id) > 0 && Math.floor(Number(g.max_qty) || 20) <= 1;
+    var stock = (g.stock == null) ? null : Math.floor(Number(g.stock) || 0);
+    var oos = stock === 0;
+    var inB = !!st.basket[g.id];
+    var off = owned || oos;
+    var badge = owned
+      ? '<span class="badge badge--ok">' + AUI.esc(AUI.tr("owned", "Owned")) + "</span>"
+      : (oos ? '<span class="badge badge--warn">' + AUI.esc(AUI.tr("out_of_stock", "Out of stock")) + "</span>" : "");
+    return '<button type="button" class="tile' + (off ? " is-off" : "") + '" data-toggle="' + g.id + '" aria-pressed="' + inB + '"' +
+      (off ? ' aria-disabled="true"' : "") + ">" +
+      '<span class="tile-check">' + AUI.icon("check") + "</span>" +
+      '<span class="tile-art">' + imgHtml(g, true) + "</span>" +
+      '<span class="tile-name">' + AUI.esc(goodName(g)) + "</span>" +
+      '<span class="tile-foot"><span class="num">' + AUI.money(g.sell) + "</span>" + badge + "</span></button>";
+  }
+
+  function paintContent() {
+    var el = $("content");
+    if (!st.opened || st.loading) {
+      var sk = "";
+      for (var i = 0; i < 6; i++) {
+        sk += '<div class="row"><div class="row-media skel"></div><div class="row-body"><div class="skel" style="height:.9rem;width:' +
+          (40 + i * 7 % 30) + '%"></div><div class="skel" style="height:.7rem;width:25%;margin-top:.4rem"></div></div>' +
+          '<div class="skel" style="width:5.75rem;height:var(--ctl)"></div></div>';
+      }
+      el.innerHTML = '<div class="list">' + sk + "</div>";
+      $("secTitle").textContent = st.opened ? AUI.tr("loading", "Loading shelf…") : "";
+      $("secCount").textContent = "";
+      $("secHint").textContent = "";
+      return;
+    }
+    if (st.find) {
+      var f = st.find.toLowerCase();
+      var hits = st.goods.filter(function (g) {
+        return goodName(g).toLowerCase().indexOf(f) >= 0;
+      });
+      $("secTitle").textContent = AUI.trf("results_for", "Results for “%s”", st.find);
+      $("secCount").textContent = hits.length
+        ? AUI.trf(hits.length === 1 ? "sec_item" : "sec_items", hits.length === 1 ? "%d item" : "%d items", hits.length)
+        : "";
+      $("secHint").textContent = "";
+      if (!hits.length) {
+        el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("search", "i--lg") + '</div>' +
+          '<p class="empty-title">' + AUI.esc(AUI.trf("empty_title", "Nothing called “%s” here", st.find)) + "</p>" +
+          '<p class="empty-text">' + AUI.esc(AUI.tr("empty_text", "This 24/7 sells food, drinks, a phone, a backpack and wearables.")) + "</p>" +
+          '<div class="empty-actions">' + emptyPicks() +
+          '<button type="button" class="btn btn--ghost" data-clear>' + AUI.esc(AUI.tr("search_clear", "Clear search")) + "</button>" +
+          "</div></div>";
+        return;
+      }
+      var out = "", groups = CATS.filter(function (c) {
+        return hits.some(function (g) { return g.cat === c.id; });
+      }).length;
+      CATS.forEach(function (c) {
+        var inCat = hits.filter(function (g) { return g.cat === c.id; }).sort(natural);
+        if (!inCat.length) return;
+        if (groups > 1) out += '<div class="list-head">' + AUI.esc(catLabel(c)) + ' <span class="num">' + inCat.length + "</span></div>";
+        out += inCat.map(rowHtml).join("");
+      });
+      el.innerHTML = '<div class="list">' + out + "</div>";
+      return;
+    }
+    var c = catById[st.cat] || liveCats()[0];
+    if (!c) {
+      el.innerHTML = "";
+      $("secTitle").textContent = "";
+      $("secCount").textContent = "";
+      $("secHint").textContent = "";
+      return;
+    }
+    var items = st.goods.filter(function (g) { return g.cat === c.id; })
+      .sort(c.view === "list" ? function (a, b) { return (Number(a.sell) || 0) - (Number(b.sell) || 0); } : natural);
+    $("secTitle").textContent = catLabel(c);
+    $("secCount").textContent = AUI.trf("sec_items", "%d items", items.length);
+    $("secHint").textContent = c.view === "tiles" ? AUI.tr("sec_hint_tiles", "One of each · tap to add") : "";
+    el.innerHTML = c.view === "tiles"
+      ? '<div class="tiles">' + items.map(tileHtml).join("") + "</div>"
+      : '<div class="list">' + items.map(rowHtml).join("") + "</div>";
+  }
+
+  function problem(t) {
+    if (!t.n) return null;
+    if (t.cents > st.cash) {
+      return AUI.trf("why_short", "You’re %s short. Remove something, or withdraw cash at an ATM.",
+        AUI.money(t.cents - st.cash));
+    }
+    if (st.bagMax > 0 && st.bagKg + t.kg > st.bagMax) {
+      return AUI.trf("why_heavy", "Your bag can’t hold it — %s over. Remove something first.",
+        AUI.kg(st.bagKg + t.kg - st.bagMax));
+    }
+    return null;
+  }
+
+  function paintBasket() {
+    var lines = basketLines(), t = totals();
+    $("basketSub").textContent = t.n
+      ? AUI.trf(t.n === 1 ? "basket_item" : "basket_items", t.n === 1 ? "%d item" : "%d items", t.n) + " · " + AUI.kg(t.kg)
+      : AUI.tr("basket_empty", "Empty");
+    var html = "";
+    if (!lines.length) {
+      var addLbl = AUI.esc(AUI.tr("add", "Add"));
+      html = '<div class="empty" style="min-height:0;padding:var(--s-6) 0"><div class="empty-icon">' +
+        AUI.icon("shopping-basket") + '</div><p class="empty-text">' +
+        AUI.trf("basket_empty_text", "Tap %s on anything you want. You pay once, here.", "<b>" + addLbl + "</b>") +
+        "</p></div>";
+    } else {
+      html = lines.map(function (l) {
+        return '<div class="basket-line"><div class="bl-body"><div class="bl-name">' + AUI.esc(goodName(l.g)) + '</div><div class="bl-meta num">' +
+          (l.n > 1 ? l.n + " × " + AUI.money(l.g.sell) : AUI.money(l.g.sell)) + "</div></div>" +
+          '<span class="bl-total num">' + AUI.money(l.n * l.g.sell) + "</span>" +
+          '<button type="button" class="btn-icon" data-remove="' + l.g.id + '" aria-label="' +
+          AUI.esc(AUI.trf("aria_remove", "Remove %s", goodName(l.g))) + '">' + AUI.icon("x", "i--sm") + "</button></div>";
+      }).join("");
+      var after = st.cash - t.cents, kgAfter = st.bagKg + t.kg;
+      // When the pocket can't cover it the footer why-line states the
+      // shortfall, so don't repeat it here too.
+      var cashRow = after < 0
+        ? ""
+        : "<dt>" + AUI.esc(AUI.tr("cash_after", "Cash after")) + "</dt><dd class=\"num cash\">" + AUI.money(after) + "</dd>";
+      html += '<dl class="kv basket-sum">' + cashRow +
+        "<dt>" + AUI.esc(AUI.tr("bag_after", "Bag after")) + "</dt><dd class=\"num" + (kgAfter > st.bagMax ? " is-bad" : "") + "\">" +
+        AUI.kg(kgAfter) + " / " + st.bagMax + " kg</dd></dl>";
+      html += '<button type="button" class="btn btn--ghost btn--sm" data-clearbasket style="margin-top:var(--s-2)">' +
+        AUI.icon("rotate-ccw", "i--sm") + AUI.esc(AUI.tr("empty_basket", "Empty basket")) + "</button>";
+    }
+    $("basket").innerHTML = html;
+  }
+
+  function paintMeters() {
+    if (!st.opened) {
+      $("mCash").textContent = "—";
+      $("mBag").textContent = "—";
+      var bar0 = $("mBagBar");
+      bar0.className = "bar";
+      var f0 = bar0.querySelector("i");
+      var a0 = bar0.querySelector("b");
+      if (f0) f0.style.setProperty("--v", "0%");
+      if (a0) a0.style.width = "0%";
+      return;
+    }
+    var t = totals();
+    $("mCash").textContent = AUI.money(st.cash);
+    var denom = st.bagMax > 0 ? st.bagMax : 1;
+    var proj = Math.min(t.kg, Math.max(0, st.bagMax - st.bagKg));
+    $("mBag").innerHTML = AUI.esc(AUI.kg(st.bagKg).replace(" kg", "")) + " <small>/ " + st.bagMax + " kg</small>";
+    var bar = $("mBagBar");
+    bar.className = "bar" + (st.bagKg / denom > 0.9 ? " bar--warn" : "");
+    var fill = bar.querySelector("i");
+    var addb = bar.querySelector("b");
+    if (fill) fill.style.setProperty("--v", (st.bagKg / denom * 100) + "%");
+    if (addb) addb.style.width = (proj / denom * 100) + "%";
+  }
+
+  function keysHtml(kind) {
+    if (kind === "pay") {
+      return '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_pay", "hold to pay")) +
+        "</span><span><kbd>/</kbd> " + AUI.esc(AUI.tr("key_search", "search")) +
+        "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    }
+    return '<span class="keys"><span><kbd>/</kbd> ' + AUI.esc(AUI.tr("key_search", "search")) +
+      "</span><span><kbd>↑</kbd><kbd>↓</kbd> " + AUI.esc(AUI.tr("key_cat", "category")) +
+      "</span><span><kbd>Esc</kbd> " + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+  }
+
+  function paintFooter() {
+    var t = totals(), why = problem(t), info = $("pfInfo"), payBtn = $("btnPay");
+    if (why) info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+    else if (t.n) {
+      info.innerHTML = '<span class="pf-line">' +
+        (AUI.compact() ? AUI.trf(t.n === 1 ? "basket_item" : "basket_items", t.n === 1 ? "%d item" : "%d items", t.n) +
+          " · " + AUI.kg(t.kg) + " · " : "") +
+        AUI.esc(AUI.tr("pay_from_cash", "Paid from pocket cash")) + "</span>" + keysHtml("pay");
+    } else {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("add_then_pay", "Add items, then pay once.")) + "</span>" + keysHtml("empty");
+    }
+    payBtn.innerHTML = t.n
+      ? AUI.esc(AUI.tr("pay", "Pay").replace(" %s", "").replace("%s", "").trim() || "Pay") + " " + AUI.money(t.cents)
+      : AUI.esc((AUI.tr("pay", "Pay %s").replace(" %s", "").replace("%s", "")).trim() || "Pay");
+    payBtn.disabled = !t.n || !!why || st.busy;
+    payBtn.classList.toggle("is-busy", st.busy);
+    $("mobileBasket").innerHTML = AUI.icon("shopping-basket") + "<span>" + AUI.esc(AUI.tr("mobile_basket", "Basket")) + "</span>" +
+      (t.n ? '<span class="badge badge--accent">' + t.n + "</span>" : "");
+    AUI.hold(payBtn, "quick", pay);
+  }
+
+  // Quick searches on the empty state, only for things this shop stocks
+  // (a bar has no water, caps or watches).
+  var EMPTY_PICKS = [["water", "empty_water", "Water"], ["cap", "empty_caps", "Caps"], ["watch", "empty_watches", "Watches"]];
+  function emptyPicks() {
+    return EMPTY_PICKS.filter(function (p) {
+      return st.goods.some(function (g) {
+        return String(g.id || "").indexOf(p[0]) >= 0 || goodName(g).toLowerCase().indexOf(p[0]) >= 0;
+      });
+    }).map(function (p) {
+      return '<button type="button" class="btn" data-find="' + p[0] + '">' + AUI.esc(AUI.tr(p[1], p[2])) + "</button>";
+    }).join("");
+  }
+
+  function paintChrome() {
+    if (!st.opened) {
+      $("shopTitle").textContent = "";
+      $("eyebrow").textContent = "";
+      $("find").placeholder = AUI.tr("search_aria", "Search");
+      return;
+    }
+    $("shopTitle").textContent = st.title || "";
+    $("eyebrow").textContent = st.subtitle || st.name || "";
+    $("find").placeholder = st.goods.length
+      ? AUI.trf("search_ph", "Search %d items", st.goods.length)
+      : AUI.tr("search_aria", "Search");
+  }
+
+  function paint() {
+    paintChrome();
+    paintRail();
+    paintContent();
+    paintBasket();
+    paintMeters();
+    paintFooter();
+    $("findClear").hidden = !st.find;
+    if ($("find").value !== st.find) $("find").value = st.find;
+  }
+
+  function pay() {
+    var t = totals();
+    if (!t.n || problem(t) || st.busy) return;
+    var lines = basketLines().map(function (l) { return { id: l.g.id, n: l.n }; });
+    st.busy = true;
+    paintFooter();
+    sendAction("checkout", { lines: lines });
+  }
+
+  function openMobileBasket() {
+    var t = totals();
+    $("dialogHost").innerHTML = '<div class="dialog-scrim" data-dclose><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgT">' +
+      '<div class="dialog-head"><h2 class="dialog-title" id="dlgT">' + AUI.esc(AUI.tr("basket", "Basket")) +
+      (t.n ? " · " + t.n : "") + '</h2><button type="button" class="btn-icon" data-dclose aria-label="' +
+      AUI.esc(AUI.tr("aria_close", "Close")) + '">' + AUI.icon("x") + "</button></div>" +
+      '<div class="dialog-body" id="dlgBody"></div>' +
+      '<div class="dialog-foot"><button type="button" class="btn btn--lg" data-dclose>' +
+      AUI.esc(AUI.tr("keep_shopping", "Keep shopping")) + '</button><button type="button" class="btn btn--primary btn--lg" data-dpay' +
+      ((!t.n || problem(t)) ? " disabled" : "") + ">" +
+      AUI.esc((AUI.tr("pay", "Pay %s").replace(" %s", "").replace("%s", "")).trim() || "Pay") + " " + AUI.money(t.cents) +
+      "</button></div></div></div>";
+    $("dlgBody").innerHTML = $("basket").innerHTML;
+    var dpay = $("dialogHost").querySelector("[data-dpay]");
+    if (dpay) AUI.hold(dpay, "quick", function () { $("dialogHost").innerHTML = ""; pay(); });
+  }
+
+  function applyGoods(goods) {
+    st.goods = Array.isArray(goods) ? goods : [];
+    st.byId = {};
+    st.bag = {};
+    st.goods.forEach(function (g) {
+      st.byId[g.id] = g;
+      var h = Math.floor(Number(g.have) || 0);
+      if (h > 0) st.bag[g.id] = h;
+    });
+    // Stock or ownership can change between refreshes: drop lines that are no
+    // longer sellable and clamp the rest, so Pay never re-sends a refused qty.
+    Object.keys(st.basket).forEach(function (id) {
+      var g = st.byId[id];
+      if (!g || maxFor(g) < 1) { delete st.basket[id]; return; }
+      var m = maxFor(g);
+      if (st.basket[id] > m) st.basket[id] = m;
+    });
+    var live = liveCats();
+    if (live.length && !live.some(function (c) { return c.id === st.cat; })) st.cat = live[0].id;
+  }
+
+  // A fresh series (server `reset`) drops the previous shelf up front: an empty
+  // or chunked shelf must not paint the last shop's SKUs. The basket is left
+  // alone here — the series' first chunk re-applies the full list, which is
+  // what prunes lines that are gone or clamped.
+  function resetGoods() {
+    st.goods = [];
+    st.byId = {};
+    st.bag = {};
+    st.goodsBuf = null;
+  }
+
+  function waitingGoods(data) {
+    var of = Math.floor(Number(data && data.goods_of) || 0);
+    return of > 0 && !(data.goods && data.goods.length);
+  }
+
+  function openDesk(data) {
+    st.busy = !!(data && data.busy);
+    st.cash = Math.floor(Number(data && data.cash) || 0);
+    if (data && data.bag_kg != null) st.bagKg = Number(data.bag_kg) || 0;
+    if (data && data.bag_max != null) st.bagMax = Number(data.bag_max) || 25;
+    if (data && data.title) st.title = data.title;
+    if (data && data.subtitle) st.subtitle = data.subtitle;
+    if (data && data.name) st.name = data.name;
+    if (data && data.goods) applyGoods(data.goods);
+    else if (data && data.reset) resetGoods();
+    st.loading = waitingGoods(data);
+    if (data && data.goods && data.goods.length) st.loading = false;
+    st.opened = true;
+    paint();
+  }
+
+  function showResult(data) {
+    st.busy = !!(data && data.busy);
+    if (data && data.cash != null) st.cash = Math.floor(Number(data.cash) || 0);
+    if (data && data.bag_kg != null) st.bagKg = Number(data.bag_kg) || 0;
+    if (data && data.bag_max != null) st.bagMax = Number(data.bag_max) || 25;
+    // The basket is the player's intent: read it before a fresh shelf prunes
+    // lines, so the toast fallback below still reports the right total.
+    var paid = totals();
+    if (data && data.goods) applyGoods(data.goods);
+    else if (data && data.reset) resetGoods();
+    if (data && data.ok) st.basket = {};
+    if (data && data.goods && data.goods.length) st.loading = false;
+    else if (data && data.reset) st.loading = waitingGoods(data);
+    st.opened = true;
+    paint();
+    var body = data && data.body ? String(data.body) : "";
+    if (data && data.ok) {
+      // The server reports what it actually charged: a clamped or dropped line
+      // would make the basket total wrong here. Fall back to the basket only
+      // for older payloads that carry no paid_* fields.
+      var pc = Math.floor(Number(data.paid_cents));
+      var pn = Math.floor(Number(data.paid_n));
+      if (!isFinite(pc) || pc < 0) pc = paid.cents;
+      if (!isFinite(pn) || pn < 0) pn = paid.n;
+      var nlab = AUI.trf(pn === 1 ? "basket_item" : "basket_items",
+        pn === 1 ? "%d item" : "%d items", pn);
+      AUI.toast($("toasts"), AUI.trf("toast_paid", "Paid %s — %s in your bag", AUI.money(pc), nlab), "ok");
+    } else if (body) {
+      AUI.toast($("toasts"), body, "danger");
+    }
+  }
+
+  AUI.onMessage("rp_biz", function (data) {
+    if (data.op === "close") {
+      st.loading = false;
+      st.opened = false;
+      st.basket = {};
+      st.goodsBuf = null;
+      paint();
+      return;
+    }
+    if (data.op === "open") { openDesk(data); return; }
+    if (data.op === "result") { showResult(data); return; }
+    if (data.op === "goods" && data.goods) {
+      var part = Math.floor(Number(data.part) || 0);
+      var of = Math.floor(Number(data.of) || 0);
+      // One series per open / refresh / purchase. The server flags the series'
+      // first chunk, so a new series starts an empty buffer and the panel ends
+      // up with exactly one copy of every SKU instead of the old list plus the
+      // new one (duplicate SKUs showing stale stock).
+      var buf = (data.reset === true || part <= 1 || !st.goodsBuf) ? [] : st.goodsBuf;
+      for (var i = 0; i < data.goods.length; i++) buf.push(data.goods[i]);
+      st.opened = true;
+      if (of < 1 || part >= of) {
+        st.goodsBuf = null;
+        applyGoods(buf);
+        st.loading = false;
+      } else {
+        // Mid-series: keep the shelf off screen rather than apply a half list.
+        st.goodsBuf = buf;
+        st.loading = true;
+      }
+      paint();
+      return;
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button, [data-dclose]");
+    if (!b) return;
+    if (b.hasAttribute("data-dclose") && (e.target === b || b.tagName === "BUTTON")) {
+      $("dialogHost").innerHTML = "";
+      return;
+    }
+    if (b.dataset.cat) { st.cat = b.dataset.cat; st.find = ""; paint(); $("content").scrollTop = 0; return; }
+    if (b.dataset.find) { st.find = b.dataset.find; paint(); return; }
+    if (b.dataset.inc) { setQty(b.dataset.inc, (st.basket[b.dataset.inc] || 0) + 1); return; }
+    if (b.dataset.dec) { setQty(b.dataset.dec, (st.basket[b.dataset.dec] || 0) - 1); return; }
+    if (b.dataset.toggle) {
+      if (b.getAttribute("aria-disabled") === "true") return;
+      setQty(b.dataset.toggle, st.basket[b.dataset.toggle] ? 0 : 1);
+      return;
+    }
+    if (b.dataset.remove) { setQty(b.dataset.remove, 0); if ($("dlgBody")) openMobileBasket(); return; }
+    if (b.hasAttribute("data-clearbasket")) { st.basket = {}; paint(); return; }
+    if (b.hasAttribute("data-clear") || b.id === "findClear") { st.find = ""; paint(); return; }
+    if (b.id === "mobileBasket") { openMobileBasket(); return; }
+    if (b.id === "btnClose") { close(); return; }
+  });
+
+  $("find").addEventListener("input", function () {
+    st.find = this.value.trim();
+    paint();
+  });
+  $("find").addEventListener("focus", function () { AUI.typing(); });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (st.find) { st.find = ""; paint(); $("find").blur(); return; }
+      close();
+      return;
+    }
+    if (AUI.typing()) return;
+    if (e.key === "/") { e.preventDefault(); $("find").focus(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      var cats = liveCats();
+      if (!cats.length) return;
+      var i = 0;
+      for (var n = 0; n < cats.length; n++) if (cats[n].id === st.cat) i = n;
+      i = Math.max(0, Math.min(cats.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+      st.cat = cats[i].id;
+      st.find = "";
+      paint();
+      $("content").scrollTop = 0;
+    }
+  }, true);
+
+  document.addEventListener("aurion-asset-root", function () {
+    if (st.opened) paint();
+  });
+
+  paintStatic();
+  paint();
+  AUI.holdKey("Enter", function () { return $("btnPay"); });
+  AUI.post({ event: "ui_message", name: "rp.biz.ready", payload: "" });
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.lumber.close"}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumber Yard</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #5a4526; }
+  .work-stack { display: flex; flex-direction: column; gap: var(--s-4); }
+  .hero-kicker { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+  .hero-kicker .card-label { margin: 0; }
+  .ladder .row { cursor: default; }
+  .ladder .row[aria-current="true"] { background: var(--ink-3); box-shadow: inset 0.1875rem 0 0 var(--owner); }
+  .sell-row { align-items: flex-start; }
+  .sell-row .row-body { min-width: 0; }
+  .sell-row .stepper, .sell-row .stepper-add { margin-top: var(--s-2); }
+  html[data-compact] .inspector { display: none; }
+  html[data-compact] .work-stack { gap: var(--s-1); }
+  html[data-compact] .career-note,
+  html[data-compact] .sell-rate,
+  html[data-compact] .sell-extra { display: none; }
+  html[data-compact] .ph { padding: var(--s-1) var(--s-2); }
+  html[data-compact] .ph-close { width: var(--ctl); height: var(--ctl); }
+  html[data-compact] #btnGrade { min-height: var(--ctl); }
+  html[data-compact] .ph-meters .meter {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s-2);
+    padding: 0 var(--s-2);
+  }
+  html[data-compact] .meter .bar { display: none; }
+  html[data-compact] .pad { padding: 0 var(--s-2); }
+  html[data-compact] .list { padding: var(--s-1) 0; }
+  html[data-compact] .row {
+    min-height: var(--ctl);
+    padding: 0 var(--s-2);
+    gap: var(--s-2);
+  }
+  html[data-compact] .row-media { width: 2.25rem; height: 2.25rem; }
+  html[data-compact] .row-value { min-width: 3rem; }
+  html[data-compact] .row-value small { display: inline; margin-left: 0.25rem; }
+  html[data-compact] .row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .pf { padding: var(--s-1) var(--s-2); gap: var(--s-2); }
+  html[data-compact] .btn--lg { height: var(--ctl); }
+  html[data-compact] .pf-line,
+  html[data-compact] .pf-why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .ladder .row-media { display: none; }
+  html[data-compact] .ladder .row-meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-compact] .ladder .row-meta span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  html[data-compact] .sell-row { align-items: center; padding-top: 0; padding-bottom: 0; }
+  html[data-compact] .sell-row .row-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title step" "meta step";
+    column-gap: var(--s-2);
+    align-items: center;
+  }
+  html[data-compact] .sell-row .row-title { grid-area: title; }
+  html[data-compact] .sell-row .row-meta { grid-area: meta; }
+  html[data-compact] .sell-row .stepper,
+  html[data-compact] .sell-row .stepper-add { grid-area: step; margin-top: 0; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--board" id="panel" role="dialog" aria-modal="true" aria-labelledby="deskTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow"></p>
+        <h1 class="ph-title" id="deskTitle"></h1>
+      </div>
+      <div class="ph-meters">
+        <button class="meter" id="btnGrade" type="button" aria-label="Open career">
+          <span class="meter-label" id="lblGrade">Grade</span>
+          <span class="meter-value num" id="mGrade"></span>
+          <div class="bar" id="mGradeBar"><i></i></div>
+        </button>
+        <div class="meter" id="cashMeter" hidden>
+          <span class="meter-label" id="lblCash">Cash</span>
+          <span class="meter-value num cash" id="mCash"></span>
+        </div>
+      </div>
+      <button class="btn-icon ph-close" id="btnClose" type="button" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <main class="pmain">
+        <div class="toolbar">
+          <div class="seg" id="segView" role="group" aria-label="Desk">
+            <button type="button" data-view="work" aria-pressed="true">Job</button>
+            <button type="button" data-view="sell" aria-pressed="false">Sell logs</button>
+            <button type="button" data-view="career" aria-pressed="false">Rank</button>
+          </div>
+          <span class="toolbar-spacer"></span>
+          <span class="toolbar-count" id="tbHint"></span>
+        </div>
+        <div class="scroll pad" id="content"></div>
+      </main>
+
+      <aside class="inspector inspector--drawer is-empty" id="insp" aria-label="Sell">
+        <div class="inspector-head">
+          <button class="btn-icon inspector-back" id="inspBack" type="button" aria-label="Back"></button>
+          <div>
+            <h2 class="inspector-title" id="inspTitle"></h2>
+            <p class="inspector-sub" id="inspSub"></p>
+          </div>
+        </div>
+        <div class="inspector-body" id="inspBody"></div>
+        <div class="inspector-foot" id="inspFoot"></div>
+      </aside>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button class="btn btn--primary btn--lg" id="btnMain" type="button" hidden></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ITEMS_RES = "rp-items";
+  var GRADES = [
+    { rank: 1, xp: 0 },
+    { rank: 2, xp: 40 },
+    { rank: 3, xp: 120 },
+    { rank: 4, xp: 260 },
+    { rank: 5, xp: 480 }
+  ];
+  var ITEMS = { wood_plank: { icon: "wood/wood-plank.png" }, saw_dust: { icon: "wood/wood-plank.png" } };
+
+  var st = {
+    loaded: false, hired: false, rank: 1, rn: "", jxp: 0, nx: null, nn: null,
+    pct: 0, max: false, tool: false, tdur: 100, rc: 0, rcm: 200, cash: null,
+    out: null, outn: 0,
+    sell: [], qty: {}, scKnown: false, scErr: null, loading: false
+  };
+  var view = "work";
+  var busy = false;
+
+  function itemName(id) {
+    if (!id) return AUI.tr("item_unknown", "Unknown item");
+    return AUI.tr("item_" + id, "") || AUI.tr("item_unknown", "Unknown item");
+  }
+  function gradeName(n) { return AUI.tr("rank_" + n, "G" + n); }
+  function gradeWord(g) {
+    return g === "fine" ? AUI.tr("grade_fine", "Fine") : AUI.tr("grade_standard", "Standard");
+  }
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return h + AUI.tr("dur_h", "h") + " " + m + AUI.tr("dur_m", "m");
+    if (m > 0) return m + AUI.tr("dur_m", "m");
+    return sec + AUI.tr("dur_s", "s");
+  }
+  function img(rel, alt) {
+    return '<img alt="' + AUI.esc(alt || "") + '" src="' + AUI.asset(ITEMS_RES, "client/images/" + rel) +
+      '" onerror="this.replaceWith(document.createTextNode(\'?\'))">';
+  }
+  function mediaHtml(rel, fallbackIcon, alt) {
+    if (rel) return '<div class="row-media">' + img(rel, alt) + "</div>";
+    return '<div class="row-media">' + AUI.icon(fallbackIcon || "package") + "</div>";
+  }
+  function barHtml(pct, cls) {
+    pct = Math.max(0, Math.min(100, pct));
+    return '<div class="bar' + (cls ? " " + cls : "") + '"><i style="--v:' + pct + '%"></i></div>';
+  }
+  function repairQuote() {
+    var d = Math.max(0, Math.min(100, Math.floor(Number(st.tdur) || 0)));
+    if (d >= 100) return 0;
+    if (st.rc > 0) return st.rc;
+    var max = st.rcm > 0 ? st.rcm : 200;
+    return Math.max(1, Math.floor((max * (100 - d)) / 100));
+  }
+  function canAfford(cents) {
+    if (st.cash == null) return true;
+    return st.cash >= cents;
+  }
+  function buyAction() {
+    var cost = st.bc > 0 ? st.bc : 0;
+    var label = AUI.trf("act_buy_tool", "Buy new chainsaw · %s", AUI.money(cost));
+    if (!canAfford(cost)) {
+      return { id: "buy_tool", label: label, disabled: true,
+        why: AUI.trf("need_cash", "Need %s — you have %s", AUI.money(cost), AUI.money(st.cash)) };
+    }
+    return { id: "buy_tool", label: label };
+  }
+  function sellPick() {
+    var cents = 0, n = 0, items = {};
+    st.sell.forEach(function (ln) {
+      var q = Math.max(0, Math.min(ln.have, Math.floor(Number(st.qty[ln.key]) || 0)));
+      if (q > 0) { items[ln.key] = q; cents += q * ln.price; n += q; }
+    });
+    return { cents: cents, n: n, items: items };
+  }
+  function close() { AUI.rpc("rp.lumber.close", {}); }
+  function sendAction(id, extra) {
+    var payload = { action: id };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) payload[k] = extra[k];
+    busy = true;
+    AUI.rpc("rp.lumber.action", payload);
+  }
+
+  function nextAction() {
+    if (!st.loaded) return null;
+    if (!st.hired) return { id: "gps_cityhall", label: AUI.tr("act_gps_hall", "Mark City Hall on GPS") };
+    if (!st.tool) return { id: "claim_tool", label: AUI.tr("act_claim_saw", "Claim free chainsaw") };
+    if (st.lost) return buyAction();
+    if (st.tdur <= 0) {
+      var cost = repairQuote();
+      if (!canAfford(cost)) {
+        return { id: "repair_tool", label: AUI.trf("act_repair", "Repair · %s", AUI.money(cost)), disabled: true,
+          why: AUI.trf("need_cash", "Need %s — you have %s", AUI.money(cost), AUI.money(st.cash)) };
+      }
+      return { id: "repair_tool", label: AUI.trf("act_repair", "Repair · %s", AUI.money(cost)) };
+    }
+    return null;
+  }
+  function sellAction() {
+    if (!st.scKnown) return { why: AUI.tr("sell_counting", "Reading your bag…") };
+    if (st.scErr) return { why: st.scErr };
+    if (!st.sell.length) return { why: AUI.tr("sell_empty", "No Wood Plank in your bag yet. Cut logs at the sawmill first.") };
+    var pick = sellPick();
+    if (pick.n < 1) {
+      return { id: "sell", label: AUI.trf("act_sell", "Sell · %s", AUI.money(0)), disabled: true,
+        why: AUI.tr("why_set_qty", "Set how many to sell") };
+    }
+    return { id: "sell", label: AUI.trf("act_sell", "Sell · %s", AUI.money(pick.cents)) };
+  }
+
+  function applyState(d) {
+    if (!d) return;
+    if (d.loading === true) {
+      st.loading = true;
+      st.loaded = false;
+    } else {
+      st.loading = false;
+      st.loaded = true;
+    }
+    st.hired = !!d.hired;
+    st.rank = Number(d.rank) || 1;
+    st.rn = d.rn || gradeName(st.rank);
+    st.jxp = Number(d.jxp) || 0;
+    st.nx = d.nx != null && !isNaN(Number(d.nx)) ? Number(d.nx) : null;
+    st.nn = d.nn || null;
+    st.pct = Math.max(0, Math.min(100, Number(d.pct) || 0));
+    st.max = !!d.max;
+    st.tool = !!d.tool;
+    st.lost = !!d.lost;
+    if (d.bc != null) st.bc = Math.max(0, Math.floor(Number(d.bc) || 0));
+    if (d.tdur != null) st.tdur = Math.max(0, Math.min(100, Number(d.tdur) || 0));
+    if (d.rc != null) st.rc = Math.max(0, Math.floor(Number(d.rc) || 0));
+    if (d.rcm != null) st.rcm = Math.max(0, Math.floor(Number(d.rcm) || 0));
+    if (d.cash != null) st.cash = Math.max(0, Math.floor(Number(d.cash) || 0));
+    st.payRate = d.pay_rate && typeof d.pay_rate === "object" ? d.pay_rate : null;
+    st.out = d.out || null;
+    st.outn = Math.max(0, Number(d.outn != null ? d.outn : (st.out && st.out.n)) || 0);
+    var lines = [];
+    if (d.sc) {
+      st.scKnown = true;
+      st.scErr = d.sc.err ? String(d.sc.err) : null;
+      var raw = d.sc.l || [];
+      for (var i = 0; i < raw.length; i++) {
+        var ln = raw[i] || {};
+        var id = ln.i && String(ln.i);
+        if (!id) continue;
+        var g = ln.g === "fine" ? "fine" : "standard";
+        var key = g === "fine" ? id + "|fine" : id;
+        lines.push({
+          key: key, id: id, g: g, gname: ln.gname || gradeWord(g),
+          name: (g === "fine" ? AUI.tr("grade_fine", "Fine") + " " : "") + itemName(id),
+          icon: (ITEMS[id] && ITEMS[id].icon) || "",
+          have: Math.max(0, Math.floor(Number(ln.n) || 0)),
+          price: Math.max(0, Math.floor(Number(ln.f) || 0)),
+        });
+      }
+    } else if (!st.hired) {
+      st.scKnown = true;
+      st.scErr = null;
+    } else {
+      st.scKnown = false;
+      st.scErr = null;
+    }
+    st.sell = lines;
+    var live = {};
+    lines.forEach(function (ln) {
+      live[ln.key] = true;
+      if (st.qty[ln.key] == null) st.qty[ln.key] = ln.have;
+      else st.qty[ln.key] = Math.max(0, Math.min(ln.have, Math.floor(Number(st.qty[ln.key]) || 0)));
+    });
+    for (var k in st.qty) if (!live[k]) delete st.qty[k];
+  }
+
+  function paintStatic() {
+    $("btnClose").innerHTML = AUI.icon("x");
+    $("inspBack").innerHTML = AUI.icon("chevron-left");
+    $("mark").innerHTML = AUI.icon("axe");
+  }
+  function paintChrome() {
+    $("eyebrow").textContent = AUI.tr("eyebrow", "Lumberjack · Angel Pine");
+    $("deskTitle").textContent = AUI.tr("title", "Lumber Yard");
+    document.title = AUI.tr("doc_title", "Lumber Yard");
+    $("lblGrade").textContent = AUI.tr("meter_grade", "Grade");
+    $("lblCash").textContent = AUI.tr("meter_cash", "Cash");
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("btnGrade").setAttribute("aria-label", AUI.tr("aria_career", "Open career"));
+    $("segView").setAttribute("aria-label", AUI.tr("aria_desk", "Desk"));
+    $("insp").setAttribute("aria-label", AUI.tr("tab_sell", "Sell"));
+    $("inspBack").setAttribute("aria-label", AUI.tr("aria_back", "Back"));
+    var sellN = 0;
+    (st.sell || []).forEach(function (l) { sellN += l.have; });
+    var tabs = $("segView").querySelectorAll("button");
+    for (var i = 0; i < tabs.length; i++) {
+      var v = tabs[i].getAttribute("data-view");
+      tabs[i].textContent = v === "work" ? AUI.tr("tab_work", "Job")
+        : v === "sell" ? (sellN > 0 ? AUI.trf("tab_sell_n", "Sell logs · %d", sellN) : AUI.tr("tab_sell", "Sell logs"))
+        : AUI.tr("tab_career", "Rank");
+      tabs[i].setAttribute("aria-pressed", view === v ? "true" : "false");
+    }
+    if (!st.loaded) {
+      $("mGrade").textContent = "…";
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "0%");
+      $("cashMeter").hidden = true;
+      $("tbHint").textContent = "";
+      return;
+    }
+    if (!st.hired) {
+      $("mGrade").textContent = AUI.tr("not_hired", "Not hired");
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "0%");
+    } else if (st.max || st.nx == null) {
+      $("mGrade").innerHTML = AUI.tr("grade_prefix", "G") + st.rank + " · " + AUI.esc(st.rn) + " <small>" + AUI.tr("grade_top_short", "top") + "</small>";
+      $("mGradeBar").querySelector("i").style.setProperty("--v", "100%");
+    } else {
+      $("mGrade").innerHTML = AUI.tr("grade_prefix", "G") + st.rank + " · " + AUI.esc(st.rn);
+      $("mGradeBar").querySelector("i").style.setProperty("--v", st.pct + "%");
+    }
+    if (st.cash != null) {
+      $("cashMeter").hidden = false;
+      $("mCash").textContent = AUI.money(st.cash);
+    } else {
+      $("cashMeter").hidden = true;
+    }
+    var pick = sellPick();
+    $("tbHint").textContent = view === "career" ? AUI.tr("pay_grades", "Pay grades")
+      : (view === "sell" && pick.n ? AUI.trf("selected_n", "%d selected", pick.n)
+        : (view === "work" && st.outn > 0 ? AUI.trf("out_waiting", "%d logs waiting", st.outn) : ""));
+  }
+
+  function workHero() {
+    var html = '<div class="card">';
+    if (!st.hired) {
+      html += '<p class="card-label">' + AUI.esc(AUI.tr("title", "Lumber Yard")) + "</p>";
+      html += '<div class="card-figure">' + AUI.esc(AUI.tr("hero_hire", "You don't work here yet")) + "</div>";
+      html += '<p class="card-sub">' + AUI.esc(AUI.tr("hero_hire_body",
+        "Hire as Lumber Jack at the City Hall Employment Officer, then come back for a free chainsaw.")) + "</p></div>";
+      return html;
+    }
+    var steps = [
+      AUI.tr("step_fell", "Notch a mature tree..." ),
+      AUI.tr("step_haul", "Cut up the felled trunk, then haul the logs to the sawmill bandsaw..." ),
+      AUI.tr("step_sell", "The bandsaw cuts logs into planks and saw dust..." )
+    ];
+    html += '<div class="hero-kicker"><p class="card-label">' +
+      AUI.esc(AUI.tr("how_title", "How the job works")) + "</p></div>";
+    html += '<ol class="card-sub" style="margin:0;padding-left:1.2em">';
+    for (var s = 0; s < steps.length; s++) html += "<li>" + AUI.esc(steps[s]) + "</li>";
+    html += "</ol></div>";
+    return html;
+  }
+
+  function outputCard() {
+    if (!st.hired || !(st.outn > 0)) return "";
+    var html = '<div class="card">';
+    html += '<div class="hero-kicker"><p class="card-label">' +
+      AUI.esc(AUI.tr("out_title", "Waiting at the sawmill")) + "</p>" +
+      '<span class="muted">' + AUI.esc(AUI.trf("out_count", "%d wood", st.outn)) + "</span></div>";
+    var list = st.out && st.out.l ? st.out.l : [];
+    if (!list.length) {
+      html += '<p class="card-sub">' + AUI.esc(AUI.tr("out_none", "Nothing waiting")) + "</p>";
+    } else {
+      html += '<div class="list">';
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i] || {};
+        var nm = (r.g === "fine" ? AUI.tr("grade_fine", "Fine") + " " : "") + itemName(r.i);
+        html += '<div class="row">' +
+          mediaHtml((ITEMS[r.i] && ITEMS[r.i].icon) || "", "package", nm) +
+          '<div class="row-body"><span class="row-title">' + AUI.esc(nm) + "</span></div>" +
+          '<div class="row-value num">×' + Math.floor(Number(r.n) || 0) + "</div></div>";
+      }
+      html += "</div>";
+    }
+    html += '<p class="card-sub" style="margin-top:var(--s-2)">' +
+      AUI.esc(AUI.tr("out_take", "E at the bandsaw collects as much as fits")) + "</p></div>";
+    return html;
+  }
+
+  function toolRow() {
+    var broken = st.tdur <= 0;
+    var worn = st.tdur < 40;
+    var cls = !st.tool || broken || st.lost ? " is-off" : "";
+    var meta, value, act = "";
+    if (!st.tool) {
+      meta = "<span>" + AUI.esc(AUI.tr("tool_not_claimed", "Not claimed")) + "</span>";
+      value = AUI.tr("tool_need", "Need one");
+    } else if (st.lost) {
+      var ba = buyAction();
+      meta = "<span>" + AUI.esc(AUI.tr("tool_missing", "Not in your bag")) + "</span>";
+      value = AUI.tr("tool_missing_short", "Missing");
+      act = '<button class="btn btn--sm" type="button" data-act="buy_tool"' + (ba.disabled || busy ? " disabled" : "") +
+        ">" + AUI.esc(ba.label) + "</button>";
+    } else if (broken) {
+      meta = "<span>" + AUI.esc(AUI.tr("tool_cant", "Can't work until repaired")) + "</span>";
+      value = AUI.tr("tool_broken_short", "Broken");
+    } else {
+      meta = "<span>" + AUI.esc(worn ? AUI.tr("tool_worn", "Worn") : AUI.tr("tool_ready", "Ready")) + "</span>";
+      value = st.tdur + "%";
+      if (st.tdur < 100) {
+        var q = repairQuote();
+        var short = !canAfford(q);
+        act = '<button class="btn btn--sm" type="button" data-act="repair_tool"' + (short || busy ? " disabled" : "") +
+          ">" + AUI.icon("wrench", "i--sm") + AUI.esc(AUI.trf("act_repair", "Repair · %s", AUI.money(q))) + "</button>";
+      }
+    }
+    var bar = "";
+    if (!AUI.compact() && st.tool && !st.lost) {
+      bar = barHtml(st.tdur, broken ? "bar--danger" : (worn ? "bar--warn" : "bar--ok"));
+    }
+    return '<div class="row' + cls + '">' +
+      mediaHtml("tools/chainsaw.png", "saw", AUI.tr("row_tool", "Chainsaw")) +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("row_tool", "Chainsaw")) +
+      '</span><div class="row-meta">' + meta + "</div>" + bar + "</div>" +
+      '<div class="row-value">' + AUI.esc(value) + "</div>" +
+      (act ? '<div class="row-action">' + act + "</div>" : "") + "</div>";
+  }
+
+  function compactWorkRow() {
+    if (!st.hired) {
+      return '<div class="row"><div class="row-media">' + AUI.icon("axe") + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("hero_hire", "You don't work here yet")) + "</span></div></div>";
+    }
+    var waiting = Math.floor(Number(st.outn) || 0);
+    if (waiting <= 0) return "";
+    return '<div class="row"><div class="row-media">' + AUI.icon("package") + "</div>" +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(AUI.tr("out_title", "Waiting at the sawmill")) + "</span>" +
+      '<div class="row-meta"><span>' + AUI.esc(AUI.tr("out_take", "E at the bandsaw collects as much as fits")) + "</span></div></div>" +
+      '<div class="row-value num">' + waiting + "</div></div>";
+  }
+
+  function paintWork() {
+    var html;
+    if (AUI.compact()) {
+      html = '<div class="list">' + compactWorkRow() + toolRow() + "</div>";
+    } else {
+      var pr = st.hired ? AUI.payRateHtml(st.payRate) : "";
+      html = '<div class="work-stack">' + (pr || "") + workHero() + outputCard() +
+        '<div class="list">' + toolRow() + "</div></div>";
+    }
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+  function clearInsp() {
+    $("insp").classList.add("is-empty");
+    $("inspTitle").textContent = "";
+    $("inspSub").textContent = "";
+    $("inspBody").innerHTML = "";
+    $("inspFoot").innerHTML = "";
+  }
+  function stepperHtml(ln) {
+    var q = Math.max(0, Math.min(ln.have, Math.floor(Number(st.qty[ln.key]) || 0)));
+    if (!q) {
+      return '<button class="btn stepper-add" type="button" data-inc="' + AUI.esc(ln.key) + '">' +
+        AUI.icon("plus") + AUI.esc(AUI.tr("add", "Add")) + "</button>";
+    }
+    return '<div class="stepper" role="group" aria-label="' + AUI.esc(AUI.trf("aria_amount", "Amount of %s", ln.name)) + '">' +
+      '<button class="btn-icon dec" type="button" data-dec="' + AUI.esc(ln.key) + '" aria-label="' + AUI.esc(AUI.tr("aria_less", "One less")) + '">' + AUI.icon("minus") + "</button>" +
+      '<span class="stepper-n">' + q + "</span>" +
+      '<button class="btn-icon inc" type="button" data-inc="' + AUI.esc(ln.key) + '" aria-label="' + AUI.esc(AUI.tr("aria_more", "One more")) + '"' +
+      (q >= ln.have ? " disabled" : "") + ">" + AUI.icon("plus") + "</button></div>";
+  }
+  function sellListHtml() {
+    if (!st.scKnown) {
+      return '<div class="skel" style="height:2.5rem;margin-bottom:var(--s-2)"></div>' +
+        '<div class="skel" style="height:2.5rem;width:80%"></div>';
+    }
+    if (st.scErr) {
+      return '<div class="empty" style="min-height:0;padding:var(--s-4) 0">' +
+        '<div class="empty-icon">' + AUI.icon("triangle-alert") + "</div>" +
+        '<p class="empty-text">' + AUI.esc(st.scErr) + "</p></div>";
+    }
+    if (!st.sell.length) {
+      return '<div class="empty" style="min-height:0;padding:var(--s-4) 0">' +
+        '<div class="empty-icon">' + AUI.icon("package") + "</div>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("sell_empty",
+          "No Wood Plank in your bag yet. Cut logs at the sawmill first.")) + "</p></div>";
+    }
+    var html = '<div class="list">';
+    st.sell.forEach(function (ln) {
+      var q = Math.max(0, Math.min(ln.have, Math.floor(Number(st.qty[ln.key]) || 0)));
+      var meta = "<span>" + AUI.esc(AUI.trf("foreman_each", "Foreman %s", AUI.money(ln.price))) + " " +
+        AUI.esc(AUI.tr("each", "each")) + "</span><span>" +
+        AUI.esc(AUI.trf("in_bag", "%d held", ln.have)) + "</span>";
+      html += '<div class="row sell-row' + (q ? " is-hot" : "") + '">' +
+        mediaHtml(ln.icon, "package", ln.name) +
+        '<div class="row-body"><span class="row-title">' + AUI.esc(ln.name) + '</span>' +
+        '<div class="row-meta row-meta--wrap">' + meta + "</div>" +
+        stepperHtml(ln) + "</div></div>";
+    });
+    html += "</div>";
+    return html;
+  }
+  function paintSell() {
+    var html = '<p class="muted sell-rate" style="margin:0 0 var(--s-3);font-size:var(--fs-meta)">' +
+      AUI.esc(AUI.tr("sell_rate",
+        "The foreman buys planks at a flat price; Fine planks sell for more. Your wage is paid for the work.")) + "</p>";
+    html += sellListHtml();
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+  function paintCareer() {
+    var html = '<p class="muted career-note" style="margin:0 0 var(--s-3);font-size:var(--fs-meta)">' +
+      AUI.esc(AUI.tr("ranks_note",
+        "Higher grades widen the knot warning.")) +
+      " " + AUI.esc(AUI.tr("xp_how", "You earn job XP for cutting up trees, sawing logs and replanting.")) + "</p>";
+    html += '<div class="list ladder">';
+    GRADES.forEach(function (g) {
+      var you = st.hired && g.rank === st.rank;
+      var done = st.hired && g.rank < st.rank;
+      var perk = AUI.tr("perk_" + g.rank, AUI.tr("perk_1", "Narrow knot warning"));
+      html += '<div class="row' + (done ? " is-off" : "") + '" ' + (you ? 'aria-current="true"' : "") + ">" +
+        '<div class="row-media">' + (you ? AUI.icon("circle-check") : '<span class="num">' + g.rank + "</span>") + "</div>" +
+        '<div class="row-body"><span class="row-title">' + AUI.tr("grade_prefix", "G") + g.rank + " · " + AUI.esc(gradeName(g.rank)) +
+        (you ? ' <span class="badge badge--quiet">' + AUI.esc(AUI.tr("you", "You")) + "</span>" : "") + "</span>" +
+        '<div class="row-meta row-meta--wrap"><span>' + AUI.esc(perk) + "</span></div></div>" +
+        '<div class="row-value">' + g.xp + " <small>" + AUI.esc(AUI.tr("xp", "XP")) + "</small></div></div>";
+    });
+    html += "</div>";
+    $("content").innerHTML = html;
+    clearInsp();
+  }
+  function paintLoading() {
+    var sk = "";
+    for (var i = 0; i < 5; i++) {
+      sk += '<div class="skel" style="height:' + (i === 0 ? "5" : "2.75") + 'rem;margin-bottom:var(--s-3);width:100%"></div>';
+    }
+    $("content").innerHTML = sk;
+    clearInsp();
+  }
+  function actionHolds(a) { return !!(a && (a.id === "sell" || a.id === "repair_tool" || a.id === "buy_tool")); }
+  function freshMain() {
+    var old = $("btnMain");
+    var btn = document.createElement("button");
+    btn.className = "btn btn--primary btn--lg";
+    btn.id = "btnMain";
+    btn.type = "button";
+    old.parentNode.replaceChild(btn, old);
+    return btn;
+  }
+  function bindMain(a) {
+    var btn = $("btnMain");
+    var want = actionHolds(a);
+    if (btn.__hold && !want) btn = freshMain();
+    if (!a || !a.id) { btn.hidden = true; return; }
+    btn.hidden = false;
+    btn.textContent = busy ? AUI.tr("working", "Working…") : a.label;
+    btn.disabled = !!a.disabled || busy;
+    btn.classList.toggle("is-busy", busy);
+    if (want) AUI.hold(btn, "quick", function () { fire(a.id); });
+  }
+  function bindRowHolds() {
+    var nodes = document.querySelectorAll('[data-act="repair_tool"], [data-act="buy_tool"]');
+    for (var i = 0; i < nodes.length; i++) {
+      (function (btn) {
+        var id = btn.getAttribute("data-act");
+        AUI.hold(btn, "quick", function () { fire(id); });
+      })(nodes[i]);
+    }
+  }
+  function paintFooter() {
+    var info = $("pfInfo");
+    if (!st.loaded) {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+      bindMain(null);
+      return;
+    }
+    if (view === "career") {
+      var line = !st.hired ? AUI.tr("foot_hire", "Hire at City Hall to climb grades.")
+        : (st.max || st.nx == null) ? AUI.trf("foot_top", "Grade %d · %s — top of the ladder", st.rank, st.rn)
+        : AUI.trf("xp_to", "%d XP to %s", st.nx - st.jxp, st.nn);
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(line) + '</span>' +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      bindMain(null);
+      return;
+    }
+    var a = view === "sell" ? sellAction() : nextAction();
+    var holdVerb = "";
+    if (a && a.id === "sell") holdVerb = AUI.tr("key_hold_sell", "hold to sell");
+    else if (a && a.id === "repair_tool") holdVerb = AUI.tr("key_hold_repair", "hold to repair");
+    else if (a && a.id === "buy_tool") holdVerb = AUI.tr("key_hold_buy", "hold to buy");
+    var keys = '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(AUI.tr("key_close", "close")) + "</span>" +
+      (a && a.id && !a.disabled ? (holdVerb
+        ? "<span><kbd>Enter</kbd> " + AUI.esc(holdVerb) + "</span>"
+        : "<span><kbd>Enter</kbd> " + AUI.esc(AUI.tr("key_confirm", "confirm")) + "</span>") : "") + "</span>";
+    if (a && a.why) {
+      info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(a.why) + "</span>" + keys;
+    } else if (a && a.id === "claim_tool") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_claim", "One free tool. Repair it here when it wears down.")) + "</span>" + keys;
+    } else if (a && a.id === "buy_tool") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_buy", "Lost it or left it somewhere? Buy a new one here.")) + "</span>" + keys;
+    } else if (a && a.id === "sell") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_sell", "Paid from the desk at a flat price. Fine planks sell for more.")) + "</span>" + keys;
+    } else if (a && a.id === "gps_cityhall") {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_hire_work", "Hire at City Hall, then come back for your free tool.")) + "</span>" + keys;
+    } else {
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("foot_work", "Work at the site, then come back here.")) + "</span>" + keys;
+    }
+    bindMain(a);
+  }
+  function paint() {
+    paintChrome();
+    if (!st.loaded) paintLoading();
+    else if (view === "career") paintCareer();
+    else if (view === "sell") paintSell();
+    else paintWork();
+    paintFooter();
+    bindRowHolds();
+  }
+  function setQty(key, n) {
+    var ln = null;
+    st.sell.forEach(function (l) { if (l.key === key) ln = l; });
+    if (!ln) return;
+    st.qty[key] = Math.max(0, Math.min(ln.have, n));
+    paint();
+  }
+  function fire(id) {
+    if (busy) return;
+    if (id === "sell") {
+      var pick = sellPick();
+      if (!pick.n) return;
+      sendAction("sell_planks", { items: pick.items });
+      paintFooter();
+      return;
+    }
+    var a = nextAction();
+    if ((id === "repair_tool" || id === "buy_tool") && a && a.id === id && a.disabled) return;
+    sendAction(id);
+    paintFooter();
+  }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "btnClose") { close(); return; }
+    if (b.id === "inspBack") { view = "work"; paint(); return; }
+    if (b.id === "btnGrade") { view = "career"; paint(); return; }
+    if (b.dataset.view) { view = b.dataset.view; paint(); return; }
+    if (b.id === "btnMain") {
+      if (view === "career") return;
+      var act = view === "sell" ? sellAction() : nextAction();
+      if (act && act.id && !act.disabled && !actionHolds(act)) fire(act.id);
+      return;
+    }
+    if (b.dataset.inc) { setQty(b.dataset.inc, (st.qty[b.dataset.inc] || 0) + 1); return; }
+    if (b.dataset.dec) { setQty(b.dataset.dec, (st.qty[b.dataset.dec] || 0) - 1); return; }
+    if (b.dataset.act === "repair_tool" || b.dataset.act === "buy_tool") return;
+    if (b.dataset.act) { fire(b.dataset.act); return; }
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      if (view === "career" || view === "sell") { view = "work"; paint(); return; }
+      close();
+      return;
+    }
+    if (e.key === "Enter") {
+      var active = document.activeElement;
+      if (active && active.tagName === "BUTTON" && active.id !== "btnMain") return;
+      if (view === "career") return;
+      var main = $("btnMain");
+      if (main && main.__hold && !main.hidden) return;
+      var act = view === "sell" ? sellAction() : nextAction();
+      if (act && act.id && !act.disabled && !busy) {
+        e.preventDefault();
+        fire(act.id);
+      }
+    }
+  }, true);
+  var wasCompact = AUI.compact();
+  addEventListener("resize", function () {
+    var now = AUI.compact();
+    if (now !== wasCompact) { wasCompact = now; paint(); }
+  });
+
+  AUI.onMessage("rp_lumber", function (d) {
+    if (d.op === "close") return;
+    if (d.op === "open") {
+      busy = false;
+      st.qty = {};
+      applyState(d);
+      view = st.hired && st.sell && st.sell.length ? "sell" : "work";
+      paint();
+      return;
+    }
+    if (d.op === "state" || d.op === "result") {
+      busy = false;
+      applyState(d);
+      paint();
+      if (d.op === "result") {
+        var t = String(d.detail_title || "").trim();
+        var b = String(d.detail_body != null ? d.detail_body : (d.body || "")).replace(/\r\n/g, "\n").trim();
+        var text = t && b ? (t + " — " + b.replace(/\n/g, " ")) : (t || b.replace(/\n/g, " "));
+        if (text) AUI.toast($("toasts"), text, d.ok === false ? "warn" : "ok");
+      }
+    }
+  });
+
+  paintStatic();
+  paint();
+  AUI.holdKey("Enter", function () { return $("btnMain"); });
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

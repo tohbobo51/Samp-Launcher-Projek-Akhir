@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="id" data-panel-close='{"rpc":"rp.prop.cmd","payload":{"op":"close"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  .panel--sheet { --owner: #7A5C3A; max-height: min(40rem, 100%); }
+  .panel--sheet .pbody { flex-direction: column; }
+  .hm-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+  .deal { padding: var(--s-3) var(--s-4) var(--s-3); flex: none; }
+  .hm-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+  .hm-actions .btn { flex: 1 1 8rem; }
+  .hm-unit, .hm-key {
+    display: flex; align-items: center; gap: var(--s-2);
+    width: 100%; text-align: left; padding: var(--s-2) 0;
+    border: 0; background: none; color: inherit; font: inherit;
+  }
+  .hm-unit { cursor: pointer; }
+  .hm-unit .muted, .hm-key .muted { margin-left: auto; }
+  .hm-key { flex-wrap: wrap; min-height: var(--ctl); }
+  .hm-key .hm-name { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hm-tog {
+    display: inline-flex; align-items: center; gap: var(--s-2);
+    min-height: var(--ctl); cursor: pointer;
+    color: var(--text-2); font-size: var(--fs-meta);
+  }
+  .hm-sale { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
+  .hm-sale .field { flex: 1 1 9rem; }
+  .hm-sale .btn { flex: 1 1 8rem; }
+  .hm-note { margin-top: var(--s-2); font-size: var(--fs-meta); }
+  /* Staff strip: quiet ink-2 row at the top of the scroll body; the footer keeps the one primary. */
+  .hm-staff {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2);
+    margin-bottom: var(--s-3); padding: var(--s-1) var(--s-2);
+    border: 1px solid var(--line); border-radius: var(--r-2);
+    background: var(--ink-2); color: var(--text-2); font-size: var(--fs-meta);
+  }
+  .hm-staff .sid { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+  .hm-staff .sep { color: var(--text-3); }
+  .hm-staff .btn { margin-left: auto; }
+  .hm-unit .uid { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-3); font-size: var(--fs-meta); }
+  html[data-compact] .deal { padding: var(--s-3) var(--s-3) var(--s-2); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="panel panel--sheet" role="dialog" aria-modal="true" aria-labelledby="hmTitle">
+    <header class="ph">
+      <div class="ph-mark" id="mark"></div>
+      <div class="ph-id">
+        <p class="ph-eyebrow" id="eyebrow">Property · Home</p>
+        <h1 class="ph-title" id="hmTitle"></h1>
+      </div>
+      <div class="ph-meters" id="meters">
+        <div class="meter">
+          <span class="meter-label" id="lblBank">Bank</span>
+          <span class="meter-value num cash" id="mBank"></span>
+        </div>
+      </div>
+      <button type="button" class="btn-icon ph-close" id="btnClose" aria-label="Close"></button>
+    </header>
+
+    <div class="pbody">
+      <div class="deal" id="deal" hidden>
+        <div class="seg seg--fill" id="seg" role="group" aria-label="Buy or rent"></div>
+      </div>
+      <div class="hm-scroll pad" id="body"></div>
+    </div>
+
+    <footer class="pf">
+      <div class="pf-info" id="pfInfo"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn btn--primary btn--lg" id="btnGo"></button>
+      </div>
+    </footer>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div id="dialogHost"></div>
+  </section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var st = {
+    id: 0,
+    kind: "unit",
+    role: "unclaimed",
+    tenure: "unclaimed",
+    status: "sale",
+    title: "",
+    deal: "buy",
+    bank: null,
+    buy: 0,
+    rent: 0,
+    locked: true,
+    broken: false,
+    canEnter: false,
+    canLock: false,
+    canKnock: false,
+    canBuy: false,
+    canRent: false,
+    canRenew: false,
+    lobby: false,
+    units: [],
+    keys: [],
+    inside: [],
+    busy: false,
+    loading: true,
+    ownedHouse: 0,
+    ownedFlat: 0,
+    ownedRent: 0,
+    maxHouse: 1,
+    maxFlat: 1,
+    maxRent: 1,
+    listed: false,
+    listCents: 0,
+    listVersion: 0,
+    listPlaced: null,
+    listStored: null,
+    canList: false,
+    canUnlist: false,
+    canBuyListing: false,
+    feeBps: 0,
+    saleMin: 1000,
+    saleMax: 1000000,
+    saleDraft: "",
+    staff: false,
+    ownerChar: 0,
+    template: "",
+    tmplType: ""
+  };
+
+  function statusLabel() {
+    if (st.status === "yours") return AUI.tr("badge_yours", "Yours");
+    if (st.status === "keyed") return AUI.tr("badge_keyed", "Keyed");
+    if (st.status === "rent") return AUI.tr("badge_rent", "For rent");
+    if (st.status === "taken") return AUI.tr("badge_taken", "Taken");
+    if (st.status === "listed") return AUI.tr("badge_listed", "For sale");
+    if (st.status === "off") return AUI.tr("badge_off", "Not on offer");
+    return AUI.tr("badge_sale", "For sale");
+  }
+
+  // Staff strip: #id · kind · template, owner char, Manage (opens /props on this row).
+  function staffStrip() {
+    if (!st.staff) return "";
+    var lobby = st.kind === "lobby";
+    var kind = lobby ? "building" : (st.tmplType || "home");
+    var bits = ['<span class="sid">#' + st.id + "</span>",
+      "<span>" + AUI.esc(AUI.tr("staff_kind_" + kind, kind)) + "</span>"];
+    if (lobby) {
+      bits.push("<span>" + AUI.esc(AUI.trf("staff_flats", "%d flats", st.units.length)) + "</span>");
+    } else {
+      if (st.template) bits.push('<span class="sid">' + AUI.esc(st.template) + "</span>");
+      if (st.ownerChar) bits.push("<span>" + AUI.esc(AUI.trf("staff_owner", "owner char %d", st.ownerChar)) + "</span>");
+    }
+    return '<div class="hm-staff" role="group" aria-label="' + AUI.esc(AUI.tr("staff_aria", "Staff")) + '">' +
+      bits.join('<span class="sep">·</span>') +
+      '<button type="button" class="btn btn--ghost btn--sm" id="btnManage">' +
+      AUI.esc(AUI.tr("staff_manage", "Manage")) + "</button></div>";
+  }
+  function price() { return st.deal === "rent" ? st.rent : st.buy; }
+  function canCommit() {
+    if (st.kind === "lobby") return false;
+    if (st.role === "unclaimed") return st.deal === "rent" ? st.canRent : st.canBuy;
+    if (st.role === "owner" && st.canRenew && st.tenure === "rent") return st.canRenew;
+    if (st.listed && (st.role === "other" || st.role === "keyed")) return st.canBuyListing;
+    return st.canEnter;
+  }
+  function holdAction() {
+    if (st.kind === "lobby") return false;
+    if (st.role === "unclaimed") return true;
+    if (st.role === "owner" && st.canRenew && st.tenure === "rent") return true;
+    if (st.listed && (st.role === "other" || st.role === "keyed")) return true;
+    return false;
+  }
+
+  function sendCmd(op, extra) {
+    if (st.busy && op !== "close" && op !== "back_lobby" && op !== "pick_unit" && op !== "staff_manage") return;
+    var body = { op: op, id: st.id };
+    if (extra) {
+      for (var k in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
+      }
+    }
+    AUI.rpc("rp.prop.cmd", body);
+    if (op !== "close" && op !== "back_lobby" && op !== "pick_unit" && op !== "knock" && op !== "staff_manage") st.busy = true;
+  }
+
+  function paintStatic() {
+    $("mark").innerHTML = AUI.icon("door-open");
+    $("lblBank").textContent = AUI.tr("meter_bank", "Bank");
+    $("seg").setAttribute("aria-label", AUI.tr("aria_deal", "Buy or rent"));
+    $("btnClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("btnClose").innerHTML = AUI.icon("x");
+    document.title = AUI.tr("doc_title", "Home");
+  }
+
+  function paintHeader() {
+    $("eyebrow").textContent = st.kind === "lobby"
+      ? AUI.tr("eyebrow_lobby", "Property · Building")
+      : AUI.tr("eyebrow", "Property · Home");
+    $("hmTitle").textContent = st.title || AUI.tr("title", "Home");
+    if (st.bank != null) $("mBank").textContent = AUI.money(st.bank);
+    else $("mBank").textContent = "…";
+    $("meters").hidden = st.kind === "lobby" || (st.role === "other" && !st.listed);
+  }
+
+  function paintDeal() {
+    var el = $("deal");
+    var un = st.kind === "unit" && st.role === "unclaimed";
+    el.hidden = !un || st.loading;
+    if (!un) { $("seg").innerHTML = ""; return; }
+    $("seg").innerHTML =
+      '<button type="button" data-deal="buy" aria-pressed="' + (st.deal === "buy") + '">' +
+        AUI.esc(AUI.tr("deal_buy", "Buy to own")) + "</button>" +
+      '<button type="button" data-deal="rent" aria-pressed="' + (st.deal === "rent") + '">' +
+        AUI.esc(AUI.tr("deal_rent", "Rent / week")) + "</button>";
+  }
+
+  function parseDollars(v) {
+    var n = parseInt(String(v == null ? "" : v).replace(/[^0-9]/g, ""), 10);
+    return isFinite(n) ? n : 0;
+  }
+
+  // One key flag switch: the whole label is the touch target (>= 44px on touch).
+  function tog(flag, label, on, who) {
+    return '<label class="hm-tog"><span>' + AUI.esc(label) + '</span><span class="switch">' +
+      '<input type="checkbox" data-flag="' + flag + '"' + (on ? " checked" : "") +
+      ' aria-label="' + AUI.esc(who + " — " + label) + '"><span></span></span></label>';
+  }
+
+  // Owner sale block (freehold only; rented homes cannot be listed).
+  function saleBlock() {
+    var h = '<p class="muted" style="margin-top:var(--s-3)">' +
+      AUI.esc(AUI.tr("sale_title", "Sell this home")) + "</p>";
+    if (st.tenure !== "freehold" || !st.canList) {
+      return h + '<p class="muted hm-note">' +
+        AUI.esc(AUI.tr("sale_rented", "Rented homes can't be listed for sale.")) + "</p>";
+    }
+    if (st.listed) {
+      h += '<p class="hm-note">' +
+        AUI.esc(AUI.trf("listed_line", "Listed for sale at %s.", AUI.money(st.listCents))) + "</p>";
+    }
+    var draft = st.saleDraft !== "" ? st.saleDraft : (st.listed ? String(Math.floor(st.listCents / 100)) : "");
+    h += '<div class="hm-sale"><label class="field"><input id="saleInput" type="text" inputmode="numeric"' +
+      ' maxlength="9" autocomplete="off" spellcheck="false" value="' + AUI.esc(draft) + '" placeholder="' +
+      AUI.esc(String(st.saleMin)) + '" aria-label="' + AUI.esc(AUI.tr("sale_price", "Asking price ($)")) + '"></label>' +
+      '<button type="button" class="btn" id="btnList">' +
+      AUI.esc(st.listed ? AUI.tr("btn_reprice", "Update price") : AUI.tr("btn_list", "List for sale")) + "</button>";
+    if (st.canUnlist) {
+      h += '<button type="button" class="btn" id="btnUnlist">' +
+        AUI.esc(AUI.tr("btn_unlist", "Cancel listing")) + "</button>";
+    }
+    return h + '</div><p class="muted hm-note" id="saleNote"></p>';
+  }
+
+  function paintSaleNote() {
+    var el = $("saleNote");
+    if (!el) return;
+    var s = AUI.tr("sale_hint", "The deed, furniture and decor go to the buyer. Every key is taken back.");
+    var inp = $("saleInput");
+    var cents = parseDollars(inp ? inp.value : st.saleDraft) * 100;
+    if (st.feeBps > 0 && cents > 0) {
+      var fee = Math.floor(cents * st.feeBps / 10000);
+      s += " " + AUI.trf("sale_fee", "You receive %s after the %s fee.", AUI.money(cents - fee), AUI.money(fee));
+    }
+    el.textContent = s;
+  }
+
+  function doList() {
+    if (st.busy || !st.canList) return;
+    var inp = $("saleInput");
+    var dollars = parseDollars(inp ? inp.value : st.saleDraft);
+    if (dollars < 1) { if (inp) inp.focus(); return; }
+    sendCmd("list_sale", { dollars: dollars });
+    paintFooter();
+  }
+
+  function listingWhy() {
+    if (st.bank != null && st.bank < st.listCents) {
+      return AUI.trf("why_short", "You’re %s short.", AUI.money(st.listCents - st.bank));
+    }
+    if (!st.canBuyListing) return AUI.tr("why_own", "You already own the maximum.");
+    return "";
+  }
+
+  function paintBody() {
+    var el = $("body");
+    if (st.loading) {
+      el.innerHTML =
+        '<div class="skel" style="height:1rem;width:60%"></div>' +
+        '<div class="skel" style="height:1rem;width:45%;margin-top:.6rem"></div>';
+      return;
+    }
+    if (st.kind === "lobby") {
+      if (!st.units.length) {
+        el.innerHTML = staffStrip() + '<p class="muted">' + AUI.esc(AUI.tr("no_units", "No flats in this building yet.")) + "</p>";
+        return;
+      }
+      var html = staffStrip() + '<p class="muted">' + AUI.esc(AUI.tr("units", "Units")) + "</p>";
+      for (var i = 0; i < st.units.length; i++) {
+        var u = st.units[i];
+        var stlab = u.status === "yours" ? AUI.tr("badge_yours", "Yours")
+          : u.status === "keyed" ? AUI.tr("badge_keyed", "Keyed")
+          : u.status === "taken" ? AUI.tr("badge_taken", "Taken")
+          : u.status === "rent" ? AUI.tr("badge_rent", "For rent")
+          : u.status === "listed" ? AUI.tr("badge_listed", "For sale")
+          : u.status === "off" ? AUI.tr("badge_off", "Not on offer")
+          : AUI.tr("badge_sale", "For sale");
+        html += '<button type="button" class="hm-unit" data-unit="' + u.id + '">' +
+          "<strong>" + AUI.esc(u.unit_label || ("#" + u.id)) + "</strong>" +
+          (st.staff ? '<span class="uid">#' + u.id + "</span>" : "") +
+          '<span class="muted">' + AUI.esc(stlab) + "</span></button>";
+      }
+      el.innerHTML = html;
+      return;
+    }
+
+    var kv = '<dl class="kv">';
+    kv += "<dt>" + AUI.esc(AUI.tr("status", "Status")) + "</dt><dd>" + AUI.esc(statusLabel()) + "</dd>";
+    kv += "<dt>" + AUI.esc(st.broken ? AUI.tr("broken", "Door broken")
+      : st.locked ? AUI.tr("locked", "Locked") : AUI.tr("unlocked", "Unlocked")) + "</dt><dd></dd></dl>";
+    if (st.role === "unclaimed") {
+      kv += '<p class="muted">' + AUI.esc(AUI.trf("caps_fmt", "You can own %d house and %d flat, and rent %d across your characters.",
+        st.maxHouse, st.maxFlat, st.maxRent)) + "</p>";
+    }
+    if (st.listed && st.role !== "owner") {
+      kv += '<dl class="kv"><dt>' + AUI.esc(AUI.tr("listing_title", "For sale by owner")) +
+        '</dt><dd class="num cash">' + AUI.esc(AUI.money(st.listCents)) + "</dd></dl>" +
+        '<p class="muted hm-note">' + AUI.esc(AUI.trf("listing_goes",
+          "Comes with %d placed and %d stored furniture.", st.listPlaced || 0, st.listStored || 0)) + "</p>";
+    }
+
+    var acts = '<div class="hm-actions">';
+    if (st.canEnter) {
+      acts += '<button type="button" class="btn" id="btnEnter">' + AUI.esc(AUI.tr("btn_enter", "Enter")) + "</button>";
+    }
+    if (st.canKnock) {
+      acts += '<button type="button" class="btn" id="btnKnock">' + AUI.esc(AUI.tr("btn_knock", "Knock")) + "</button>";
+    }
+    if (st.canLock) {
+      acts += '<button type="button" class="btn" id="btnLock">' + AUI.esc(st.locked
+        ? AUI.tr("btn_unlock", "Unlock") : AUI.tr("btn_lock", "Lock")) + "</button>";
+    }
+    if (st.lobby) {
+      acts += '<button type="button" class="btn" id="btnBack">' + AUI.esc(AUI.tr("btn_back", "Units")) + "</button>";
+    }
+    acts += "</div>";
+
+    var insideHtml = "";
+    if (st.inside.length) {
+      insideHtml = '<p class="muted" style="margin-top:var(--s-3)">' + AUI.esc(AUI.tr("inside", "Inside now")) + "</p>";
+      for (var v = 0; v < st.inside.length; v++) {
+        var vis = st.inside[v];
+        insideHtml += '<div class="hm-key"><span class="hm-name">' + AUI.esc(vis.name) + "</span>" +
+          '<button type="button" class="btn" data-kick="' + Number(vis.pid) + '" data-char="' + Number(vis.char_id) + '">' +
+          AUI.esc(AUI.tr("btn_kick", "Kick out")) + "</button></div>";
+      }
+    }
+
+    var keysHtml = "";
+    if (st.role === "owner" && st.keys && st.keys.length) {
+      keysHtml = '<p class="muted" style="margin-top:var(--s-3)">' + AUI.esc(AUI.tr("keys", "Keys")) + "</p>";
+      for (var k = 0; k < st.keys.length; k++) {
+        var row = st.keys[k];
+        var kname = row.name || ("#" + row.char_id);
+        keysHtml += '<div class="hm-key" data-key="' + row.char_id + '"><span class="hm-name">' +
+          AUI.esc(kname) + "</span>" +
+          tog("can_furnish", AUI.tr("tog_furnish", "Furnish"), row.can_furnish, kname) +
+          tog("can_build", AUI.tr("tog_build", "Build"), row.can_build, kname) +
+          '<button type="button" class="btn" data-revoke="' + row.char_id + '">' +
+          AUI.esc(AUI.tr("btn_revoke", "Revoke")) + "</button></div>";
+      }
+    }
+    el.innerHTML = staffStrip() + kv + acts + insideHtml + keysHtml + (st.role === "owner" ? saleBlock() : "");
+    paintSaleNote();
+  }
+
+  function shortWhy() {
+    var need = price();
+    if ((st.deal === "buy" || st.deal === "rent") && st.role === "unclaimed" && need < 1) {
+      return AUI.tr("why_off", "Not on offer right now.");
+    }
+    if (st.deal === "buy" && !st.canBuy && st.role === "unclaimed") {
+      if (st.bank != null && st.bank < need) {
+        return AUI.trf("why_short", "You’re %s short.", AUI.money(need - st.bank));
+      }
+      return AUI.tr("why_own", "You already own the maximum.");
+    }
+    if (st.deal === "rent" && !st.canRent && st.role === "unclaimed") {
+      if (st.bank != null && st.bank < need) {
+        return AUI.trf("why_short", "You’re %s short.", AUI.money(need - st.bank));
+      }
+      return AUI.tr("why_own", "You already own the maximum.");
+    }
+    return "";
+  }
+
+  function unbindHold(go) {
+    if (!go || !go.__hold) return go;
+    var n = go.cloneNode(true);
+    n.classList.remove("btn--hold", "is-holding", "is-hint");
+    n.style.removeProperty("--hold-ms");
+    n.removeAttribute("data-hold-hint");
+    go.parentNode.replaceChild(n, go);
+    return n;
+  }
+
+  function paintFooter() {
+    var info = $("pfInfo");
+    var go = $("btnGo");
+    go.hidden = st.kind === "lobby" || st.role === "other" && !st.canEnter && !st.listed;
+    go.disabled = !canCommit() || st.busy;
+    go.classList.toggle("is-busy", st.busy);
+
+    if (st.loading) {
+      go.hidden = true;
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("loading", "Loading…")) + "</span>";
+      return;
+    }
+    if (st.kind === "lobby") {
+      go.hidden = true;
+      info.innerHTML = '<span class="keys"><span><kbd>Esc</kbd> ' +
+        AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+      return;
+    }
+    if (st.role === "other" && !st.canEnter && !st.listed) {
+      go.hidden = true;
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("other_line", "This home belongs to someone else.")) + "</span>";
+      return;
+    }
+    if (st.listed && (st.role === "other" || st.role === "keyed")) {
+      go.innerHTML = AUI.esc(AUI.tr("btn_buy_listing", "Buy this home")) + " · " + AUI.money(st.listCents);
+      var lwhy = listingWhy();
+      if (lwhy) {
+        info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(lwhy) + "</span>";
+      } else {
+        info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("listing_line",
+          "Deed, furniture and decor transfer · paid from Bank")) + "</span>";
+      }
+    } else if (st.role === "unclaimed") {
+      var verb = st.deal === "rent" ? AUI.tr("btn_rent_week", "Rent for a week") : AUI.tr("btn_buy", "Buy");
+      go.innerHTML = AUI.esc(verb) + " · " + AUI.money(price());
+      var why = shortWhy();
+      if (why) {
+        info.innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+      } else {
+        info.innerHTML = '<span class="pf-line">' + AUI.esc(st.deal === "rent"
+          ? AUI.tr("deal_rent_line", "7 days · paid from Bank")
+          : AUI.tr("deal_buy_line", "Yours to keep · paid from Bank")) + "</span>";
+      }
+    } else if (st.role === "owner" && st.canRenew && st.tenure === "rent") {
+      go.textContent = AUI.tr("btn_pay", "Pay this week") + " · " + AUI.money(st.rent);
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("owner_line", "Lock the door or hand out keys.")) + "</span>";
+    } else if (st.canEnter) {
+      go.textContent = AUI.tr("btn_enter", "Enter");
+      var line = st.role === "owner"
+        ? AUI.tr("owner_line", "Lock the door or hand out keys.")
+        : st.role === "keyed"
+          ? AUI.tr("keyed_line", "You have a key.")
+          : AUI.tr("view_line", "You can look around inside.");
+      info.innerHTML = '<span class="pf-line">' + AUI.esc(line) + "</span>";
+    } else {
+      go.hidden = true;
+      info.innerHTML = '<span class="keys"><span><kbd>Esc</kbd> ' +
+        AUI.esc(AUI.tr("key_close", "close")) + "</span></span>";
+    }
+    if (holdAction()) {
+      AUI.hold(go, "quick", doGo);
+    } else {
+      unbindHold(go);
+    }
+  }
+
+  function paint() {
+    paintStatic();
+    paintHeader();
+    paintDeal();
+    paintBody();
+    paintFooter();
+  }
+
+  function doGo() {
+    if (!canCommit() || st.busy) return;
+    if (st.listed && (st.role === "other" || st.role === "keyed")) {
+      sendCmd("buy_listing", {
+        price: st.listCents, version: st.listVersion,
+        placed: st.listPlaced, stored: st.listStored
+      });
+      paintFooter();
+      return;
+    }
+    if (st.role === "unclaimed") {
+      sendCmd(st.deal === "rent" ? "rent" : "buy");
+      paintFooter();
+      return;
+    }
+    if (st.role === "owner" && st.canRenew && st.tenure === "rent" && holdAction()) {
+      sendCmd("renew");
+      paintFooter();
+      return;
+    }
+    sendCmd("enter");
+    paintFooter();
+  }
+
+  // First tap asks on the same button, the second within 3 s sends.
+  function kickTap(b) {
+    if (st.busy) return;
+    if (!b.classList.contains("btn--danger")) {
+      b.classList.add("btn--danger");
+      b.textContent = AUI.tr("btn_kick_sure", "Kick out?");
+      setTimeout(function () {
+        b.classList.remove("btn--danger");
+        b.textContent = AUI.tr("btn_kick", "Kick out");
+      }, 3000);
+      return;
+    }
+    sendCmd("kick_out", { pid: Number(b.dataset.kick), char_id: Number(b.dataset.char) });
+    b.disabled = true;
+  }
+
+  function closeUi() {
+    AUI.rpc("rp.prop.cmd", { op: "close" });
+  }
+
+  function applyOpen(d) {
+    st.id = d.id || 0;
+    st.kind = d.kind || "unit";
+    st.title = d.title || AUI.tr("title", "Home");
+    st.role = d.role || "unclaimed";
+    st.tenure = d.tenure || "unclaimed";
+    st.status = d.status || "sale";
+    st.locked = !!d.locked;
+    st.broken = !!d.door_broken;
+    st.canEnter = !!d.can_enter;
+    st.canLock = !!d.can_lock;
+    st.canKnock = !!d.can_knock;
+    st.canBuy = !!d.can_buy;
+    st.canRent = !!d.can_rent;
+    st.canRenew = !!d.can_renew;
+    st.lobby = !!d.lobby;
+    st.units = d.units || [];
+    st.staff = d.staff === true;
+    st.ownerChar = Math.floor(Number(d.owner_char) || 0);
+    st.template = d.template ? String(d.template) : "";
+    st.tmplType = d.template_type ? String(d.template_type) : "";
+    st.keys = d.keys || [];
+    st.inside = Array.isArray(d.inside) ? d.inside : [];
+    var prevList = st.listCents;
+    st.listed = !!d.listed;
+    st.listCents = Math.floor(Number(d.list_cents) || 0);
+    st.listVersion = Math.floor(Number(d.list_version) || 0);
+    st.listPlaced = d.list_placed != null ? Math.floor(Number(d.list_placed) || 0) : null;
+    st.listStored = d.list_stored != null ? Math.floor(Number(d.list_stored) || 0) : null;
+    st.canList = !!d.can_list;
+    st.canUnlist = !!d.can_unlist;
+    st.canBuyListing = !!d.can_buy_listing;
+    st.feeBps = Math.floor(Number(d.fee_bps) || 0);
+    if (d.sale_min != null) st.saleMin = Math.floor(Number(d.sale_min) || 0);
+    if (d.sale_max != null) st.saleMax = Math.floor(Number(d.sale_max) || 0);
+    if (st.listCents !== prevList) st.saleDraft = "";
+    if (d.buy_cents != null) st.buy = Math.floor(Number(d.buy_cents) || 0);
+    if (d.rent_cents != null) st.rent = Math.floor(Number(d.rent_cents) || 0);
+    if (d.bank_cents != null) st.bank = Math.floor(Number(d.bank_cents) || 0);
+    else st.bank = null;
+    if (d.owned_house != null) st.ownedHouse = Math.floor(Number(d.owned_house) || 0);
+    if (d.owned_flat != null) st.ownedFlat = Math.floor(Number(d.owned_flat) || 0);
+    if (d.owned_rent != null) st.ownedRent = Math.floor(Number(d.owned_rent) || 0);
+    if (d.max_house != null) st.maxHouse = Math.floor(Number(d.max_house) || 1);
+    if (d.max_flat != null) st.maxFlat = Math.floor(Number(d.max_flat) || 1);
+    if (d.max_rent != null) st.maxRent = Math.floor(Number(d.max_rent) || 1);
+    st.busy = false;
+    st.loading = d.loading === true;
+    if (st.role !== "unclaimed") st.deal = "buy";
+    paint();
+    if (d.err) AUI.toast($("toasts"), String(d.err), "warn");
+    else if (d.ok) AUI.toast($("toasts"), String(d.ok), "ok");
+  }
+
+  AUI.onMessage("rp_home", function (d) {
+    if (d.op === "close") {
+      st.busy = false;
+      return;
+    }
+    if (d.op === "open") applyOpen(d);
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.id === "btnClose") { closeUi(); return; }
+    if (b.id === "btnGo") {
+      if (holdAction()) return;
+      doGo();
+      return;
+    }
+    if (b.id === "btnEnter") { sendCmd("enter"); paintFooter(); return; }
+    if (b.id === "btnKnock") { sendCmd("knock"); return; }
+    if (b.id === "btnLock") { sendCmd("lock"); paintFooter(); return; }
+    if (b.id === "btnBack") { sendCmd("back_lobby"); return; }
+    if (b.id === "btnManage") { sendCmd("staff_manage"); return; }
+    if (b.id === "btnList") { doList(); return; }
+    if (b.id === "btnUnlist") { sendCmd("cancel_sale"); paintFooter(); return; }
+    if (b.dataset.deal) { st.deal = b.dataset.deal; paint(); return; }
+    if (b.dataset.unit) {
+      sendCmd("pick_unit", { unit_id: Number(b.dataset.unit) });
+      return;
+    }
+    if (b.dataset.kick) { kickTap(b); return; }
+    if (b.dataset.revoke) {
+      sendCmd("revoke_key", { char_id: Number(b.dataset.revoke) });
+      return;
+    }
+  });
+
+  // Key flag switches: send the row's two absolute states. A switch tapped
+  // while a command is in flight snaps back instead of being lost.
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t || !t.dataset || !t.dataset.flag) return;
+    var row = t.closest(".hm-key");
+    if (!row) return;
+    if (st.busy) { t.checked = !t.checked; return; }
+    var f = row.querySelector('input[data-flag="can_furnish"]');
+    var b = row.querySelector('input[data-flag="can_build"]');
+    sendCmd("key_flags", {
+      char_id: Number(row.dataset.key),
+      can_furnish: !!(f && f.checked),
+      can_build: !!(b && b.checked)
+    });
+    paintFooter();
+  });
+
+  document.addEventListener("input", function (e) {
+    if (!e.target || e.target.id !== "saleInput") return;
+    var digits = String(e.target.value).replace(/[^0-9]/g, "");
+    if (digits !== e.target.value) e.target.value = digits;
+    st.saleDraft = digits;
+    paintSaleNote();
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if ($("dialogHost").innerHTML) { $("dialogHost").innerHTML = ""; return; }
+      closeUi();
+      return;
+    }
+    if (AUI.typing()) {
+      if (e.key === "Enter" && e.target && e.target.id === "saleInput") {
+        e.preventDefault();
+        doList();
+      }
+      return;
+    }
+    if (e.key === "Enter") {
+      if (holdAction()) return;
+      doGo();
+    }
+  }, true);
+
+  AUI.holdKey("Enter", function () {
+    if (st.loading) return null;
+    if (holdAction()) return $("btnGo");
+    return null;
+  });
+
+  paintStatic();
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

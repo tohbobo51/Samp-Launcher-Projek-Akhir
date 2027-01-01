@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.cars.garage","payload":{"action":"no"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garage</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--board { --owner: #6b5344; }
+  .car-chip { display: block; width: 100%; height: 100%; border-radius: var(--r-1); border: 1px solid var(--line-2); }
+  html[data-compact] .ph { padding: var(--s-1) var(--s-2); }
+  html[data-compact] .ph-close { width: var(--ctl); height: var(--ctl); }
+  html[data-compact] .toolbar { min-height: var(--ctl); padding: 0 var(--s-2); gap: var(--s-2); }
+  html[data-compact] #gCount { display: none; }
+  html[data-compact] .list { padding: var(--s-1) 0; }
+  html[data-compact] #gList .row { min-height: var(--ctl); padding: 0 var(--s-2); gap: var(--s-2); }
+  html[data-compact] #gList .row-media { width: 2.25rem; height: 2.25rem; }
+  html[data-compact] .row-value small { display: inline; margin-left: 0.25rem; }
+  html[data-compact] .pf { padding: var(--s-1) var(--s-2); gap: var(--s-2); }
+  html[data-compact] .btn--lg { height: var(--ctl); }
+  html[data-compact] .pf-line,
+  html[data-compact] .pf-why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gList .empty { flex: 1; min-height: 0; }
+  #gList:has(.empty) { display: flex; }
+  /* The empty foot still carried its top divider; hide the rule with the box. */
+  #gInspFoot:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--board" id="panelGarage" role="dialog" aria-modal="true" aria-labelledby="gTitle">
+  <header class="ph">
+    <div class="ph-mark" id="gMark"></div>
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="gEyebrow"></p>
+      <h1 class="ph-title" id="gTitle"></h1>
+    </div>
+    <div class="ph-meters">
+      <div class="meter">
+        <span class="meter-label" id="gLotLbl"></span>
+        <span class="meter-value num" id="gLot"></span>
+      </div>
+    </div>
+    <button type="button" class="btn-icon ph-close" id="gClose" aria-label="Close"></button>
+  </header>
+  <div class="pbody">
+    <main class="pmain">
+      <div class="toolbar" id="gToolbar">
+        <h2 class="toolbar-title" id="gYourCars"></h2>
+        <span class="toolbar-count" id="gCount"></span>
+        <span class="toolbar-spacer"></span>
+        <div class="seg" id="gSeg" role="group"></div>
+      </div>
+      <div class="scroll" id="gList"></div>
+    </main>
+    <aside class="inspector inspector--drawer is-empty" id="gInsp" aria-label="Vehicle">
+      <div class="inspector-head">
+        <button type="button" class="btn-icon inspector-back" id="gBack" aria-label="Back"></button>
+        <div>
+          <h2 class="inspector-title" id="gInspTitle"></h2>
+          <p class="inspector-sub" id="gInspSub"></p>
+        </div>
+      </div>
+      <div class="inspector-body" id="gInspBody"></div>
+      <div class="inspector-foot" id="gInspFoot"></div>
+    </aside>
+  </div>
+  <footer class="pf">
+    <div class="pf-info" id="gInfo"></div>
+    <div class="pf-actions">
+      <button type="button" class="btn btn--primary btn--lg" id="btnPickup"></button>
+    </div>
+  </footer>
+  <div class="toasts" id="gToasts" aria-live="polite"></div>
+  <div id="gDialog"></div>
+</section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var st = {
+    opened: false,
+    kind: "retrieve",
+    filter: "all",
+    sel: null,
+    lotUsed: 0,
+    lotMax: 8,
+    name: "",
+    eyebrow: "",
+    storeName: "",
+    storeId: 0,
+    cars: [],
+    busy: false,
+    loading: true
+  };
+
+  function cars() { return st.cars || []; }
+  function filtered() {
+    var list = cars();
+    if (st.filter === "here") {
+      return list.filter(function (c) { return c.where === "here"; });
+    }
+    if (st.filter === "out") {
+      return list.filter(function (c) { return c.where !== "here"; });
+    }
+    return list;
+  }
+  function selected() {
+    var list = filtered();
+    for (var i = 0; i < list.length; i++) if (list[i].id === st.sel) return list[i];
+    return null;
+  }
+  function pickupWhy(c) {
+    if (!c) return AUI.tr("pick_car", "Pick a car.");
+    if (c.where === "here") return "";
+    if (c.where === "street") return AUI.tr("why_street", "It's on the street. Walk up to it.");
+    if (c.where === "other") return AUI.trf("why_other_lot", "Pick it up at %s.", c.whereLabel || "");
+    if (c.where === "wrecked") return AUI.tr("why_wrecked", "Open the vehicle menu to claim or recover it.");
+    return AUI.tr("why_not_here", "Not stored here.");
+  }
+  function close() {
+    AUI.rpc("rp.cars.garage", { action: "no" });
+  }
+  function send(action, extra) {
+    var p = extra ? extra : {};
+    p.action = action;
+    AUI.rpc("rp.cars.garage", p);
+  }
+
+  /* Esc backs out one layer (clear selection, then close — ui-guide §6), so the
+     legend has to say which layer this press will shed. */
+  function escLbl() {
+    return (st.kind !== "store" && st.sel != null)
+      ? AUI.tr("key_back", "back")
+      : AUI.tr("key_close", "close");
+  }
+
+  function skelList(n) {
+    var out = '<div class="list" role="listbox" aria-busy="true">';
+    for (var i = 0; i < n; i++) {
+      out += '<div class="row">' +
+        '<div class="row-media"><span class="skel" style="width:100%;height:100%"></span></div>' +
+        '<div class="row-body"><span class="skel" style="display:block;width:55%;height:0.8rem"></span>' +
+        '<span class="skel" style="display:block;width:32%;height:0.65rem;margin-top:0.4rem"></span></div>' +
+        "</div>";
+    }
+    return out + "</div>";
+  }
+
+  function paintChrome() {
+    $("gMark").innerHTML = AUI.icon("car-front");
+    $("gClose").innerHTML = AUI.icon("x");
+    $("gBack").innerHTML = AUI.icon("chevron-left");
+    $("gClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("gBack").setAttribute("aria-label", AUI.tr("aria_back", "Back"));
+    $("gLotLbl").textContent = AUI.tr("lot", "Lot");
+    $("gLot").textContent = st.loading ? "—" : (st.lotUsed + " / " + st.lotMax);
+    $("gEyebrow").textContent = st.eyebrow || AUI.tr("garage_eyebrow", "Public garage");
+    $("gTitle").textContent = st.loading ? "" : (st.name || AUI.tr("unknown", "Garage"));
+    $("gYourCars").textContent = AUI.tr("your_cars", "Your cars");
+    $("gSeg").setAttribute("aria-label", AUI.tr("where_aria", "Where"));
+    $("btnPickup").textContent = st.kind === "store"
+      ? AUI.tr("store", "Store")
+      : AUI.tr("pickup", "Pick up");
+    document.title = st.loading ? "" : (st.name || AUI.tr("unknown", "Garage"));
+  }
+
+  function paintSeg() {
+    if (st.loading) { $("gToolbar").hidden = true; $("gSeg").innerHTML = ""; return; }
+    var all = cars().length, here = 0, out = 0;
+    cars().forEach(function (c) { if (c.where === "here") here++; else out++; });
+    var segs = [
+      { id: "all", label: AUI.tr("filter_all", "All"), n: all },
+      { id: "here", label: AUI.tr("filter_here", "Here"), n: here },
+      { id: "out", label: AUI.tr("filter_out", "Out"), n: out }
+    ];
+    $("gSeg").innerHTML = segs.map(function (s) {
+      return '<button type="button" aria-pressed="' + (st.filter === s.id) + '" data-filter="' + s.id + '">' +
+        AUI.esc(s.label) + '<span class="seg-n">' + s.n + "</span></button>";
+    }).join("");
+    $("gToolbar").hidden = !cars().length;
+  }
+
+  function carRow(c) {
+    var on = st.sel === c.id;
+    var meta = c.state === "wrecked"
+      ? '<span class="badge badge--danger">' + AUI.esc(AUI.tr("wrecked_badge", "Wrecked")) + "</span>"
+      : "<span>" + AUI.esc(c.whereLabel || "") + "</span>";
+    return '<button type="button" class="row" data-car="' + c.id + '" role="option" aria-selected="' + on + '">' +
+      '<div class="row-media"><span class="car-chip" style="background:' + AUI.esc(c.color || "#840410") + '"></span></div>' +
+      '<div class="row-body"><span class="row-title">' + AUI.esc(c.name || AUI.tr("unknown", "Unknown vehicle")) + "</span>" +
+      '<div class="row-meta">' + meta + "</div></div>" +
+      '<div class="row-value num">' + (c.fuel || 0) + "%<small>" + AUI.esc(AUI.tr("fuel_lbl", "fuel")) + "</small></div>" +
+      AUI.icon("chevron-right", "row-chev") + "</button>";
+  }
+
+  function paintList() {
+    var el = $("gList");
+    if (st.loading) { $("gCount").textContent = ""; el.innerHTML = skelList(3); return; }
+    var n = cars().length;
+    $("gCount").textContent = n
+      ? AUI.trf(n === 1 ? "car_n" : "cars_n", n === 1 ? "%d car" : "%d cars", n)
+      : "";
+    if (!n) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("car-front", "i--lg") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("empty_title", "Nothing stored here")) + "</p>" +
+        "<p class=\"empty-text\">" + AUI.esc(AUI.tr("empty_text",
+          "Drive your car in to park it, or walk in after storing one at this lot.")) + "</p></div>";
+      return;
+    }
+    var list = filtered();
+    if (!list.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">' + AUI.icon("search", "i--lg") + "</div>" +
+        '<p class="empty-title">' + AUI.esc(AUI.tr("empty_filter_title", "No cars in this view")) + "</p>" +
+        '<p class="empty-text">' + AUI.esc(AUI.tr("empty_filter_text",
+          "Try All, or drive a car in to park it here.")) + "</p></div>";
+      return;
+    }
+    el.innerHTML = '<div class="list" role="listbox" aria-label="' +
+      AUI.esc(AUI.tr("cars_aria", "Your cars")) + '">' + list.map(carRow).join("") + "</div>";
+  }
+
+  function paintInsp() {
+    var c = null;
+    if (st.kind === "store" && st.storeId) {
+      var list = cars();
+      for (var i = 0; i < list.length; i++) if (list[i].id === st.storeId) c = list[i];
+    } else {
+      c = selected();
+    }
+    var insp = $("gInsp");
+    $("gInspFoot").hidden = true;
+    if (!c) {
+      insp.classList.add("is-empty");
+      $("gInspTitle").textContent = "";
+      $("gInspSub").textContent = "";
+      $("gInspBody").innerHTML = "";
+      $("gInspFoot").innerHTML = "";
+      return;
+    }
+    insp.classList.remove("is-empty");
+    $("gInspTitle").textContent = c.name || "";
+    $("gInspSub").textContent = c.whereLabel || "";
+    var hp = Math.round((Number(c.health) || 0) / 10);
+    var barCls = c.state === "wrecked" ? "bar--danger" : (hp < 40 ? "bar--warn" : "bar--ok");
+    var cond = c.state === "wrecked"
+      ? AUI.tr("wrecked_insp", "Wrecked — claim or recover from the vehicle menu.")
+      : AUI.trf("health_n", "%d / 100", hp);
+    $("gInspBody").innerHTML =
+      '<dl class="kv">' +
+        "<dt>" + AUI.esc(AUI.tr("odometer", "Odometer")) + "</dt><dd class=\"num\">" +
+          AUI.esc(AUI.trf("odo_km", "%d km", c.odo || 0)) + "</dd>" +
+        "<dt>" + AUI.esc(AUI.tr("engine_grade", "Engine")) + "</dt><dd>" +
+          AUI.esc(AUI.trf("grade_n", "Grade %s", c.letter || c.grade || "?")) + "</dd>" +
+      "</dl>" +
+      '<p class="section-title">' + AUI.esc(AUI.tr("condition", "Condition")) + "</p>" +
+      '<div class="bar ' + barCls + ' bar--lg"><i style="--v:' + hp + '%"></i></div>' +
+      '<p class="card-sub">' + AUI.esc(cond) + "</p>";
+    $("gInspFoot").innerHTML = "";
+  }
+
+  function paintFoot() {
+    var btn = $("btnPickup");
+    if (st.loading) {
+      btn.hidden = true;
+      $("gInfo").innerHTML = "";
+      return;
+    }
+    if (st.kind === "store") {
+      btn.hidden = false;
+      btn.disabled = st.busy;
+      btn.classList.toggle("is-busy", st.busy);
+      var nm = st.storeName || AUI.tr("unknown", "Unknown vehicle");
+      $("gInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.trf("store_foot", "You'll park the %s here.", nm)) + "</span>" +
+        '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_store", "store")) +
+        "</span><span><kbd>Esc</kbd> " + AUI.esc(escLbl()) + "</span></span>";
+      return;
+    }
+    if (!cars().length) {
+      $("gInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("empty_foot", "Buy a car at a dealership, then park it here.")) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(escLbl()) + "</span></span>";
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = false;
+    var c = selected();
+    var why = pickupWhy(c);
+    btn.disabled = !!why || st.busy;
+    btn.classList.toggle("is-busy", st.busy);
+    if (!c) {
+      $("gInfo").innerHTML = '<span class="pf-line">' + AUI.esc(AUI.tr("pick_car", "Pick a car.")) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(escLbl()) + "</span></span>";
+      return;
+    }
+    if (why) {
+      $("gInfo").innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") + AUI.esc(why) + "</span>";
+      return;
+    }
+    $("gInfo").innerHTML = '<span class="pf-line">' +
+      AUI.esc(AUI.trf("seated_in", "You'll be seated in the %s.", c.name || "")) + "</span>" +
+      '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_pickup", "pick up")) +
+      "</span><span><kbd>Esc</kbd> " + AUI.esc(escLbl()) + "</span></span>";
+  }
+
+  function paint() {
+    paintChrome();
+    paintSeg();
+    paintList();
+    paintInsp();
+    paintFoot();
+  }
+
+  function doPrimary() {
+    if (st.busy) return;
+    if (st.kind === "store") {
+      st.busy = true;
+      paint();
+      send("yes");
+      return;
+    }
+    var c = selected();
+    if (!c || pickupWhy(c)) return;
+    st.busy = true;
+    paint();
+    send("retrieve", { car_id: c.id });
+  }
+
+  AUI.onMessage("rp_cars", function (d) {
+    if (d.op === "close") {
+      st.opened = false;
+      st.busy = false;
+      return;
+    }
+    st.busy = !!(d.busy);
+    st.loading = false;
+    st.kind = d.kind === "store" ? "store" : "retrieve";
+    if (d.name) st.name = d.name;
+    if (d.eyebrow) st.eyebrow = d.eyebrow;
+    if (d.lot_used != null) st.lotUsed = Math.floor(Number(d.lot_used) || 0);
+    if (d.lot_max != null) st.lotMax = Math.floor(Number(d.lot_max) || 8);
+    if (d.store_name) st.storeName = d.store_name;
+    if (d.store_id != null) st.storeId = Math.floor(Number(d.store_id) || 0);
+    if (d.cars) st.cars = Array.isArray(d.cars) ? d.cars : [];
+    st.opened = true;
+    if (st.kind === "store") st.sel = null;
+    if (st.sel != null) {
+      var still = false;
+      for (var i = 0; i < st.cars.length; i++) if (st.cars[i].id === st.sel) still = true;
+      if (!still) st.sel = null;
+    }
+    /* Desktop opens on the first car (the kit's sel: K.compact() ? null : first),
+       so the inspector and the primary are live without a click. Store mode and
+       the compact layout keep the list full-width. */
+    if (st.kind !== "store" && st.sel == null && !AUI.compact()) {
+      var first = filtered();
+      if (first.length) st.sel = first[0].id;
+    }
+    paint();
+    if (d.toast) AUI.toast($("gToasts"), d.toast, "warn");
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "gClose") { close(); return; }
+    if (b.id === "gBack") { st.sel = null; paint(); return; }
+    if (b.dataset.filter) { st.filter = b.dataset.filter; st.sel = null; paint(); return; }
+    if (b.dataset.car) {
+      if (st.kind === "store") return; // the inspector already shows the car being stored
+      st.sel = Number(b.dataset.car);
+      paint();
+      return;
+    }
+    if (b.id === "btnPickup") { doPrimary(); return; }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" || e.key === "Esc") {
+      e.preventDefault();
+      if (st.sel) { st.sel = null; paint(); return; }
+      close();
+      return;
+    }
+    if (e.key === "Enter") {
+      if (AUI.typing()) return;
+      if (st.kind === "store" || !pickupWhy(selected())) doPrimary();
+    }
+  }, true);
+
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>

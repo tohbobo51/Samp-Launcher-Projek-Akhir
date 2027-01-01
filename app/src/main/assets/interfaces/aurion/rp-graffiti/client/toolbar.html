@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+<title>Spray Paint</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: transparent;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: #f2f2f2;
+  }
+  #pad {
+    position: fixed; inset: 0;
+    cursor: crosshair;
+    touch-action: none;
+    display: none;
+  }
+  #pad.on { display: block; }
+  #outline {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; display: none;
+  }
+  #outline.on { display: block; }
+  #reticle {
+    position: fixed; left: 50%; top: 50%;
+    width: 14px; height: 14px; margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    pointer-events: none; display: none;
+    transition: transform 0.08s, border-color 0.08s;
+  }
+  #reticle.on { display: block; }
+  #reticle.hit { border-color: #ff9b21; transform: scale(1.25); box-shadow: 0 0 8px rgba(255,155,33,0.7); }
+  #hint {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    background: rgba(18, 20, 24, 0.82);
+    border: 1px solid rgba(255, 155, 33, 0.45);
+    border-radius: 6px; padding: 6px 14px;
+    font-size: 12px; letter-spacing: 0.3px; color: #e8e8e8;
+    pointer-events: none; display: none;
+  }
+  #hint.on { display: block; }
+  #dock {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: rgba(18, 20, 24, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px; padding: 10px 14px;
+    display: none; flex-direction: column; gap: 8px;
+    min-width: 540px; max-width: 94vw;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+    pointer-events: auto;
+  }
+  #dock.on { display: flex; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .swatches { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+  .sw {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.22);
+    cursor: pointer; transition: transform 0.1s, border-color 0.1s;
+  }
+  .sw.sel { border-color: #ff9b21; transform: scale(1.16); }
+  #customCol {
+    width: 26px; height: 24px; padding: 0; border: none;
+    background: transparent; cursor: pointer;
+  }
+  .ctrl { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #c7cbd1; }
+  .ctrl input[type=range] { width: 88px; accent-color: #ff9b21; cursor: pointer; }
+  .val { min-width: 30px; text-align: right; color: #fff; font-variant-numeric: tabular-nums; }
+  .btn {
+    background: rgba(255,255,255,0.08); color: #ececec;
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 6px;
+    padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover { background: rgba(255,255,255,0.16); }
+  .btn.sel { background: #ff9b21; color: #111; border-color: #ff9b21; }
+  .btn.done { background: #26a65b; color: #fff; border-color: #26a65b; }
+  .btn.warn { background: rgba(220, 68, 55, 0.25); border-color: rgba(220, 68, 55, 0.6); }
+  .spacer { flex: 1; }
+  .meter {
+    width: 90px; height: 7px; border-radius: 4px;
+    background: rgba(255,255,255,0.12); overflow: hidden;
+  }
+  .meter > i { display: block; height: 100%; width: 0%; background: #ff9b21; }
+</style>
+</head>
+<body>
+<div id="pad"></div>
+<svg id="outline" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+  <g id="outlines"></g>
+</svg>
+<div id="reticle"></div>
+<div id="hint">WASD move · Hold RMB aim · Hold LMB spray (cross border to expand) · [ / ] size · P Precision · Z Undo · ESC Done</div>
+<div id="dock">
+  <div class="row">
+    <div class="swatches" id="swatches"></div>
+    <input type="color" id="customCol" value="#ff2e4c" title="Custom color" />
+    <div class="spacer"></div>
+    <div class="ctrl" id="tilesCtrl">
+      <span>Tiles</span>
+      <span class="val" id="tilesV">1/9</span>
+    </div>
+    <div class="ctrl">
+      <span>Ink</span>
+      <div class="meter"><i id="inkFill"></i></div>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn sel" data-noz="0">Airbrush</button>
+    <button class="btn" data-noz="1">Marker</button>
+    <button class="btn" data-noz="2">Drip</button>
+    <button class="btn" data-noz="3">Wash</button>
+    <div class="ctrl">
+      <span>Size</span>
+      <input type="range" id="rad" min="2" max="44" value="14" />
+      <span class="val" id="radV">14</span>
+    </div>
+    <div class="ctrl">
+      <span>Alpha</span>
+      <input type="range" id="op" min="25" max="255" value="220" />
+      <span class="val" id="opV">86%</span>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="modeBtn">Precision</button>
+    <button class="btn warn" id="undoBtn">Undo</button>
+    <button class="btn done" id="doneBtn">Done</button>
+  </div>
+</div>
+<script>
+(function () {
+  var PALETTE = [
+    "#ff2e4c", "#ff5ec4", "#ff9b21", "#ffd83b",
+    "#5ce65c", "#1de9b6", "#2979ff", "#9c4dff",
+    "#ffffff", "#c8ccd4", "#22242a", "#000000"
+  ];
+  var state = {
+    open: false, precision: false, washOnly: false, onCanvas: false,
+    color: "#ff2e4c", radius: 14, opacity: 220, nozzle: 0,
+    bytes: 0, maxBytes: 4096, full: false, tileCount: 1, maxTiles: 9
+  };
+  var pad = document.getElementById("pad");
+  var outline = document.getElementById("outline");
+  var outlinesG = document.getElementById("outlines");
+  var reticle = document.getElementById("reticle");
+  var hint = document.getElementById("hint");
+  var dock = document.getElementById("dock");
+  var swWrap = document.getElementById("swatches");
+  var customCol = document.getElementById("customCol");
+  var radEl = document.getElementById("rad");
+  var radV = document.getElementById("radV");
+  var opEl = document.getElementById("op");
+  var opV = document.getElementById("opV");
+  var modeBtn = document.getElementById("modeBtn");
+  var inkFill = document.getElementById("inkFill");
+  var tilesV = document.getElementById("tilesV");
+
+  function emit(obj) {
+    parent.postMessage({
+      event: "ui_message",
+      name: "rp.graffiti.ui",
+      payload: JSON.stringify(obj)
+    }, "*");
+  }
+
+  function render() {
+    dock.classList.toggle("on", state.open);
+    hint.classList.toggle("on", state.open);
+    pad.classList.toggle("on", state.open && state.precision);
+    outline.classList.toggle("on", state.open);
+    reticle.classList.toggle("on", state.open && !state.precision);
+    reticle.classList.toggle("hit", state.onCanvas);
+    reticle.style.background = state.onCanvas ? state.color : "transparent";
+    modeBtn.textContent = state.precision ? "3D Aim" : "Precision";
+    modeBtn.classList.toggle("sel", state.precision);
+    hint.textContent = state.full
+      ? "This square is full · Spray past its border for a new one · Z Undo · ESC Done"
+      : state.precision
+      ? "Drag on wall to paint · P 3D Aim · Z Undo · ESC Done"
+      : "WASD move · Hold RMB aim · Hold LMB spray (cross border to expand) · [ / ] size · P Precision · Z Undo · ESC Done";
+
+    var pct = Math.min(100, Math.round((state.bytes / Math.max(1, state.maxBytes)) * 100));
+    if (state.full) pct = 100;
+    inkFill.style.width = pct + "%";
+    inkFill.style.background = state.full ? "#dc4437" : "";
+    if (tilesV) tilesV.textContent = state.tileCount + "/" + state.maxTiles;
+    radEl.value = state.radius;
+    radV.textContent = state.radius;
+    opEl.value = state.opacity;
+    opV.textContent = Math.round((state.opacity / 255) * 100) + "%";
+    customCol.value = state.color;
+
+    var sws = swWrap.querySelectorAll(".sw");
+    for (var i = 0; i < sws.length; i++) {
+      sws[i].classList.toggle("sel", sws[i].dataset.col === state.color);
+    }
+    var nbs = dock.querySelectorAll("[data-noz]");
+    for (var j = 0; j < nbs.length; j++) {
+      var n = parseInt(nbs[j].dataset.noz, 10);
+      nbs[j].classList.toggle("sel", n === state.nozzle);
+      nbs[j].style.display = (state.washOnly && n !== 3) ? "none" : "";
+    }
+  }
+
+  for (var i = 0; i < PALETTE.length; i++) {
+    (function (hex) {
+      var b = document.createElement("div");
+      b.className = "sw";
+      b.dataset.col = hex;
+      b.style.background = hex;
+      b.addEventListener("click", function () {
+        state.color = hex;
+        if (state.nozzle === 3 && !state.washOnly) state.nozzle = 0;
+        render();
+        emit({ cmd: "brush", color: state.color, nozzle: state.nozzle });
+      });
+      swWrap.appendChild(b);
+    })(PALETTE[i]);
+  }
+
+  customCol.addEventListener("input", function () {
+    state.color = customCol.value.toLowerCase();
+    render();
+    emit({ cmd: "brush", color: state.color });
+  });
+  radEl.addEventListener("input", function () {
+    state.radius = parseInt(radEl.value, 10);
+    render();
+    emit({ cmd: "brush", radius: state.radius });
+  });
+  opEl.addEventListener("input", function () {
+    state.opacity = parseInt(opEl.value, 10);
+    render();
+    emit({ cmd: "brush", opacity: state.opacity });
+  });
+  var nbs = dock.querySelectorAll("[data-noz]");
+  for (var j = 0; j < nbs.length; j++) {
+    nbs[j].addEventListener("click", function () {
+      state.nozzle = parseInt(this.dataset.noz, 10);
+      render();
+      emit({ cmd: "brush", nozzle: state.nozzle });
+    });
+  }
+  modeBtn.addEventListener("click", function () { emit({ cmd: "toggle_precision" }); });
+  document.getElementById("undoBtn").addEventListener("click", function () { emit({ cmd: "undo" }); });
+  document.getElementById("doneBtn").addEventListener("click", function () { emit({ cmd: "done" }); });
+
+  // Direct pointer/touch drawing on the locked-camera wall pad.
+  var drawing = false;
+  var lastSend = 0;
+  function sendPt(ev, kind) {
+    var w = Math.max(1, window.innerWidth);
+    var h = Math.max(1, window.innerHeight);
+    emit({ cmd: kind, nx: ev.clientX / w, ny: ev.clientY / h });
+  }
+  pad.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== 0 && ev.pointerType === "mouse") return;
+    ev.preventDefault();
+    pad.setPointerCapture(ev.pointerId);
+    drawing = true;
+    lastSend = performance.now();
+    sendPt(ev, "pad_down");
+  });
+  pad.addEventListener("pointermove", function (ev) {
+    if (!drawing) return;
+    var now = performance.now();
+    if (now - lastSend < 22) return;
+    lastSend = now;
+    sendPt(ev, "pad_move");
+  });
+  function endDraw(ev) {
+    if (!drawing) return;
+    drawing = false;
+    sendPt(ev, "pad_up");
+  }
+  pad.addEventListener("pointerup", endDraw);
+  pad.addEventListener("pointercancel", endDraw);
+
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (!d || d.type !== "rp_graffiti") return;
+    if (d.open !== undefined) state.open = !!d.open;
+    if (d.precision !== undefined) state.precision = !!d.precision;
+    if (d.washOnly !== undefined) state.washOnly = !!d.washOnly;
+    if (d.onCanvas !== undefined) state.onCanvas = !!d.onCanvas;
+    if (d.polys) {
+      while (outlinesG.firstChild) outlinesG.removeChild(outlinesG.firstChild);
+      for (var p = 0; p < d.polys.length; p++) {
+        var item = d.polys[p];
+        var cs = item.corners;
+        if (!cs || cs.length < 4) continue;
+        var pts = [];
+        for (var k = 0; k < cs.length; k++) {
+          pts.push((cs[k][0] * 1000).toFixed(1) + "," + (cs[k][1] * 1000).toFixed(1));
+        }
+        var el = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        el.setAttribute("points", pts.join(" "));
+        el.setAttribute("fill", "none");
+        el.setAttribute("vector-effect", "non-scaling-stroke");
+        if (item.active) {
+          el.setAttribute("stroke", state.onCanvas ? "rgba(255, 155, 33, 0.95)" : "rgba(255, 255, 255, 0.55)");
+          el.setAttribute("stroke-width", "2.5");
+          el.setAttribute("stroke-dasharray", "14 9");
+        } else {
+          el.setAttribute("stroke", "rgba(255, 255, 255, 0.30)");
+          el.setAttribute("stroke-width", "1.5");
+          el.setAttribute("stroke-dasharray", "8 8");
+        }
+        outlinesG.appendChild(el);
+      }
+      return;
+    }
+    if (d.color !== undefined) state.color = d.color;
+    if (d.radius !== undefined) state.radius = d.radius;
+    if (d.opacity !== undefined) state.opacity = d.opacity;
+    if (d.nozzle !== undefined) state.nozzle = d.nozzle;
+    if (d.bytes !== undefined) state.bytes = d.bytes;
+    if (d.maxBytes !== undefined) state.maxBytes = d.maxBytes;
+    if (d.full !== undefined) state.full = !!d.full;
+    if (d.tileCount !== undefined) state.tileCount = d.tileCount;
+    if (d.maxTiles !== undefined) state.maxTiles = d.maxTiles;
+    render();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en" data-panel-close='{"rpc":"rp.cars.paint","payload":{"action":"no"}}'>
+<head>
+<script src="../../rp-ui/client/panel_guard.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paint</title>
+<link rel="stylesheet" href="../../rp-ui/client/aurion.css">
+<style>
+  /* Screen-local layout only. Everything visual comes from aurion.css. */
+  .panel--sheet.paint-sheet { --owner: #840410; width: min(30rem, 100%); }
+  .panel--sheet .pbody { flex-direction: column; }
+  .paint-body { display: flex; flex-direction: column; gap: var(--s-3); }
+  .paint-seg { display: none; }
+  html[data-compact] .paint-seg { display: flex; }
+  html[data-compact] .paint-wells { display: none; }
+  html[data-compact] .swatches { --cols: 6; }
+  html[data-compact] .swatch { min-width: var(--ctl); }
+  html[data-compact] .swatch .swatch-chip { min-width: var(--ctl); min-height: var(--ctl); width: 100%; }
+  .paint-seg .swatch-chip {
+    width: 0.75rem; height: 0.75rem; aspect-ratio: auto; border-radius: 50%; flex: none;
+  }
+  .paint-seg button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+  /* Longer locales (id: "Matahari terbenam") outgrow a 5-column cell; wrap to
+     two lines instead of ellipsising the swatch and well labels. */
+  .swatch-name {
+    white-space: normal; overflow: hidden; text-overflow: clip;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    line-height: 1.15;
+  }
+  .well-label { white-space: normal; overflow: hidden; text-overflow: clip; }
+</style>
+</head>
+<body>
+<div class="stage">
+<section class="panel panel--sheet paint-sheet" id="panelPaint" role="dialog" aria-modal="true" aria-labelledby="pTitle">
+  <header class="ph">
+    <div class="ph-mark" id="pMark"></div>
+    <div class="ph-id">
+      <p class="ph-eyebrow" id="pEyebrow"></p>
+      <h1 class="ph-title" id="pTitle"></h1>
+    </div>
+    <div class="ph-meters">
+      <div class="meter">
+        <span class="meter-label" id="pCansLbl"></span>
+        <span class="meter-value num" id="pCans"></span>
+      </div>
+    </div>
+    <button type="button" class="btn-icon ph-close" id="pClose" aria-label="Close"></button>
+  </header>
+  <div class="pbody">
+    <div class="scroll pad paint-body">
+      <div class="seg seg--fill paint-seg" id="paintSeg" role="group" aria-label="Coat">
+        <button type="button" id="seg1" data-slot="1">
+          <span class="swatch-chip" id="segChip1"></span>
+          <span id="segName1"></span>
+        </button>
+        <button type="button" id="seg2" data-slot="2">
+          <span class="swatch-chip" id="segChip2"></span>
+          <span id="segName2"></span>
+        </button>
+      </div>
+      <div class="wells paint-wells">
+        <button type="button" class="well" id="well1" data-slot="1">
+          <span class="swatch-chip" id="chip1"></span>
+          <span class="well-label" id="name1"></span>
+        </button>
+        <button type="button" class="well" id="well2" data-slot="2">
+          <span class="swatch-chip" id="chip2"></span>
+          <span class="well-label" id="name2"></span>
+        </button>
+      </div>
+      <div class="swatches" id="swatches" role="listbox" aria-label="Colours"></div>
+    </div>
+  </div>
+  <footer class="pf">
+    <div class="pf-info" id="pInfo"></div>
+    <div class="pf-actions">
+      <button type="button" class="btn btn--primary btn--lg" id="btnPaint"></button>
+    </div>
+  </footer>
+  <div class="toasts" id="pToasts" aria-live="polite"></div>
+  <div id="pDialog"></div>
+</section>
+</div>
+<script src="../../rp-ui/client/aurion_ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var st = {
+    slot: 1,
+    c1: 0x840410,
+    c2: 0x840410,
+    old1: 0x840410,
+    old2: 0x840410,
+    cans: 1,
+    name: "",
+    title: "",
+    swatches: [],
+    busy: false,
+    loading: true
+  };
+
+  function hex(n) {
+    var s = (Number(n) || 0).toString(16).toUpperCase();
+    while (s.length < 6) s = "0" + s;
+    return "#" + s;
+  }
+  function asList(v) {
+    if (!v) return [];
+    if (Array.isArray(v)) return v;
+    var keys = [];
+    for (var k in v) {
+      var n = Number(k);
+      if (!isNaN(n)) keys.push(n);
+    }
+    keys.sort(function (a, b) { return a - b; });
+    var out = [];
+    for (var i = 0; i < keys.length; i++) out.push(v[keys[i]]);
+    return out;
+  }
+  function normSwatch(s) {
+    if (s == null) return { rgb: 0, name: hex(0), tone: "" };
+    if (typeof s === "number") return { rgb: s, name: hex(s), tone: "" };
+    var rgb = Number(s.rgb != null ? s.rgb : s);
+    return {
+      rgb: rgb,
+      name: s.name || hex(rgb),
+      tone: s.tone || s.group || ""
+    };
+  }
+  function swatchOf(rgb) {
+    var list = st.swatches;
+    for (var i = 0; i < list.length; i++) if (list[i].rgb === rgb) return list[i];
+    return { rgb: rgb, name: hex(rgb), tone: "" };
+  }
+  function paintSame() {
+    return st.c1 === st.old1 && st.c2 === st.old2;
+  }
+  /* Esc backs out one layer: Secondary coat → Primary, else close (§6). */
+  function escLbl() {
+    return st.slot !== 1
+      ? AUI.tr("key_back", "back")
+      : AUI.tr("key_close", "close");
+  }
+  function close() {
+    AUI.rpc("rp.cars.paint", { action: "no" });
+  }
+
+  function paintSwatches() {
+    if (st.loading) {
+      /* Skeleton cells so the grid reads as loading, not as an empty palette. */
+      var out = "";
+      for (var k = 0; k < 12; k++) {
+        out += '<div class="swatch" aria-hidden="true">' +
+          '<span class="skel swatch-chip"></span>' +
+          '<span class="skel swatch-name" style="height:0.6rem"></span></div>';
+      }
+      $("swatches").innerHTML = out;
+      return;
+    }
+    var cur = st.slot === 1 ? st.c1 : st.c2;
+    $("swatches").innerHTML = st.swatches.map(function (s) {
+      var label = s.name + (s.tone ? ", " + s.tone : "");
+      return '<button type="button" class="swatch" role="option" data-rgb="' + s.rgb + '" aria-label="' +
+        AUI.esc(label) + '" aria-pressed="' + (s.rgb === cur) + '">' +
+        '<span class="swatch-chip" style="--c:' + hex(s.rgb) + '"></span>' +
+        '<span class="swatch-name">' + AUI.esc(s.name) + "</span></button>";
+    }).join("");
+  }
+
+  function paintWells() {
+    if (st.loading) {
+      $("name1").textContent = "—";
+      $("name2").textContent = "—";
+      $("segName1").textContent = "—";
+      $("segName2").textContent = "—";
+      $("well1").setAttribute("aria-pressed", "false");
+      $("well2").setAttribute("aria-pressed", "false");
+      $("seg1").setAttribute("aria-pressed", "false");
+      $("seg2").setAttribute("aria-pressed", "false");
+      return;
+    }
+    var a = swatchOf(st.c1), b = swatchOf(st.c2);
+    $("chip1").style.setProperty("--c", hex(st.c1));
+    $("chip2").style.setProperty("--c", hex(st.c2));
+    $("segChip1").style.setProperty("--c", hex(st.c1));
+    $("segChip2").style.setProperty("--c", hex(st.c2));
+    $("name1").textContent = AUI.trf("primary_name", "Primary · %s", a.name);
+    $("name2").textContent = AUI.trf("secondary_name", "Secondary · %s", b.name);
+    $("segName1").textContent = AUI.trf("primary_name", "Primary · %s", a.name);
+    $("segName2").textContent = AUI.trf("secondary_name", "Secondary · %s", b.name);
+    $("well1").setAttribute("aria-pressed", st.slot === 1);
+    $("well2").setAttribute("aria-pressed", st.slot === 2);
+    $("seg1").setAttribute("aria-pressed", st.slot === 1);
+    $("seg2").setAttribute("aria-pressed", st.slot === 2);
+  }
+
+  function paintFoot() {
+    var btn = $("btnPaint");
+    AUI.hold(btn, "quick", doPaint);
+    $("pCans").textContent = st.loading ? "—" : String(st.cans);
+    $("pCansLbl").textContent = AUI.tr("cans", "Cans");
+    $("pMark").innerHTML = AUI.icon("palette");
+    $("pClose").innerHTML = AUI.icon("x");
+    $("pClose").setAttribute("aria-label", AUI.tr("aria_close", "Close"));
+    $("pEyebrow").textContent = AUI.tr("paint_eyebrow", "Paint can");
+    $("pTitle").textContent = st.loading ? "" : (st.title || AUI.tr("paint_title", "Paint vehicle"));
+    $("swatches").setAttribute("aria-label", AUI.tr("colours", "Colours"));
+    $("paintSeg").setAttribute("aria-label", AUI.tr("coat", "Coat"));
+    btn.textContent = AUI.tr("paint_yes", "Paint");
+    document.title = $("pTitle").textContent;
+    if (st.loading) {
+      $("pInfo").innerHTML = "";
+      btn.hidden = true;
+      btn.disabled = true;
+      return;
+    }
+    btn.hidden = false;
+    if (st.cans < 1) {
+      $("pInfo").innerHTML = '<span class="pf-why">' + AUI.icon("triangle-alert", "i--sm") +
+        AUI.esc(AUI.tr("why_no_can", "You need a paint can.")) + "</span>";
+      btn.disabled = true;
+      return;
+    }
+    if (paintSame()) {
+      $("pInfo").innerHTML = '<span class="pf-line">' +
+        AUI.esc(AUI.tr("pick_colour", "Pick a new colour.")) + "</span>" +
+        '<span class="keys"><span><kbd>Esc</kbd> ' + AUI.esc(escLbl()) + "</span></span>";
+      btn.disabled = true;
+      return;
+    }
+    $("pInfo").innerHTML = '<span class="pf-line">' +
+      AUI.esc(AUI.tr("paint_foot", "Uses 1 paint can · both coats")) + "</span>" +
+      '<span class="keys"><span><kbd>Enter</kbd> ' + AUI.esc(AUI.tr("key_paint", "hold to paint")) +
+      "</span><span><kbd>Esc</kbd> " + AUI.esc(escLbl()) + "</span></span>";
+    btn.disabled = st.busy;
+    btn.classList.toggle("is-busy", st.busy);
+  }
+
+  function paint() {
+    paintWells();
+    paintSwatches();
+    paintFoot();
+  }
+
+  function doPaint() {
+    if (st.cans < 1 || paintSame() || st.busy) return;
+    st.busy = true;
+    paint();
+    AUI.rpc("rp.cars.paint", { action: "apply", c1: st.c1, c2: st.c2 });
+  }
+
+  AUI.onMessage("rp_cars_paint", function (d) {
+    if (d.op === "close") {
+      st.busy = false;
+      return;
+    }
+    if (d.op === "status") {
+      if (d.busy != null) st.busy = !!d.busy;
+      if (d.cans != null) st.cans = Math.floor(Number(d.cans) || 0);
+      paint();
+      if (d.toast) AUI.toast($("pToasts"), d.toast, "warn");
+      return;
+    }
+    st.busy = !!(d.busy);
+    st.loading = false;
+    if (d.c1 != null) { st.c1 = Number(d.c1) || 0; st.old1 = st.c1; }
+    if (d.c2 != null) { st.c2 = Number(d.c2) || 0; st.old2 = st.c2; }
+    if (d.cans != null) st.cans = Math.floor(Number(d.cans) || 0);
+    if (d.name) st.name = d.name;
+    if (d.title) st.title = d.title;
+    if (d.swatches) {
+      st.swatches = asList(d.swatches).map(normSwatch);
+    }
+    st.slot = 1;
+    paint();
+    if (d.toast) AUI.toast($("pToasts"), d.toast, "warn");
+  });
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "pClose") { close(); return; }
+    if (b.dataset.slot) { st.slot = Number(b.dataset.slot); paint(); return; }
+    if (b.dataset.rgb) {
+      var rgb = Number(b.dataset.rgb);
+      if (st.slot === 2) st.c2 = rgb; else st.c1 = rgb;
+      paint();
+    }
+  });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" || e.key === "Esc") {
+      e.preventDefault();
+      if (st.slot !== 1) { st.slot = 1; paint(); return; }
+      close();
+    }
+  }, true);
+
+  AUI.holdKey("Enter", function () { return $("btnPaint"); });
+  paint();
+  AUI.ready();
+})();
+</script>
+</body>
+</html>
