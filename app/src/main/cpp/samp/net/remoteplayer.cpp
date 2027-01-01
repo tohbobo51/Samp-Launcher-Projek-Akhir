@@ -605,6 +605,13 @@ void CRemotePlayer::StoreOnFootFullSyncData(ONFOOT_SYNC_DATA *ofSync, uint32_t d
 		}
 	}
 
+	if (m_pPlayerPed && m_pPlayerPed->m_pPed && !m_pPlayerPed->IsInVehicle()) {
+		CPedGTA* remPed = m_pPlayerPed->m_pPed;
+		remPed->m_bUsesCollision = true;
+		remPed->physicalFlags.bCollidable = true;
+		remPed->physicalFlags.bCanBeCollidedWith = true;
+		remPed->m_pEntityIgnoredCollision = nullptr;
+	}
 	SetState(PLAYER_STATE_ONFOOT);
 }
 // 0.3.7
@@ -735,6 +742,21 @@ void CRemotePlayer::StorePassengerFullSyncData(PASSENGER_SYNC_DATA* psSync)
 //		CCarEnterExit::SetPedInCarDirect(m_pPlayerPed->m_pPed, m_pCurrentVehicle->m_pVehicle, m_byteSeatID);
     }
 
+    if (m_pPlayerPed && m_pPlayerPed->m_pPed && m_pCurrentVehicle && m_pCurrentVehicle->m_pVehicle) {
+        CPedGTA* remPed = m_pPlayerPed->m_pPed;
+        CVehicleGTA* vehGta = m_pCurrentVehicle->m_pVehicle;
+        if (!vehGta->pDriver) {
+            vehGta->m_pEntityIgnoredCollision = remPed;
+        }
+        remPed->m_pEntityIgnoredCollision = vehGta;
+        remPed->bCollidedWithMyVehicle = false;
+        remPed->bPushedAlongByCar = false;
+        remPed->bKnockedUpIntoAir = false;
+        remPed->bStuckUnderCar = false;
+        remPed->m_bUsesCollision = false;
+        remPed->physicalFlags.bCollidable = false;
+        remPed->physicalFlags.bCanBeCollidedWith = false;
+    }
 	SetState(PLAYER_STATE_PASSENGER);
 }
 // 0.3.7

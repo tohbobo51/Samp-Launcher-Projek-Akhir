@@ -908,6 +908,21 @@ bool CLocalPlayer::Process()
 
             CVehicleGTA* pGtaVehicle = m_pPlayerPed->GetGtaVehicle();
 			m_nLastVehicle = pNetGame->GetVehiclePool()->FindIDFromGtaPtr(pGtaVehicle);
+			m_surfData.bIsActive = false;
+			if (pGtaVehicle && m_pPlayerPed->m_pPed) {
+				CPedGTA* localPed = m_pPlayerPed->m_pPed;
+				if (!pGtaVehicle->pDriver) {
+					pGtaVehicle->m_pEntityIgnoredCollision = localPed;
+				}
+				localPed->m_pEntityIgnoredCollision = pGtaVehicle;
+				localPed->bCollidedWithMyVehicle = false;
+				localPed->bPushedAlongByCar = false;
+				localPed->bKnockedUpIntoAir = false;
+				localPed->bStuckUnderCar = false;
+				localPed->m_bUsesCollision = false;
+				localPed->physicalFlags.bCollidable = false;
+				localPed->physicalFlags.bCanBeCollidedWith = false;
+			}
 
 			MoveHeadWithCamera();
 
@@ -2684,6 +2699,9 @@ void CLocalPlayer::MaybeSendExitVehicle() {
 }
 
 void CLocalPlayer::MaybeSendEnterVehicle() {
+    if (Xyron::Input::HasPendingPassengerVehicleAction()) {
+        return;
+    }
     CTaskComplexEnterCarAsDriver* task
             = static_cast<CTaskComplexEnterCarAsDriver*>(m_pPlayerPed->m_pPed->GetTaskManager().CTaskManager::FindActiveTaskByType(TASK_COMPLEX_ENTER_CAR_AS_DRIVER));
 

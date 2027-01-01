@@ -187,7 +187,19 @@ static void SuppressLocalDriverVehicleCollision(CVehicleGTA* pGtaVehicle)
 		pDriver->physicalFlags.bCanBeCollidedWith = false;
 	}
 
-	const uint8_t removed = RemoveDriverFromVehicleCollisionRecords(pGtaVehicle, pDriver);
+	uint8_t removed = RemoveDriverFromVehicleCollisionRecords(pGtaVehicle, pDriver);
+	for (CPedGTA* pPax : pGtaVehicle->m_apPassengers) {
+		if (!pPax) continue;
+		pPax->m_pEntityIgnoredCollision = pGtaVehicle;
+		pPax->bCollidedWithMyVehicle = false;
+		pPax->bPushedAlongByCar = false;
+		pPax->bKnockedUpIntoAir = false;
+		pPax->bStuckUnderCar = false;
+		pPax->m_bUsesCollision = false;
+		pPax->physicalFlags.bCollidable = false;
+		pPax->physicalFlags.bCanBeCollidedWith = false;
+		removed += RemoveDriverFromVehicleCollisionRecords(pGtaVehicle, pPax);
+	}
 	static uint32_t s_lastPedCollisionFixLog = 0;
 	const uint32_t now = GetTickCount();
 	if (removed || oldPedUsesCollision != pDriver->m_bUsesCollision ||
@@ -229,6 +241,29 @@ static void RestoreLocalPedCollisionWhenOnFoot(CPedGTA* pPed)
 		s_lastPedCollisionRestoreLog = now;
 		FLog("[VEH_PEDCOL64] restore-onfoot ped=%p", pPed);
 	}
+}
+
+static void SuppressSeatedPedVehicleCollision(CPedGTA* pPed)
+{
+	if (!pPed || !pPed->IsInVehicle()) {
+		return;
+	}
+	CVehicleGTA* pGtaVehicle = pPed->pVehicle;
+	if (!pGtaVehicle) {
+		return;
+	}
+	if (!pGtaVehicle->pDriver || pGtaVehicle->pDriver == pPed) {
+		pGtaVehicle->m_pEntityIgnoredCollision = pPed;
+	}
+	pPed->m_pEntityIgnoredCollision = pGtaVehicle;
+	pPed->bCollidedWithMyVehicle = false;
+	pPed->bPushedAlongByCar = false;
+	pPed->bKnockedUpIntoAir = false;
+	pPed->bStuckUnderCar = false;
+	pPed->m_bUsesCollision = false;
+	pPed->physicalFlags.bCollidable = false;
+	pPed->physicalFlags.bCanBeCollidedWith = false;
+	RemoveDriverFromVehicleCollisionRecords(pGtaVehicle, pPed);
 }
 
 static void LogVehicleSelfTestCollisionEntityDetails(CVehicleGTA* pGtaVehicle)
@@ -1755,6 +1790,7 @@ void CPed__ProcessControl_hook(uintptr_t thiz)
     dwCurPlayerActor = reinterpret_cast<uintptr_t>(thiz);
     byteCurPlayer = FindPlayerNumFromPedPtr(reinterpret_cast<CPedGTA *>(dwCurPlayerActor));
 	RestoreLocalPedCollisionWhenOnFoot(reinterpret_cast<CPedGTA *>(dwCurPlayerActor));
+	SuppressSeatedPedVehicleCollision(reinterpret_cast<CPedGTA *>(dwCurPlayerActor));
 
     if (dwCurPlayerActor && (byteCurPlayer != 0))
     {
